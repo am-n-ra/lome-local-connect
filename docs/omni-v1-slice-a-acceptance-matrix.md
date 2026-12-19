@@ -28,3 +28,8 @@ The slice must reject or avoid presenting an exact location when the browser den
 ## Release decision
 
 The slice may become `verified` only when all mandatory criteria have recorded reproducible evidence. Current result: `partial` — the shared location and scene-state contracts have been tightened; 62 unit tests, production build and client-boundary checks pass; browser, integration, device and viewport proofs remain pending.
+
+
+## Production observation 2026-12-19
+
+The unauthenticated production browser review is recorded in [the dated evidence report](nature-way/omni-production-e2e-review-2026-12-19.md). It confirmed the public MapLibre scene, public facility reads and the account-creation boundary for search. It did not verify authenticated search replay, location permission states, full result interactions, or the buyer-seller transaction loop. No acceptance row is closed by that observation. The matrix remains `in-progress` with release decision `partial`.
