@@ -10,6 +10,10 @@
 
 ---
 
+## Production review (2026-12-19)
+
+A live, anonymous browser review of `https://omni.sparkafrika.online/` confirmed that the public map loads and public facility reads return HTTP 200. Search reached account creation before showing results; the authenticated buyer-seller flow and stock event were not tested. Responsive measurements covered the home shell at 320, 375, 768 and 1280 px, with no document overflow or overlap among the measured controls. This does not close or advance the current Nature Way gate. Full evidence: [`docs/nature-way/omni-production-e2e-review-2026-12-19.md`](../nature-way/omni-production-e2e-review-2026-12-19.md).
+
 ## Gate (current)
 
 | Field | Value |
