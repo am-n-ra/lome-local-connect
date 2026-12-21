@@ -4,6 +4,7 @@ import { getPublicStats } from './api';
 import { FREE_OFFER_LIMIT, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO } from '../domain/invariants';
 import { trapDrawerFocus } from './ui-helpers';
 import { HowItWorksBody } from './HowItWorksV13';
+import { OmniLogo } from './OmniLogo';
 
 type WelcomeStep = 1 | 2 | 3 | 4 | 5;
 export type WelcomeRole = 'buyer' | 'seller';
@@ -74,9 +75,12 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
     <section className="sheet h-mid welcome-sheet" data-sheet="welcome" role="dialog" aria-modal="false" aria-label="Bienvenue" onKeyDown={trapDrawerFocus}>
       <div className="handle" />
       <div className="sheet-head">
-        <div>
-          <div className="eyebrow">Découvrir Omni · étape {step} sur 5</div>
-          <h2>{hello}</h2>
+        <div className="welcome-head-brand">
+          <OmniLogo size={34} />
+          <div>
+            <div className="eyebrow">Découvrir Omni · étape {step} sur 5</div>
+            <h2>{hello}</h2>
+          </div>
         </div>
         <button className="iconbtn" type="button" aria-label="Fermer" onClick={onClose}><X size={16} /></button>
       </div>
@@ -89,8 +93,21 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
       {step === 1 && (
         <div className="welcome-body">
           <div className="welcome-hero">
+            <div className="welcome-motion-scene" aria-hidden="true">
+              <div className="wm-radar">
+                <span className="wm-ring r1" />
+                <span className="wm-ring r2" />
+                <span className="wm-pin p1" />
+                <span className="wm-pin p2" />
+                <span className="wm-pin p3" />
+                <div className="wm-center"><Globe2 size={18} /></div>
+              </div>
+              <div className="wm-ticker">
+                <span className="wm-pill live"><i /> En stock · Lomé</span>
+                <span className="wm-pill code">OMN-4821 · −10 %</span>
+              </div>
+            </div>
             <div className="welcome-hero-head">
-              <div className="welcome-hero-icon" aria-hidden="true"><Globe2 size={20} /></div>
               <div>
                 <b className="welcome-hero-title">Tout ce qui existe près de vous, vérifié sur carte.</b>
                 <p className="guide-note">Commerces fixes, particuliers et vendeurs ambulants réunis dans un seul index vivant.</p>

@@ -327,7 +327,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
               <div className="kv"><span>Réponse attendue</span><b className="status gray">{requestCountdownLabel(requestExpiresAt, nowTick)}</b></div>
             )}
           </div>
-          <p className="tiny muted" style={{ textAlign: 'center' }}>Omni ne transforme jamais le silence en « disponible ». Mise à jour automatique.</p>
+          <p className="tiny muted" style={{ textAlign: 'center' }}>Mise à jour automatique dès que le vendeur répond.</p>
         </div>
       )}
 

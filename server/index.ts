@@ -24,6 +24,38 @@ const mime: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+const API_WINDOW_MS = 60_000;
+const API_MAX_REQUESTS_PER_WINDOW = 180;
+const ipHits = new Map<string, { count: number; resetAt: number }>();
+
+function applySecurityHeaders(res: import('node:http').ServerResponse): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(self)');
+  if (isProd) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+}
+
+function checkApiRateLimit(req: import('node:http').IncomingMessage): { allowed: boolean; retryAfterSec: number } {
+  const forwarded = req.headers['x-forwarded-for'];
+  const rawIp = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0]?.trim();
+  const key = rawIp || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const entry = ipHits.get(key);
+  if (!entry || entry.resetAt <= now) {
+    // Keep memory bounded under Distributed flood pressure.
+    if (ipHits.size > 10_000) ipHits.clear();
+    ipHits.set(key, { count: 1, resetAt: now + API_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  entry.count += 1;
+  if (entry.count > API_MAX_REQUESTS_PER_WINDOW) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 async function start() {
   const vite = isProd
     ? null
@@ -35,7 +67,18 @@ async function start() {
 
   const server = createServer(async (req, res) => {
     try {
+      applySecurityHeaders(res);
       const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+      if (url.pathname.startsWith('/api/')) {
+        const limit = checkApiRateLimit(req);
+        if (!limit.allowed) {
+          res.statusCode = 429;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Retry-After', String(limit.retryAfterSec));
+          res.end(JSON.stringify({ ok: false, error: { code: 'RATE_LIMITED', message: 'Trop de requêtes. Patientez quelques secondes.' } }));
+          return;
+        }
+      }
       if (await handleApi(req, res, url.pathname, url)) return;
 
       if (vite) {

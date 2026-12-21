@@ -5,6 +5,7 @@ import { normalizeTogoPhone, phoneDeclarationLabel } from '../domain/phone';
 import { setDeclaredPhone } from './api';
 import { authErrorOf, sessionUserFromAuthResult, authResultHasSession, type SessionUser } from './auth-session';
 import { trapDrawerFocus } from './ui-helpers';
+import { OmniLogo } from './OmniLogo';
 
 /** BRANCH-2 : délai (s) avant que « Renvoyer » ne redevienne disponible. */
 const RESEND_DELAY_SECONDS = 30;
@@ -228,9 +229,12 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
     >
       <div className="handle" />
       <div className="sheet-head">
-        <div>
-          <div className="eyebrow">{awaitingConfirm ? 'Dernière étape' : isSignup ? 'Compte gratuit · 15 secondes' : 'Accès à votre espace'}</div>
-          <h1>{awaitingConfirm ? 'Confirmez votre e-mail.' : isSignup ? 'Créez votre compte.' : 'Connectez-vous pour continuer.'}</h1>
+        <div className="auth-head-brand">
+          <OmniLogo size={32} />
+          <div>
+            <div className="eyebrow">{awaitingConfirm ? 'Dernière étape' : isSignup ? 'Gratuit · 15 secondes' : 'Accès à votre espace'}</div>
+            <h1>{awaitingConfirm ? 'Confirmez votre e-mail.' : isSignup ? 'Créez votre compte.' : 'Connectez-vous pour continuer.'}</h1>
+          </div>
         </div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
@@ -289,15 +293,15 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
             <div className="auth-value-card">
               <div className="auth-value-row">
                 <MapPin size={15} />
-                <span><b>Vérifiez avant de bouger :</b> stock, ouverture et itinéraire exact.</span>
+                <span><b>Stock vérifié</b> et itinéraire exact avant de sortir.</span>
               </div>
               <div className="auth-value-row">
                 <MessageSquare size={15} />
-                <span><b>Chat direct &amp; suivi :</b> toute la discussion et le prix figé au même endroit.</span>
+                <span><b>Suivi &amp; chat</b> avec prix figé au même endroit.</span>
               </div>
               <div className="auth-value-row">
                 <QrCode size={15} />
-                <span><b>Avantages QR :</b> remises immédiates chez les vendeurs participants.</span>
+                <span><b>Code &amp; QR Omni :</b> remise immédiate incluse.</span>
               </div>
             </div>
           )}

@@ -1,8 +1,8 @@
 import { FormEvent, type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, CheckCircle2, ChevronRight, Clock3,
-  Compass, Download, History, Home, Inbox, LogOut, MapPin, Menu, Navigation, PackageSearch, Plus, QrCode, RefreshCw, ScanLine, Search, Share, ShieldCheck,
-  Store,
+  ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, Camera, CheckCircle2, ChevronRight, Clock3,
+  Compass, Download, History, Home, Inbox, LogOut, MapPin, Menu, Mic, Navigation, PackageSearch, Plus, QrCode, RefreshCw, ScanLine, Search, Share, ShieldCheck,
+  Smartphone, Store,
   Star, Trash2, User, Wallet, WifiOff, X,
 } from 'lucide-react';
 import { authClient, getAuthToken } from '../auth';
@@ -80,6 +80,10 @@ import { OMNI_BASE_CURRENCY, OMNI_PLAN_PRICES_USD_MINOR, convertUsdMinorToLocal 
 import { resolveUserCurrency, formatMoney, type ResolvedCurrency } from '../domain/currency';
 import { planPriceLabel, localPlanPriceLabel } from '../domain/plan-labels';
 import { normalizeTogoPhone, phoneDeclarationLabel, whatsappDeclareLink } from '../domain/phone';
+import { shouldRenderAdSlot } from '../domain/ads';
+import { isNativeApp } from '../platform/capacitor-bridge';
+import { OmniLogo } from './OmniLogo';
+import { AdSlotCard } from './AdSlotCard';
 import './ui-v13.css';
 
 type Sheet = 'none' | 'search' | 'results' | 'facility' | 'bulk' | 'compare' | 'menu' | 'account' | 'auth' | 'admin' | 'flow' | 'seller' | 'seller-reply' | 'seller-qr' | 'home' | 'wallet' | 'plans' | 'saved' | 'favorites' | 'claim' | 'qr' | 'products' | 'stockevent' | 'company' | 'entity' | 'tile-place' | 'receipt' | 'notifs' | 'recovery' | 'signal' | 'tour' | 'freshness' |   'op-side' | 'verification' | 'room' | 'install' | 'legal' | 'welcome' | 'how-it-works';
@@ -221,6 +225,7 @@ export function TrunkAppV13() {
   const [resultsLoading, setResultsLoading] = useState(false);
   // R-E (S-11): two levels of one index. 'offer' (default) or 'entity' (find an offerer by identity).
   const [searchLevel, setSearchLevel] = useState<'offer' | 'entity'>('offer');
+  const [mediaHint, setMediaHint] = useState<string | null>(null);
   const [entityResults, setEntityResults] = useState<PublicEntity[]>([]);
   // S-11/SEARCH-04 : un nom peut désigner un LIEU connu mais non revendiqué (S-05), pas une
   // entité. Le niveau entité ne s'arrête pas à « introuvable » : il dit qu'un lieu existe et
@@ -2802,27 +2807,41 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div><div className="eyebrow">{SEARCH_LABEL[role][0]}</div><h1>{SEARCH_LABEL[role][1]}</h1></div>
             {/* SEARCH-03 — lien « Recherches sauvegardées » dans l'en-tête de la recherche (maquette L466). */}
             {role === 'buyer' && (
-              <button type="button" className="linkbtn" onClick={() => void openSaved()}>Recherches sauvegardées</button>
+              <button type="button" className="linkbtn" aria-label="Recherches sauvegardées" onClick={() => void openSaved()}>Sauvegardées</button>
             )}
           </div>
-          {role === 'buyer' && (
-            <div className="chiprow" style={{ marginTop: 9 }}>
-              <span className={`chip${searchLevel === 'entity' ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => { setSearchLevel('entity'); setSearchConstraints(emptyConstraints()); }}><span className="dot" />Chercher une entité</span>
-              <span className={`chip${searchLevel === 'offer' ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setSearchLevel('offer')}><span className="dot" />Chercher une offre</span>
-            </div>
-          )}
           <div className="searchdock">
-            {role === 'buyer' && searchLevel === 'entity' && (
-              <p className="tiny muted" style={{ marginBottom: 4 }}>Le niveau <b>entité</b> cherche un <b>offreur</b> par son identité. Les contraintes d’offre ne s’appliquent qu’au niveau offre.</p>
-            )}
             {activeConstraintCount(searchConstraints) > 0 && (
               <p className="tiny muted" role="status" style={{ marginBottom: 4 }}>{activeConstraintCount(searchConstraints)} contrainte{activeConstraintCount(searchConstraints) > 1 ? 's' : ''} active{activeConstraintCount(searchConstraints) > 1 ? 's' : ''}</p>
             )}
             <div className={`fld${resultsLoading ? ' busy' : ''}`}>
               <svg width="16" height="16" aria-hidden="true"><use href="#iSearch" /></svg>
-              <input value={query} onChange={(event) => handleSearchInput(event.target.value)} placeholder={role === 'buyer' && searchLevel === 'entity' ? ENTITY_SEARCH_PLACEHOLDER : SEARCH_PLACEHOLDER[role]} aria-label="Recherche" />
+              <input value={query} onChange={(event) => { setMediaHint(null); handleSearchInput(event.target.value); }} placeholder={role === 'buyer' && searchLevel === 'entity' ? ENTITY_SEARCH_PLACEHOLDER : SEARCH_PLACEHOLDER[role]} aria-label="Recherche" />
+              {role === 'buyer' && (
+                <>
+                  <button
+                    className="search-media-btn"
+                    type="button"
+                    aria-label="Recherche par photo ou vidéo (bientôt)"
+                    title="Photo / vidéo (bientôt)"
+                    onClick={() => setMediaHint('Recherche par photo ou vidéo bientôt disponible.')}
+                  >
+                    <Camera size={15} />
+                  </button>
+                  <button
+                    className="search-media-btn"
+                    type="button"
+                    aria-label="Recherche vocale (bientôt)"
+                    title="Vocal (bientôt)"
+                    onClick={() => setMediaHint('Recherche vocale bientôt disponible.')}
+                  >
+                    <Mic size={15} />
+                  </button>
+                </>
+              )}
               <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, padding: '0 10px' }} type="submit" aria-label="Rechercher"><ArrowRight size={15} /></button>
             </div>
+            {mediaHint && <p className="tiny muted" role="status" style={{ marginTop: 6 }}>{mediaHint}</p>}
           </div>
           {constraintsOpen && !(role === 'buyer' && searchLevel === 'entity') && (
             <div className="constraint-zone">
@@ -2912,20 +2931,20 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <div><div className="eyebrow">Entités · offreurs par identité</div><h1>Entités trouvées</h1></div>
                 <span className="status gray">{entityResults.length}</span>
               </div>
-              <p className="lead" style={{ marginTop: 4 }}>Le niveau <b>entité</b> cherche un <b>offreur</b>. Les contraintes d’offre (distance, budget, quantité) ne s’appliquent pas ici.</p>
+              <p className="lead" style={{ marginTop: 4 }}>Recherche par nom de commerce ou de vendeur.</p>
               {entityLoading && <Skeleton variant="pitem" count={3} />}
               {!entityLoading && entityResults.length === 0 && (entityPlaceHint ? (
                 <div className="cardbox">
-                  <p className="sub">Aucune <b>entité</b> ne porte ce nom, mais <b>{entityPlaceHint.count} {entityPlaceHint.count > 1 ? 'lieux connus correspondent' : 'lieu connu correspond'}</b> : {entityPlaceHint.sample.join(', ')}{entityPlaceHint.count > entityPlaceHint.sample.length ? '…' : ''}.</p>
-                  <p className="tiny muted">Ces lieux existent sur la carte sans être revendiqués (aucune entité à leur tête, S-05). Le niveau <b>entité</b> cherche un offreur ; pour ces lieux, cherchez une <b>offre</b>.</p>
-                  <button className="btn sm" style={{ marginTop: 9 }} type="button" onClick={() => { setSearchLevel('offer'); void runSearch(query, currentSearchOptions()); }}>Chercher ce nom parmi les offres</button>
-                  <button className="btn ghost sm" style={{ marginTop: 6 }} type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Chercher une autre offre</button>
+                  <p className="sub">Aucun vendeur inscrit ne porte ce nom, mais <b>{entityPlaceHint.count} {entityPlaceHint.count > 1 ? 'lieux connus correspondent' : 'lieu connu correspond'}</b> : {entityPlaceHint.sample.join(', ')}{entityPlaceHint.count > entityPlaceHint.sample.length ? '…' : ''}.</p>
+                  <p className="tiny muted">Ces lieux sont visibles sur la carte mais n’ont pas encore été revendiqués.</p>
+                  <button className="btn sm" style={{ marginTop: 9 }} type="button" onClick={() => { setSearchLevel('offer'); void runSearch(query, currentSearchOptions()); }}>Voir ces lieux sur la carte</button>
+                  <button className="btn ghost sm" style={{ marginTop: 6 }} type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Nouvelle recherche</button>
                 </div>
               ) : (
                 <div className="cardbox">
-                  <p className="sub">Aucune entité ne correspond à ce nom.</p>
-                  <p className="tiny muted">Une entité est un <b>offreur</b> (organisation ou personne) qui a revendiqué sa présence. Un lieu non revendiqué n’a pas d’entité, cherchez-le donc dans les offres.</p>
-                  <button className="btn ghost sm" style={{ marginTop: 9 }} type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Chercher une offre</button>
+                  <p className="sub">Aucun commerce ni vendeur inscrit ne correspond à ce nom.</p>
+                  <p className="tiny muted">Essayez de rechercher un produit ou un service directement.</p>
+                  <button className="btn ghost sm" style={{ marginTop: 9 }} type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Chercher un produit ou lieu</button>
                 </div>
               ))}
               <div className="hgrid">
@@ -2946,9 +2965,15 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           )}
           {searchLevel !== 'entity' && (<>
           <div className="sheet-head">
-            <div><div className="eyebrow">Résultats · correspondant à vos contraintes</div><h1>Facilités proches</h1></div>
+            <div><div className="eyebrow">Résultats près de vous</div><h1>Facilités proches</h1></div>
             <span className="status gray">{results.length}</span>
           </div>
+          {role === 'buyer' && (
+            <div className="sortbar" style={{ marginTop: 8 }}>
+              <button type="button" className="sortchip active" onClick={() => setSearchLevel('offer')}>Offres &amp; lieux</button>
+              <button type="button" className="sortchip" onClick={() => { setSearchLevel('entity'); if (query.trim()) void runEntitySearch(query.trim()); }}>Vendeurs inscrits</button>
+            </div>
+          )}
           {resultsLoading && <Skeleton variant="hcard" count={3} />}
           {error && !resultsLoading && <p className="sub" role="alert">{error}</p>}
           {!resultsLoading && !error && results.length === 0 && (
@@ -3005,6 +3030,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               </div>
             );
           })()}
+          {shouldRenderAdSlot({ surface: 'results', isProSubscriber: buyerProStatus?.plan === 'pro_active', isOnline }) && (
+            <AdSlotCard creative={null} />
+          )}
           <div className="btnrow" style={{ marginTop: 10 }}>
             <button className="btn ghost sm" type="button" disabled={results.length < 2} title={results.length < 2 ? 'Sélectionnez au moins 2 résultats' : undefined} onClick={() => void openCompare()}>Comparer</button>
             <button className="btn sm" type="button" disabled={results.length === 0} title={results.length === 0 ? 'Aucun résultat à comparer' : undefined} onClick={() => void openBulk()}>Dispo groupée</button>
@@ -3187,21 +3215,17 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {!facilityLoading && selectedFacility && (
             <div>
               <div className={`fhero${selectedFacility.trust === 'unclaimed' ? ' unclaimed' : ''}`}><span className="tag">{selectedFacility.category}</span></div>
-              <div className="stategroup" style={{ marginTop: 7 }}>
-                {(['unclaimed', 'unconfirmed', 'confirmed'] as const).map((state) => {
-                  const labels: Record<string, string> = { unclaimed: 'Non revendiquée', unconfirmed: 'À confirmer', confirmed: 'Confirmée' };
-                  const isActive = selectedFacility.trust === state || (state === 'unclaimed');
-                  return <span key={state} className={`status ${isActive ? 'ok' : 'gray'}`}>{labels[state]}</span>;
-                })}
-              </div>
-              <div className="row tiny muted" style={{ marginTop: 7 }}>
+              <div className="facility-badges-row">
+                {selectedFacility.trust === 'confirmed' && <span className="status ok">Confirmée</span>}
+                {selectedFacility.trust === 'unconfirmed' && <span className="status warn">À confirmer</span>}
+                {selectedFacility.trust === 'unclaimed' && <span className="status gray">Non revendiquée</span>}
                 <span className="status ok">Ouvert</span>
               </div>
               {selectedFacility.trust === 'unclaimed' && (
                 <div className="cardbox" style={{ marginTop: 8 }}>
-                  <p className="sub">Cette facilité est découvrable, elle contribue à la représentation de la fourniture, mais n'a pas de gestionnaire. Elle ne peut pas encore recevoir de transaction Omni.</p>
-                  <button className="btn" type="button" disabled={claimState === 'loading'} style={{ marginTop: 10 }} onClick={() => void startClaim(selectedFacility!)}>{claimState === 'loading' ? 'Ouverture du brouillon…' : 'Revendiquer cette facilité'}</button>
-                  <button className="btn ghost" style={{ marginTop: 7 }} onClick={() => { setSellerCreateIntent(true); setSheet('seller'); }}>La facilité n'est pas sur la carte? Créer</button>
+                  <p className="sub">Ce lieu est présent sur la carte mais n’est pas encore géré par son propriétaire.</p>
+                  <button className="btn" type="button" disabled={claimState === 'loading'} style={{ marginTop: 10 }} onClick={() => void startClaim(selectedFacility!)}>{claimState === 'loading' ? 'Ouverture du brouillon…' : 'Revendiquer ce lieu'}</button>
+                  <button className="btn ghost" style={{ marginTop: 7 }} onClick={() => { setSellerCreateIntent(true); setSheet('seller'); }}>Ajouter un autre lieu</button>
                 </div>
               )}
               {claimState === 'success' && claimResult && (
@@ -3236,10 +3260,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   >
                     <Navigation size={15} /> Itinéraire vers ce vendeur
                   </button>
-                  <p className="tiny muted" style={{ textAlign: 'center', marginTop: 6 }}>Requis : votre intention d’achat. Comme le contact vendeur, l’itinéraire se débloque après avoir choisi cette offre.</p>
-                  {selectedFacility.products.length > 0 && (
-                    <p className="tiny muted" style={{ textAlign: 'center', marginTop: 6 }}>Sélectionnez un produit ci-dessous, puis « Demander la disponibilité ». L’itinéraire se débloque après votre intention d’achat, pas simplement en cochant un produit.</p>
-                  )}
+                  <p className="tiny muted" style={{ textAlign: 'center', marginTop: 6 }}>L’itinéraire et le contact direct se débloquent dès que vous confirmez votre commande.</p>
                 </div>
               )}
               {isOwnFacility && (
@@ -3266,8 +3287,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               {claimState === 'error' && <p className="sub" role="alert">{claimError}</p>}
               {selectedFacility.products.length === 0 && selectedFacility.trust !== 'unclaimed' && (
                 <div className="cardbox" style={{ marginTop: 8 }}>
-                  <p className="sub">Cette facilité n’a pas encore de produits référencés.</p>
-                  <p className="tiny muted">Sans offre publiée, il n’y a rien dont Omni puisse demander la disponibilité. On ne vous propose donc pas de faux bouton. Vous pouvez signaler ce lieu pour qu’Omni le complète.</p>
+                  <p className="sub">Aucune offre publiée pour le moment.</p>
+                  <p className="tiny muted">Ce lieu sera visible dans les résultats dès que le vendeur ajoutera ses articles.</p>
                 </div>
               )}
               {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label" style={{ marginTop: 8 }}>{buyerControlsVisible ? 'Produits · sélectionnez (panier de demande propre à cette facilité)' : 'Produits de ce lieu'}</div>}
@@ -3417,7 +3438,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-mid" data-sheet="menu" key={role} role="dialog" aria-modal="false" aria-label="Espace" onKeyDown={trapDrawerFocus}>
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Menu · {role === 'admin' ? 'Admin' : role === 'operator' ? 'Opérateur' : role === 'seller' ? 'Vendeur' : 'Acheteur'}</div><h1>Tout Omni, depuis ici</h1></div>
+            <div className="menu-head-brand">
+              <OmniLogo size={30} />
+              <div><div className="eyebrow">Menu · {role === 'admin' ? 'Admin' : role === 'operator' ? 'Opérateur' : role === 'seller' ? 'Vendeur' : 'Acheteur'}</div><h1>Tout Omni, depuis ici</h1></div>
+            </div>
             <span className="status ink">{role === 'buyer' ? 'Acheteur' : role === 'seller' ? 'Vendeur' : role === 'admin' ? 'Admin' : 'Opérateur'}</span>
           </div>
           <div className="menugrid" style={{ display: 'grid', gap: 8, marginTop: 10 }}>
@@ -3427,6 +3451,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             {/* Installable avant toute session : c'est le préalable du Web Push sur iOS. */}
             {shouldOfferInstall(installState) && (
               <button className="menuitem" type="button" onClick={openInstall}><span className="mi"><Download size={15} /></span><span><b>Installer Omni</b><small>{installPlatform === 'ios-safari' ? 'guide pour iPhone / iPad' : 'comme une application'}</small></span></button>
+            )}
+            {!isNativeApp() && (
+              <button className="menuitem" type="button" onClick={openInstall}><span className="mi"><Smartphone size={15} /></span><span><b>Application Android (APK)</b><small>téléchargement direct bientôt disponible</small></span></button>
             )}
             {/* BRANCHES — accessible même sans compte : la confidentialité n'est pas
                 réservée aux inscrits (loi togolaise 2019-014, information préalable). */}

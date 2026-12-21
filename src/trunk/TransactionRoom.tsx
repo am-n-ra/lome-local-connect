@@ -31,6 +31,9 @@ import { Skeleton } from './Skeleton';
 import { OmniQr } from './OmniQr';
 import { priceDisplay } from './price-display';
 import { formatMoney } from '../domain/currency';
+import { formatOmniTransactionCode } from '../domain/omni-core-rules';
+import { copyTextSafely } from '../platform/capacitor-bridge';
+import { OmniLogo } from './OmniLogo';
 import type { ExternalPaymentMethod, TransactionMessage, TransactionSnapshotResult, TransactionState } from './types';
 
 const STEPS: Array<{ label: string; states: TransactionState[] }> = [
@@ -73,7 +76,9 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
   const [score, setScore] = useState(5);
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [codeCopied, setCodeCopied] = useState(false);
   const threadEndRef = useRef<HTMLDivElement>(null);
+  const omniCode = formatOmniTransactionCode(transactionId);
 
   const load = useCallback(async () => {
     const [result, messagesResult] = await Promise.all([
@@ -165,12 +170,20 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
 
   const copyQr = useCallback(async () => {
     if (!qrToken) return;
-    try {
-      await navigator.clipboard.writeText(qrPayload(transactionId, qrToken));
+    const ok = await copyTextSafely(qrPayload(transactionId, qrToken));
+    if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
-    } catch { /* clipboard indisponible */ }
+    }
   }, [qrToken, transactionId]);
+
+  const copyOmniCode = useCallback(async () => {
+    const ok = await copyTextSafely(omniCode);
+    if (ok) {
+      setCodeCopied(true);
+      window.setTimeout(() => setCodeCopied(false), 1500);
+    }
+  }, [omniCode]);
 
   const currentState = txn?.state ?? 'intent_created';
   const idx = stepIndex(currentState);
@@ -191,9 +204,12 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
       <div className="room-header">
         <div className="handle" />
         <div className="sheet-head">
-          <div className="room-title-wrap">
-            <div className="eyebrow">{actorRole === 'buyer' ? 'Achat en cours' : 'Vente en cours'} · {counterparty ?? 'N/D'}</div>
-            <h1>{txn?.productName ?? 'Transaction'}</h1>
+          <div className="room-brand-title">
+            <OmniLogo size={24} />
+            <div className="room-title-wrap">
+              <div className="eyebrow">{actorRole === 'buyer' ? 'Achat en cours' : 'Vente en cours'} · {counterparty ?? 'N/D'}</div>
+              <h1>{txn?.productName ?? 'Transaction'}</h1>
+            </div>
           </div>
           <div className="room-head-right">
             <span className={`status ${terminal ? 'gray' : 'ink'}`}>{transactionStateLabel(currentState)}</span>
@@ -264,7 +280,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
 
             {deadline && (
               <div className="room-notice">
-                ⏱ {deadlineLabel(deadline.minutesLeft)}. Le temps relance, il n'annule jamais.
+                ⏱ {deadlineLabel(deadline.minutesLeft)}. Pensez à finaliser votre commande avant ce délai.
               </div>
             )}
 
@@ -298,9 +314,15 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                 <div className="room-qr-head">
                   <div>
                     <div className="eyebrow">Votre QR de transaction</div>
-                    <p className="tiny muted">À présenter côté caisse pour verrouiller la remise Omni.</p>
+                    <p className="tiny muted">Utilisable en boutique (QR) ou en ligne (code ci-dessous).</p>
                   </div>
-                  <QrCode size={18} />
+                  <OmniLogo size={26} />
+                </div>
+                <div className="code-pill-omni" aria-label={`Code Omni ${omniCode}`}>
+                  <span>{omniCode}</span>
+                  <button type="button" className="code-pill-copy" onClick={() => void copyOmniCode()}>
+                    <Copy size={12} /> {codeCopied ? 'Copié' : 'Copier'}
+                  </button>
                 </div>
                 {qrToken ? (
                   <>

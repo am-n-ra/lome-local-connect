@@ -1,6 +1,6 @@
 /* ui-v13.css — extrait 1:1 de la maquette maître V1.3 (docs/maquette/omni-species-maquette.html). Contributor atoms du HTML + extensions V1.3. Ne pas editer a la main — la source = le HTML maquette. */
 
-:root{--bg:#fff;--white:#fff;--on-ink:#fff;--on-ink-soft:#bbb;--safe-top:max(12px,env(safe-area-inset-top));--safe-right:max(12px,env(safe-area-inset-right));--safe-left:max(12px,env(safe-area-inset-left));--safe-bottom:max(14px,env(safe-area-inset-bottom));--ink:#0f0f0f;--ink-soft:#6b6b6b;--line:#e6e6e6;--panel:#f7f7f7;--accent:#2e8b6f;--accent-soft:#eef4f1;--pill:#111;--warn:#8a6d1f;--warn-soft:#f6f0df;--ease:cubic-bezier(.23,1,.32,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);--sh-sm:0 1px 2px rgba(15,15,15,.04),0 1px 1px rgba(15,15,15,.03);--sh-md:0 6px 18px rgba(15,15,15,.08);--sh-lg:0 20px 48px rgba(15,15,15,.16)}
+:root{--bg:#fff;--white:#fff;--on-ink:#fff;--on-ink-soft:#b4bac4;--safe-top:max(12px,env(safe-area-inset-top));--safe-right:max(12px,env(safe-area-inset-right));--safe-left:max(12px,env(safe-area-inset-left));--safe-bottom:max(14px,env(safe-area-inset-bottom));--ink:#0b0c0e;--ink-soft:#5a606a;--line:#e2e5e9;--panel:#f4f5f6;--accent:#1e8e6e;--accent-soft:#eaf5f1;--pill:#0b0c0e;--warn:#9a6700;--warn-soft:#fbf4e4;--ease:cubic-bezier(.23,1,.32,1);--ease-spring:cubic-bezier(.34,1.56,.64,1);--sh-sm:0 1px 2px rgba(11,12,14,.05),0 1px 1px rgba(11,12,14,.03);--sh-md:0 8px 22px rgba(11,12,14,.09);--sh-lg:0 22px 52px rgba(11,12,14,.16)}
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#f2f2f0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
 @supports(padding:env(safe-area-inset-bottom)){body{padding-bottom:env(safe-area-inset-bottom)}}
@@ -632,3 +632,53 @@ body{background:#dadad7;padding:0}
   .omni-v13-stage .sheet.flow-sheet[data-sheet="flow"]{width:400px;padding:18px 20px 26px}
   .omni-v13-stage[data-sheet="flow"] .mapbase{left:464px}
 }
+
+/* V2.5 Monochrome 2027 polish: Logo, Search Media, Code Pill, Badges, Ad Slot, Animated Welcome */
+.omni-brand-logo{display:block;flex:none;object-fit:contain;border-radius:10px;background:#fff;box-shadow:0 1px 3px rgba(11,12,14,.1)}
+.auth-head-brand,.welcome-head-brand,.menu-head-brand,.room-brand-title{display:flex;align-items:center;gap:11px;min-width:0}
+.search-media-btn{width:30px;height:30px;border-radius:999px;display:grid;place-items:center;flex:none;color:var(--ink-soft);background:transparent;transition:background .15s var(--ease),color .15s var(--ease)}
+.search-media-btn:hover{background:var(--panel);color:var(--ink)}
+.facility-badges-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
+.code-pill-omni{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;font-weight:800;letter-spacing:.04em;color:var(--ink)}
+.code-pill-copy{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;background:#fff;border:1px solid var(--line);font-family:inherit;font-size:11px;font-weight:700;letter-spacing:0;color:var(--ink);transition:border-color .15s var(--ease)}
+.code-pill-copy:hover{border-color:var(--ink)}
+.ad-slot-card{display:grid;gap:7px;width:100%;padding:11px 12px;margin-top:10px;border-radius:14px;border:1px solid var(--line);background:var(--panel);text-decoration:none;text-align:left;color:var(--ink);transition:border-color .16s var(--ease),background .16s var(--ease)}
+.ad-slot-card:hover{border-color:var(--ink);background:#fff}
+.ad-slot-card.compact{padding:9px 10px;margin-top:8px}
+.ad-slot-meta{display:flex;align-items:center;gap:6px;min-width:0}
+.ad-slot-badge{font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);padding:2px 6px;border-radius:999px;background:#fff;border:1px solid var(--line);flex:none}
+.ad-slot-sponsor{font-size:11px;font-weight:700;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ad-slot-body{display:flex;align-items:center;gap:10px;min-width:0}
+.ad-slot-thumb{width:42px;height:42px;border-radius:10px;object-fit:cover;flex:none;border:1px solid var(--line)}
+.ad-slot-copy{display:grid;gap:2px;min-width:0;flex:1}
+.ad-slot-copy b{font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ad-slot-copy small{font-size:11px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ad-slot-cta{display:grid;place-items:center;width:28px;height:28px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--ink);flex:none}
+
+/* Animated programmatic onboarding scene (no heavy video bundle, reduced-motion safe) */
+.welcome-motion-scene{position:relative;display:grid;place-items:center;gap:12px;padding:20px 14px 14px;border-radius:16px;background:radial-gradient(circle at 50% 42%,#fff 0%,#eceef0 100%);border:1px solid var(--line);overflow:hidden;margin-bottom:12px}
+.wm-radar{position:relative;width:118px;height:118px;display:grid;place-items:center}
+.wm-ring{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(11,12,14,.14);animation:wmPulse 2.8s var(--ease) infinite}
+.wm-ring.r2{animation-delay:1.1s}
+.wm-center{position:relative;z-index:2;width:44px;height:44px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;box-shadow:var(--sh-md)}
+.wm-pin{position:absolute;z-index:3;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--accent-soft);animation:wmPinPop 3.2s var(--ease) infinite}
+.wm-pin.p1{top:14px;right:18px}
+.wm-pin.p2{bottom:20px;left:12px;animation-delay:.8s}
+.wm-pin.p3{top:56px;left:6px;background:var(--warn);box-shadow:0 0 0 4px var(--warn-soft);animation-delay:1.6s}
+.wm-ticker{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.wm-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:#fff;border:1px solid var(--line);box-shadow:var(--sh-sm);color:var(--ink)}
+.wm-pill.live i{width:6px;height:6px;border-radius:50%;background:var(--accent);display:block}
+.wm-pill.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px}
+@keyframes wmPulse{0%{transform:scale(.45);opacity:.8}100%{transform:scale(1.18);opacity:0}}
+@keyframes wmPinPop{0%,100%{transform:scale(.9);opacity:.75}50%{transform:scale(1.2);opacity:1}}
+@media (prefers-reduced-motion:reduce){.wm-ring,.wm-pin{animation:none}}
+.sheet-head{gap:8px;align-items:flex-start}
+.omni-v13-stage .sheet .sheet-head > button.linkbtn{display:inline-flex;align-items:center;justify-content:center;width:auto;height:auto;min-height:30px;flex:0 0 auto;white-space:nowrap;font-size:11.5px;font-weight:700;padding:5px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink);line-height:1.1}
+.omni-v13-stage .sheet .sheet-head > button.linkbtn:hover{border-color:var(--ink)}
+@media (min-width:1040px){
+  .omni-v13-stage .sheet[data-sheet="search"] .searchdock{flex:0 0 min(440px,42vw)}
+  .omni-v13-stage .sheet[data-sheet="menu"] .menugrid{grid-template-columns:1fr!important;gap:8px}
+  .omni-v13-stage .sheet[data-sheet="menu"] .menuitem{padding:11px 13px}
+}
+
+
