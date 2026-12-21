@@ -39,7 +39,7 @@ export const GUIDE_MOMENTS: readonly GuideMoment[] = [
   {
     order: 3,
     title: 'Vérifier & transiger',
-    line: 'Scannez le QR du vendeur : la transaction est tracée et verrouillée. Elle ne s’annule pas, elle se reprend.',
+    line: 'Avant confirmation ou paiement, vous pouvez annuler librement. Une fois la transaction lancée par Code ou QR Omni, elle reste traçable et vous la reprenez à tout moment.',
   },
 ];
 
