@@ -225,9 +225,9 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           <div className="cardbox">
             <div className="flow-row-head">
               <div>
-                <label className="label" htmlFor="flow-qty" style={{ marginTop: 0 }}>Quantité souhaitée</label>
+                <label className="label" htmlFor="flow-qty">Quantité souhaitée</label>
                 {product.listedPriceMinor ? (
-                  <p className="tiny muted">Prix affiché : {formatMoney(product.listedPriceMinor, 'XOF')} / unité</p>
+                  <p className="tiny muted tabular">Prix affiché : {formatMoney(product.listedPriceMinor, 'XOF')} / unité</p>
                 ) : null}
               </div>
               <div className="qty-stepper">
@@ -256,7 +256,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
               </div>
             </div>
 
-            <div className="label" style={{ marginTop: 14 }}>Mode de récupération</div>
+            <div className="label mt-12">Mode de récupération</div>
             <div className="seg-modern">
               <button type="button" className={deliveryMode === 'retrait' ? 'on' : ''} onClick={() => setDeliveryMode('retrait')}>
                 <Store size={14} /> Retrait sur place
@@ -266,7 +266,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
               </button>
             </div>
 
-            <div className="label" style={{ marginTop: 14 }}>Budget</div>
+            <div className="label mt-12">Budget</div>
             <div className="seg-modern">
               <button type="button" className={budgetMode === 'unlimited' ? 'on' : ''} onClick={() => setBudgetMode('unlimited')}>Sans limite</button>
               <button type="button" className={budgetMode === 'maximum' ? 'on' : ''} onClick={() => setBudgetMode('maximum')}>Budget max</button>
@@ -276,17 +276,17 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
             )}
 
             {canProposePrice(product.priceKind) ? (
-              <div className="field-group" style={{ marginTop: 12 }}>
-                <label className="label" htmlFor="flow-proposed" style={{ marginTop: 0 }}>Prix proposé (négociable)</label>
+              <div className="field-group mt-12">
+                <label className="label" htmlFor="flow-proposed">Prix proposé (négociable)</label>
                 <input id="flow-proposed" className="field" type="number" min="0" step="0.01" placeholder={product.listedPriceMinor ? `Au plus ${formatMoney(product.listedPriceMinor, 'XOF')}` : 'Votre proposition (FCFA)'} value={proposedPrice} onChange={(event) => setProposedPrice(event.target.value)} />
-                <p className="tiny muted" style={{ marginTop: 4 }}>Le vendeur répond librement avec son prix confirmé.</p>
+                <p className="tiny muted mt-6">Le vendeur répond librement avec son prix confirmé.</p>
               </div>
             ) : (
-              <p className="tiny muted" style={{ marginTop: 10 }}>{product.priceKind === 'fixe' ? 'Offre à prix fixe : le prix affiché s’applique.' : 'Cette offre n’est pas marquée négociable.'}</p>
+              <p className="tiny muted mt-10">{product.priceKind === 'fixe' ? 'Offre à prix fixe : le prix affiché s’applique.' : 'Cette offre n’est pas marquée négociable.'}</p>
             )}
 
-            <div className="field-group" style={{ marginTop: 12 }}>
-              <label className="label" htmlFor="flow-note" style={{ marginTop: 0 }}>Précision pour le vendeur (optionnel)</label>
+            <div className="field-group mt-12">
+              <label className="label" htmlFor="flow-note">Précision pour le vendeur (optionnel)</label>
               <textarea id="flow-note" className="field lg flow-textarea" placeholder="Couleur, taille, heure d’arrivée…" value={availNote} onChange={(event) => setAvailNote(event.target.value)} />
             </div>
           </div>
@@ -327,7 +327,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
               <div className="kv"><span>Réponse attendue</span><b className="status gray">{requestCountdownLabel(requestExpiresAt, nowTick)}</b></div>
             )}
           </div>
-          <p className="tiny muted" style={{ textAlign: 'center' }}>Mise à jour automatique dès que le vendeur répond.</p>
+          <p className="tiny muted text-center">Mise à jour automatique dès que le vendeur répond.</p>
         </div>
       )}
 
@@ -335,12 +335,12 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
         <div className="sheet-stack">
           <div className="cardbox flow-result-card">
             <div className="flow-result-head">
-              <span className="status ok">{liveResponse.quantityAvailable} dispo</span>
+              <span className="status ok tabular">{liveResponse.quantityAvailable} dispo</span>
               <span className="tiny muted">{availabilitySourceLabel(liveResponse.responderKind)}</span>
             </div>
-            <div className="flow-result-price">{formatMoney(liveResponse.priceMinor * quantityValue, 'XOF')}</div>
-            <p className="tiny muted">{product.name} ×{quantityValue} ({formatMoney(liveResponse.priceMinor, 'XOF')} / unité)</p>
-            <div className={`freshbar${freshness.level === 'stale' ? ' stale' : freshness.level === 'expired' ? ' expired' : ''}`} style={{ marginTop: 10 }}>
+            <div className="flow-result-price tabular">{formatMoney(liveResponse.priceMinor * quantityValue, 'XOF')}</div>
+            <p className="tiny muted tabular">{product.name} ×{quantityValue} ({formatMoney(liveResponse.priceMinor, 'XOF')} / unité)</p>
+            <div className={`freshbar mt-10${freshness.level === 'stale' ? ' stale' : freshness.level === 'expired' ? ' expired' : ''}`}>
               <span className="fdot" />
               Fraîcheur : {freshness.text || "à l'instant"} · allocation Omni
             </div>
@@ -348,7 +348,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           <button className="btn" type="button" onClick={() => setStage('intent')}>
             Je veux acheter <ArrowRight size={15} />
           </button>
-          <div className="btnrow" style={{ marginTop: 0 }}>
+          <div className="btnrow">
             <button className="btn ghost sm" type="button" onClick={() => setStage('intent')}>Comparer</button>
             <button className="btn ghost sm" type="button" onClick={() => setStage('pending')}>Voir d’autres facilités</button>
           </div>
@@ -358,12 +358,12 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
       {stage === 'intent' && liveResponse && (
         <div className="sheet-stack">
           <div className="cardbox">
-            <div className="eyebrow" style={{ marginBottom: 6 }}>Récapitulatif avant ouverture du chat</div>
-            <div className="kv"><span>Produit</span><b>{product.name} ×{quantityValue}</b></div>
-            <div className="kv"><span>Disponibilité</span><b className="status ok">{liveResponse.quantityAvailable} dispo</b></div>
+            <div className="eyebrow mb-6">Récapitulatif avant ouverture du chat</div>
+            <div className="kv"><span>Produit</span><b className="tabular">{product.name} ×{quantityValue}</b></div>
+            <div className="kv"><span>Disponibilité</span><b className="status ok tabular">{liveResponse.quantityAvailable} dispo</b></div>
             <div className="kv"><span>Source</span><b>{availabilitySourceLabel(liveResponse.responderKind)}</b></div>
-            <div className="kv"><span>Prix unitaire</span><b>{formatMoney(liveResponse.priceMinor, 'XOF')}</b></div>
-            <div className="kv"><span>Total estimé</span><b>{formatMoney(liveResponse.priceMinor * quantityValue, 'XOF')}</b></div>
+            <div className="kv"><span>Prix unitaire</span><b className="tabular">{formatMoney(liveResponse.priceMinor, 'XOF')}</b></div>
+            <div className="kv"><span>Total estimé</span><b className="tabular">{formatMoney(liveResponse.priceMinor * quantityValue, 'XOF')}</b></div>
           </div>
           <div className="auth-value-card">
             <div className="auth-value-row">

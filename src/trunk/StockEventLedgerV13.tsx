@@ -33,20 +33,22 @@ export function StockEventLedgerV13({ productId, onClose }: StockEventLedgerV13P
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Historique stock</div><h1>Journal des mouvements</h1></div>
-        <span className="status gray">Lecture seule</span>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Retour"><ArrowLeft size={15} /></button>
       </div>
-      <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginBottom: 8 }} onClick={onClose}><ArrowLeft size={15} /> Retour</button>
+      <div className="mt-6 mb-6"><span className="status gray">Lecture seule</span></div>
       {loading && <Skeleton variant="kv" count={3} />}
       {!loading && events.length === 0 && <p className="sub">Aucun événement de stock pour ce produit.</p>}
-      <div className="cardbox">
-        {events.map((event) => (
-          <div className="kv" key={event.id}>
-            <span>{new Date(event.createdAt).toLocaleString('fr-FR')} · {STATE_LABEL[event.toState] ?? event.toState}</span>
-            <b>{event.source}</b>
-          </div>
-        ))}
-      </div>
-      <p className="tiny muted" style={{ marginTop: 7 }}>Chaque ligne vient d’une transaction ou d’une correction du vendeur.</p>
+      {!loading && events.length > 0 && (
+        <div className="cardbox">
+          {events.map((event) => (
+            <div className="kv" key={event.id}>
+              <span className="tabular">{new Date(event.createdAt).toLocaleString('fr-FR')} · {STATE_LABEL[event.toState] ?? event.toState}</span>
+              <b>{event.source}</b>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="tiny muted mt-8">Chaque ligne vient d’une transaction ou d’une correction du vendeur.</p>
     </section>
   );
 }

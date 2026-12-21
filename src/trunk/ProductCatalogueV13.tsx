@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ImagePlus, PackageOpen } from 'lucide-react';
+import { ArrowLeft, ImagePlus, PackageOpen, PackageSearch } from 'lucide-react';
 import { getAuthToken } from '../auth';
 import { getSellerCatalogue, transitionSellerProduct, uploadSellerProductMedia } from './api';
 import { priceDisplay } from './price-display';
@@ -15,9 +15,7 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 /**
- * E-03/E-04 + RH-02 — the refusal the server pronounces, translated for the seller. The server
- * names the reason; the UI must not swallow it into a generic error, otherwise the seller has no
- * idea what to fix. Each message names the ONE fact to add, not a generic "not allowed".
+ * E-03/E-04 + RH-02 : le refus prononcé par le serveur, traduit clairement pour le vendeur.
  */
 export function publicationMessage(code: string): string {
   if (code === 'MEDIA_REQUIRED') return "Ajoutez d'abord un visuel : une image est exigée pour chaque offre.";
@@ -61,7 +59,6 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
       const result = await transitionSellerProduct({ token, productId: product.id, to });
       if (result.ok) {
         setNotice(`${product.name} : ${to === 'published' ? 'publiée' : 'archivée'}.`);
-        // BRANCHES-NOTIF-1 — l'offre est en ligne : le vendeur attend désormais une demande.
         if (to === 'published') onEngagement?.('seller-offer');
         void load();
       } else {
@@ -98,72 +95,85 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Produits</div><h1>Catalogue</h1></div>
-        <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
       <input
         ref={fileInput}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        style={{ display: 'none' }}
+        className="cat-file-input"
         onChange={(e) => { void onFileChosen(e.target.files?.[0] ?? null); e.target.value = ''; }}
       />
-      {notice && <p className="sub" role="status">{notice}</p>}
-      {error && <p className="sub" role="alert">{error}</p>}
-      <div className="plist">
+      {notice && <p className="sheet-notice" role="status">{notice}</p>}
+      {error && <p className="sheet-alert" role="alert">{error}</p>}
+      <div className="cat-list">
         {products.length === 0 && <p className="tiny muted">Aucun produit dans votre catalogue.</p>}
         {products.map((product) => {
           const hasVisual = (product.media?.length ?? 0) > 0;
           const hasAdvantage = product.pourcentageReduction > 0 || product.prixReduit < product.prixOriginal;
           const isDraft = product.publicationState === 'draft';
-          // R-I : miroir client de la porte serveur (OCCASION_DETAIL_REQUIRED). Le serveur
-          // tranche ; ceci evite l'aller-retour en disant d'avance ce qui manque.
           const missingOccasionDetail = occasionDetailMissing(product.conditionKind, product.description);
           const incoherentHandover = handoverIncoherent(product.positionKind, product.handoverKind);
           const blocked = isDraft && (!hasVisual || !hasAdvantage || missingOccasionDetail || incoherentHandover);
+          const pd = priceDisplay(product);
+          const checklistItems = [
+            !hasVisual ? '1 image requise' : null,
+            !hasAdvantage ? 'Avantage Omni requis' : null,
+            missingOccasionDetail ? 'État de l’occasion à décrire' : null,
+            incoherentHandover ? 'Retrait impossible sur une offre immatérielle' : null,
+          ].filter((item): item is string => Boolean(item));
+          const isPublished = product.publicationState === 'published';
+
           return (
-            <div className="pitem" key={product.id}>
-              {hasVisual
-                ? <img className="pthumb" src={product.media[0]!.url} alt="" />
-                : <span className="pthumb" />}
-              <span>
-                <b>{product.name}</b>
-                <small>
-                  {STATE_LABEL[product.publicationState] ?? product.publicationState} · Allocation Omni : {product.stockLoueOmni}
-                </small>
-                {blocked && (
-                  <small className="muted" style={{ display: 'block' }}>
-                    {!hasVisual ? '1 image requise' : ''}{!hasVisual && (!hasAdvantage || missingOccasionDetail || incoherentHandover) ? ' · ' : ''}{!hasAdvantage ? 'Avantage Omni requis' : ''}{(!hasAdvantage && (missingOccasionDetail || incoherentHandover)) ? ' · ' : ''}{missingOccasionDetail ? 'État de l’occasion à décrire' : ''}{(missingOccasionDetail && incoherentHandover) ? ' · ' : ''}{incoherentHandover ? 'Retrait impossible sur une offre immatérielle' : ''}
-                  </small>
-                )}
-              </span>
-              <span className="pr">{(() => { const pd = priceDisplay(product); return <>{pd.price}{pd.original && <span className="old">{pd.original}</span>}{pd.promo && <span className="promo">{pd.promo}</span>}</>; })()}</span>
-              <span className="btnrow" style={{ gap: 6, marginTop: 6 }}>
+            <article className="cat-item" key={product.id}>
+              <div className="cat-top">
+                {hasVisual
+                  ? <img className="cat-thumb" src={product.media[0]!.url} alt="" />
+                  : <span className="cat-thumb" aria-hidden="true"><PackageSearch size={18} /></span>}
+                <div className="cat-body">
+                  <b>{product.name}</b>
+                  <div className="cat-meta">
+                    <span className={`status ${isPublished ? 'ok' : isDraft ? 'warn' : 'gray'}`}>
+                      {STATE_LABEL[product.publicationState] ?? product.publicationState}
+                    </span>
+                    <span className="tabular">Allocation Omni : {product.stockLoueOmni}</span>
+                  </div>
+                  <div className="cat-price price-row">
+                    <span>{pd.price}</span>
+                    {pd.original && <span className="old">{pd.original}</span>}
+                    {pd.promo && <span className="promo">{pd.promo}</span>}
+                  </div>
+                </div>
+              </div>
+              {blocked && checklistItems.length > 0 && (
+                <p className="cat-checklist">{checklistItems.join(' · ')}</p>
+              )}
+              <div className="cat-actions">
                 <button
                   className="btn ghost sm"
                   type="button"
-                  style={{ width: 'auto', minHeight: 28 }}
                   disabled={uploadingId === product.id}
                   onClick={() => pickVisual(product.id)}
                 >
-                  {uploadingId === product.id ? '…' : <ImagePlus size={13} />} {hasVisual ? 'Changer le visuel' : 'Ajouter un visuel'}
+                  {uploadingId === product.id ? '…' : <ImagePlus size={14} />}
+                  <span>{hasVisual ? 'Changer le visuel' : 'Ajouter un visuel'}</span>
                 </button>
                 <button
-                  className={product.publicationState === 'published' ? 'btn ghost sm' : 'btn sm'}
+                  className={isPublished ? 'btn ghost sm' : 'btn sm'}
                   type="button"
-                  style={{ width: 'auto', minHeight: 28 }}
                   disabled={busyId === product.id || blocked}
                   onClick={() => void publish(product)}
                 >
-                  {busyId === product.id ? '…' : product.publicationState === 'published' ? 'Archiver' : 'Publier'}
+                  {busyId === product.id ? '…' : isPublished ? 'Archiver' : 'Publier'}
                 </button>
-              </span>
-            </div>
+              </div>
+            </article>
           );
         })}
       </div>
-      <p className="tiny muted" style={{ marginTop: 7 }}>L'allocation Omni ≠ votre stock total. C'est la part que vous rendez disponible aux transactions Omni.</p>
-      <p className="tiny muted" style={{ marginTop: 4 }}>Une offre ne peut être publiée qu'avec <b>1 visuel</b> et un <b>avantage Omni</b>, et la disponibilité affichée doit être vérifiable.</p>
-      <div className="btnrow" style={{ marginTop: 5 }}>
+      <p className="cat-note">L'allocation Omni ≠ votre stock total. C'est la part que vous rendez disponible aux transactions Omni.</p>
+      <p className="cat-note">Une offre ne peut être publiée qu'avec <b>1 visuel</b> et un <b>avantage Omni</b>, et la disponibilité affichée doit être vérifiable.</p>
+      <div className="btnrow cat-foot-actions">
         <button className="btn ghost" type="button" onClick={() => { if (products[0]) onStockEvent(products[0].id); }}><PackageOpen size={14} /> Historique stock</button>
       </div>
     </section>

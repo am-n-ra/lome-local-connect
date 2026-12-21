@@ -63,20 +63,20 @@ export function OperatorEntitySideV13({ visitId, onBack }: Props) {
       </div>
       {state === 'loading' && <Skeleton variant="kv" count={3} />}
       {state === 'error' && (
-        <div role="alert">
+        <div role="alert" className="sheet-alert">
           <p className="sub">{error}</p>
-          <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 28 }} onClick={() => void load()}><RefreshCw size={14} /> Réessayer</button>
+          <button className="btn ghost sm btn-auto mt-6" type="button" onClick={() => void load()}><RefreshCw size={14} /> Réessayer</button>
         </div>
       )}
-      {state === 'idle' && side === null && <p className="sub">Ce dossier n'est plus rattaché à une entité visible.</p>}
+      {state === 'idle' && side === null && <p className="sub mt-8">Ce dossier n'est plus rattaché à une entité visible.</p>}
       {state === 'idle' && side !== null && (
         <>
-          <div className="cardbox">
-            <div className="kv"><span>{side.entityName ?? 'Entité'}</span><b>{trustLabelFor(side.trustState)} · {side.qualifyingSales} vente{side.qualifyingSales > 1 ? 's' : ''}</b></div>
-            <div className="kv"><span>Offres publiées</span><b>{side.publishedOfferCount}</b></div>
-            <div className="kv"><span>Sa file de demandes</span><b>{side.pendingRequestCount === 0 ? 'Aucune en attente' : `${side.pendingRequestCount} en attente`}</b></div>
+          <div className="cardbox mt-10">
+            <div className="kv"><span>{side.entityName ?? 'Entité'}</span><b className="tabular">{trustLabelFor(side.trustState)} · {side.qualifyingSales} vente{side.qualifyingSales > 1 ? 's' : ''}</b></div>
+            <div className="kv"><span>Offres publiées</span><b className="tabular">{side.publishedOfferCount}</b></div>
+            <div className="kv"><span>Sa file de demandes</span><b className="tabular">{side.pendingRequestCount === 0 ? 'Aucune en attente' : `${side.pendingRequestCount} en attente`}</b></div>
           </div>
-          <p className="lead">L'opérateur peut <b>voir</b> ce que voit une entité pour comprendre un dossier, sans jamais modifier à sa place.</p>
+          <p className="lead mt-10">L'opérateur peut <b>voir</b> ce que voit une entité pour comprendre un dossier, sans jamais modifier à sa place.</p>
         </>
       )}
     </section>

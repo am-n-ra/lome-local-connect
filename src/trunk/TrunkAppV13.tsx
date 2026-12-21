@@ -3005,16 +3005,19 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               return (
               <button key={facility.id} data-fid={facility.id} type="button" className={`hcard${resultsFollowId === facility.id ? ' focused' : ''}`} onClick={() => void handlePinSelect(facility)}>
                 <div className={`thumb${facility.trust === 'unconfirmed' ? ' unclaimed' : ''}`}>
-                  {facility.trust === 'confirmed' && <span className="vmark">✓</span>}
-                  {facilityCardPrice?.promo && <span className="promo">{facilityCardPrice.promo}</span>}
+                  {facility.trust === 'confirmed' && <span className="vmark" aria-label="Vérifié">✓</span>}
                 </div>
                 <div className="body">
                   <b>{facility.name}</b>
-                  <small>{facility.category} · {facility.productCount} produits</small>
+                  <small>{facility.category} · {facility.productCount} produit{facility.productCount > 1 ? 's' : ''}</small>
                   {facilityCardPrice && (
-                    <span className="pr">dès {facilityCardPrice.price}{facilityCardPrice.original && <span className="old">{facilityCardPrice.original}</span>}</span>
+                    <span className="pr price-row">
+                      <span>dès {facilityCardPrice.price}</span>
+                      {facilityCardPrice.original && <span className="old">{facilityCardPrice.original}</span>}
+                      {facilityCardPrice.promo && <span className="promo">{facilityCardPrice.promo}</span>}
+                    </span>
                   )}
-                  {facility.sponsored && <span className="status ok" style={{ display: 'inline-block', marginTop: 3, fontSize: 9 }}>Sponsorisé</span>}
+                  {facility.sponsored && <span className="status ok mt-6">Sponsorisé</span>}
                 </div>
               </button>
               );
@@ -3317,17 +3320,24 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 const trust = offerTrustLabel({ integrity: product.integrity, reputation: product.reputation });
                 const pd = priceDisplay(product);
                 return (
-                  <div className={`pitem${on ? ' sel' : ''}${highlighted ? ' searched' : ''}`} key={product.id} role={buyerControlsVisible ? 'button' : undefined} tabIndex={buyerControlsVisible ? 0 : undefined} style={{ cursor: buyerControlsVisible ? 'pointer' : 'default', ...(highlighted ? { boxShadow: 'inset 0 0 0 1.5px var(--ink-faint)', borderRadius: 12 } : {}) }} onClick={buyerControlsVisible ? () => setCarts((current) => toggleCartProduct(current, selectedFacility.id, product.id)) : undefined}>
+                  <div className={`pitem${on ? ' sel' : ''}${highlighted ? ' searched' : ''}`} key={product.id} role={buyerControlsVisible ? 'button' : undefined} tabIndex={buyerControlsVisible ? 0 : undefined} style={{ cursor: buyerControlsVisible ? 'pointer' : 'default', ...(highlighted ? { boxShadow: 'inset 0 0 0 1.5px var(--ink-faint)', borderRadius: 14 } : {}) }} onClick={buyerControlsVisible ? () => setCarts((current) => toggleCartProduct(current, selectedFacility.id, product.id)) : undefined}>
                     {buyerControlsVisible && <span className={`chk${on ? ' on' : ''}`} aria-hidden="true">{on ? '✓' : ''}</span>}
                     {primaryOfferVisual(product.media)
                       ? <img className="pthumb" src={primaryOfferVisual(product.media)!} alt="" loading="lazy" />
                       : <span className="pthumb" />}
-                    <span><b>{product.name}</b>{highlighted && <span className="status ink" style={{ marginLeft: 6 }}>Recherché</span>}<small>{product.stockLoueOmni > 0 ? 'En stock' : 'À valider'}</small>{carac.length > 0 && <small style={{ display: 'block', marginTop: 2 }}>{carac.map((c) => c.value).join(' · ')}</small>}
+                    <span><b>{product.name}</b>{highlighted && <span className="status ink" style={{ marginLeft: 6 }}>Recherché</span>}<small>{product.stockLoueOmni > 0 ? 'En stock' : 'À valider'}</small>{carac.length > 0 && <small>{carac.map((c) => c.value).join(' · ')}</small>}
                       <span className={`trust${trust.ok ? ' ok' : ''}${trust.muted ? ' muted' : ''}`}>{trust.text}{trust.missing.length > 0 && <span className="miss"> · {trust.missing.join(', ')}</span>}</span>
                     </span>
-                    <span className="pr">{pd.price}{pd.original && <span className="old">{pd.original}</span>}{pd.promo && <span className="promo">{pd.promo}</span>}</span>
+                    <span className="pr price-row">
+                      <span>{pd.price}</span>
+                      {pd.original && <span className="old">{pd.original}</span>}
+                      {pd.promo && <span className="promo">{pd.promo}</span>}
+                    </span>
                     {buyerControlsVisible && (
-                      <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 26, fontSize: 11 }} title="Signaler un problème sur cette offre" onClick={(e) => { e.stopPropagation(); openSignal(product.id, product.name); }}>Signaler</button>
+                      <div className="pitem-foot">
+                        <span className="tiny muted">{on ? 'Sélectionné' : 'Appuyez pour sélectionner'}</span>
+                        <button className="btn ghost sm btn-auto" type="button" title="Signaler un problème sur cette offre" onClick={(e) => { e.stopPropagation(); openSignal(product.id, product.name); }}>Signaler</button>
+                      </div>
                     )}
                   </div>
                 );
@@ -3662,7 +3672,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>
                   <span className="mi"><ShieldCheck size={15} /></span>
-                  <span><b>Confidentialité & conditions</b><small>vos données et vos droits</small></span>
+                  <span><b>Informations légales</b><small>confidentialité, conditions et vos droits</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 {sessionUser && (

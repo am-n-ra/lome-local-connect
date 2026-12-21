@@ -1,903 +1,102 @@
 @import "tailwindcss";
 
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #171717;
-  background: #ffffff;
-  font-synthesis: none;
+  /* Monochrome 2027 — Obsidian, Blanc, Gris précis */
+  --ink: #0b0c0e;
+  --ink-strong: #000000;
+  --ink-soft: #5a606a;
+  --ink-muted: #7f8690;
+  --surface: #ffffff;
+  --paper: #f4f5f6;
+  --panel: #f4f5f6;
+  --panel-strong: #eceef0;
+  --line: #e2e5e9;
+  --line-strong: #cfd4dc;
+
+  /* Compat tokens */
+  --maquette-panel: var(--panel);
+  --maquette-line: var(--line);
+
+  /* Unique functional accent — Émeraude (confirmé, ouvert, vérifié, avantage Omni actif) */
+  --accent: #1e8e6e;
+  --accent-soft: #eaf5f1;
+  --accent-ink: #12644d;
+
+  /* Soft attention — Ambre (ambulants actifs, délai, statut incertain) */
+  --warn: #9a6700;
+  --warn-soft: #fbf4e4;
+  --warn-ink: #7a5200;
+
+  /* Critical (refus, rupture, erreur) */
+  --danger: #b42318;
+  --danger-soft: #fef3f2;
+
+  /* Elevations */
+  --shadow-sm: 0 2px 10px rgba(11, 12, 14, 0.05);
+  --shadow-md: 0 12px 32px rgba(11, 12, 14, 0.11);
+  --shadow-lg: 0 22px 54px rgba(11, 12, 14, 0.16);
+  --shadow-dock: 0 18px 42px rgba(11, 12, 14, 0.24);
+
+  /* Motion */
+  --ease-omni: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100svh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Inter", "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  --ink: #21483e;
-  --ink-soft: #547269;
-  --muted: #8a9b96;
-  --muted-2: #aab8b3;
-  --map: #ffffff;
-  --sheet: #ffffff;
-  --forest: #1f5848;
-  --forest-deep: #17483d;
-  --mint: #d9f4e6;
-  --mint-ink: #27815d;
-  --peach: #f9e5d8;
-  --coral: #e49368;
-  --user: #5e9c87;
-  --line: rgba(42, 84, 73, .13);
-  --glass: rgba(255, 255, 255, .88);
-  --shadow-soft: 0 12px 28px rgba(44, 73, 66, .12);
-  --shadow-sheet: 0 -6px 30px rgba(44, 73, 66, .10);
-  --ease: cubic-bezier(.23, 1, .32, 1);
-  --safe-top: max(12px, env(safe-area-inset-top));
-  --safe-right: max(12px, env(safe-area-inset-right));
-  --safe-left: max(12px, env(safe-area-inset-left));
-  --safe-bottom: max(14px, env(safe-area-inset-bottom));
-  --sheet-height: min(42dvh, 350px);
 }
 
-* { box-sizing: border-box; }
-html, body, #root { width: 100%; height: 100%; min-width: 320px; min-height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
-body { position: fixed; min-height: 100vh; inset: 0; background: #f6f6f4; }
-button, input, select { font: inherit; }
-button { cursor: pointer; }
-button:disabled { cursor: not-allowed; opacity: .55; }
-button, input, select { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid rgba(233, 147, 115, .42); outline-offset: 2px; }
-
-
-.map-stage, .map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map-stage { z-index: 0; overflow: hidden; background: #ffffff; }
-.map-canvas .maplibregl-canvas-container, .map-canvas .maplibregl-canvas { width: 100%; height: 100%; }
-.map-stage[data-map-status="loading"] .map-canvas { opacity: 1; }
-.map-stage .map-canvas .maplibregl-canvas { filter: grayscale(1) saturate(0) contrast(1.12) brightness(1.04); }
-
-
-.map-stage[data-basemap="vector"] .map-raster-fallback { display: none; }
-.map-stage[data-map-status="loading"] .map-reveal-status { display: none; }
-.map-canvas .maplibregl-canvas { filter: none; transition: filter .2s ease, opacity .2s ease; }
-.map-texture { position: absolute; z-index: 1; inset: 0; pointer-events: none; opacity: 0; background: none; }
-.map-stage::after { position: absolute; z-index: 2; inset: 0; pointer-events: none; content: ""; background: none; }
-
-.species-topbar, .map-error, .map-status, .map-attribution, .map-controls, .location-prompt, .search-anchor, .nearby-sheet, .map-pin-overlay { position: absolute; }
-
-.map-pin-a11y { position: absolute; z-index: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-.map-pin-a11y button { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; }
-.user-position-overlay { position: absolute; z-index: 4; display: grid; width: 22px; height: 22px; place-items: center; transform: translate(-50%, -50%); pointer-events: none; }
-.user-position-marker { display: block; width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; background: #111; box-shadow: 0 0 0 5px rgba(0,0,0,.10), 0 4px 10px rgba(0,0,0,.18); }
-.map-reveal-status { position: absolute; z-index: 4; top: calc(var(--safe-top) + 58px); left: 50%; display: inline-flex; align-items: center; gap: 7px; transform: translateX(-50%); padding: 7px 10px; border: 1px solid rgba(0,0,0,.18); border-radius: 999px; color: #333; background: rgba(255,255,255,.88); box-shadow: 0 8px 20px rgba(0,0,0,.08); backdrop-filter: none; font-size: 9px; font-weight: 800; pointer-events: none; }
-
-[data-motion="reduced"] .map-reveal-status { animation: none; }
-
-
-
-
-
-
-
-
-
-
-
-
-.map-pin-facility.selected::before { background: #d47e5b; box-shadow: 0 0 0 4px rgba(228,147,104,.16), 0 7px 14px rgba(42, 71, 63, .18); }
-
-.species-topbar, .map-error, .map-status, .map-attribution, .map-controls, .location-prompt, .search-anchor, .nearby-sheet { position: absolute; }
-
-
-
-
-.role-option.active { color: #fff; background: var(--forest); box-shadow: 0 4px 10px rgba(31,88,72,.18); }
-.role-option:not(.active):hover { color: var(--ink); background: rgba(255,255,255,.8); }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.map-status { z-index: 3; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-.map-attribution { z-index: 3; right: var(--safe-right); bottom: calc(var(--safe-bottom) + 4px); color: rgba(0, 0, 0, .62); font-size: 8px; letter-spacing: .01em; }
-.map-error, .map-provider-error { z-index: 10; top: calc(var(--safe-top) + 72px); left: 50%; display: flex; align-items: center; gap: 10px; width: min(360px, calc(100% - 28px)); transform: translateX(-50%); padding: 10px 11px 10px 13px; border: 1px solid rgba(255,255,255,.9); border-radius: 14px; color: #3f4744; background: rgba(255,255,255,.94); box-shadow: var(--shadow-soft); font-size: 11px; }
-
-.map-error span, .map-provider-error span { min-width: 0; flex: 1; }
-.map-error button, .map-provider-error button, .secondary-button { border: 1px solid #E6E6E6; border-radius: 999px; padding: 8px 12px; color: #0F0F0F; background: #FFFFFF; font-size: 10px; font-weight: 800; }
-
-.map-controls { z-index: 6; top: 18%; right: var(--safe-right); display: grid; gap: 8px; }
-.map-controls button { display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid rgba(0,0,0,.18); border-radius: 14px; color: #171717; background: rgba(255,255,255,.94); box-shadow: 0 12px 28px rgba(0,0,0,.12); backdrop-filter: none; transition: transform .16s var(--ease), background .16s var(--ease); }
-.map-controls button:hover { background: #fff; transform: translateY(-1px); }
-.map-controls .location-control { color: #171717; }
-
-.location-status-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.sheet-handle-button .sheet-handle { pointer-events: none; }
-
-
-
-
-
-
-
-
-
-
-
-
-.nearby-collapsed-copy .section-kicker { margin-bottom: 0; }
-
-
-
-
-
-
-.sheet-handle { display: block; width: 38px; height: 4px; flex: 0 0 auto; margin: 0 auto 10px; border-radius: 4px; background: #dcdcda; }
-
-
-.section-kicker { display: block; color: #6b6b6b; font-size: 8px; font-weight: 800; letter-spacing: 1.1px; text-transform: uppercase; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.option-toggle button.active { border-color: rgba(31,88,72,.34); color: var(--forest); background: var(--mint); }
-
-
-
-
-.omni-sheet { position: absolute; z-index: 50; bottom: 0; left: 0; right: 0; display: flex; flex-direction: column; width: auto; max-height: min(88dvh, 720px); overflow: auto; transform: none; padding: 10px 15px 92px; border: 0; border-top: 1px solid #e8e8e6; border-radius: 24px 24px 0 0; color: var(--ink); background: #FFFFFF; box-shadow: 0 -14px 44px rgba(0,0,0,0.16); backdrop-filter: none; animation: sheet-in .32s var(--ease); }
-/* Maquette V1.3 motion — living sheets: content fades into a soft mask before
-   reaching the dock instead of passing behind it ("disparaît devant le dock").
-   Le mask suit le scroll : .scroll-fade ajuste mask-position avec une transition
-   douce (le JS ajoute .scrolled quand l'utilisateur descend). */
-.omni-sheet.scroll-fade {
-  mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 116px), transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, black 0%, black calc(100% - 116px), transparent 100%);
-  mask-repeat: no-repeat;
-  -webkit-mask-repeat: no-repeat;
-  mask-size: 100% 100%;
-  -webkit-mask-size: 100% 100%;
-  transition: mask-position 0.18s ease-out, -webkit-mask-position 0.18s ease-out;
-}
-.omni-sheet.scroll-fade.scrolled {
-  mask-position: 0 -10px;
-  -webkit-mask-position: 0 -10px;
-  mask-size: 100% calc(100% + 10px);
-  -webkit-mask-size: 100% calc(100% + 10px);
-}
-.sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.sheet-head > button:last-child { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; color: var(--ink-soft); background: #eef4f0; }
-.sheet-head h2 { margin: 0; color: var(--ink); font-size: 16px; font-weight: 700; letter-spacing: -.4px; line-height: 1.1; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.stepper span.active { color: var(--forest); }
-
-
-
-
-
-.select-product.selected { border-color: rgba(31,88,72,.48); background: #f0faf4; box-shadow: inset 0 0 0 1px rgba(31,88,72,.12); }
-
-.select-product.selected .radio-dot { border: 4px solid var(--forest); }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.budget-toggle button.active { border-color: rgba(31,88,72,.34); color: var(--forest); background: var(--mint); }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.empty-state.compact { min-height: 130px; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.locked-note.compact { margin-top: 0; padding: 9px 10px; }
-.locked-note.compact strong { font-size: 10px; }
-.locked-note.compact small { font-size: 9px; }
-
-
-
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes lift-in { from { opacity: 0; transform: translate(-50%, 10px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
-@keyframes options-lift-in { from { opacity: 0; transform: translate(0, 10px); } to { opacity: 1; transform: translate(0, 0); } }
-@keyframes sheet-in { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes pulse { 50% { opacity: .4; transform: scale(.82); } }
-@keyframes nearby-state-in { from { opacity: .35; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
-
-/* T-10q1: Bottom gradient blur — app lives above the dock.
-   Everything fades into a soft gradient before reaching the navpill,
-   giving the illusion content emerges from the dock. Kept discreet. */
-
-
-
-/* Maquette V1.3 motion — voile de fondu DEVANT la sheet, juste au-dessus du dock.
-   Le fondateur : « le contenu doit sembler disparaître devant le dock », pas passer
-   derrière. z-index 55 = au-dessus des sheets (50), sous le navpill (60).
-   La sheet glisse dessous et son bord bas s'estompe dans le blanc du dock. */
-
-.omni-dock-veil.visible {
-  opacity: 1;
-  transform: translateY(0);
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
 }
 
-@media (min-width: 900px) {
-  :root { --sheet-height: min(46dvh, 430px); }
-  
-  
-  
-  
-  
-  
-  
-  .map-controls { top: 22%; right: 32px; }
-  /* `translate` (not `transform`) so the sheet-in keyframes — which animate
-     `transform: translateY(...)` with fill-mode both — cannot clobber centering.
-     `top:auto` neutralizes the Radix bottom-variant `sm:top-1/2` so desktop sheets
-     stay bottom-anchored and horizontally centered (maquette V1.3: mobile === desktop).
-     `inset-inline:0 + margin-inline:auto` est le centrage le plus robuste (indépendant
-     de translate/transform, fonctionne même si une animation les écrase). */
-  .omni-sheet { top: auto; left: 0; right: 0; width: min(100%, 560px); margin-inline: auto; translate: none; transform: none; bottom: 0; border: 0; border-top: 1px solid #e8e8e6; border-radius: 24px 24px 0 0; }
-  
+button {
+  cursor: pointer;
 }
 
-@media (max-width: 620px) {
-  
-  .search-pill input, .options-popover input, .options-popover select, .omni-sheet input, .omni-sheet select, .omni-sheet textarea { font-size: 16px; }
-  
-  
-  .map-attribution { left: var(--safe-left); right: auto; max-width: 155px; }
-  
-  
-  .map-controls { top: 48%; transform: translateY(-50%); right: var(--safe-right); }
-  .map-controls button { width: 44px; height: 44px; }
-  
-  
-  
+/* Prevent unintended mobile browser zoom on form controls */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
-
-
-@media (max-width: 380px) {
-  :root { --sheet-height: min(44dvh, 330px); }
-  
-  
-  
-  
-  
-  .omni-sheet { padding-left: 14px; padding-right: 14px; }
-  
-  
+/* Tabular figures for prices, quantities, distances, codes & analytics */
+.num {
+  font-variant-numeric: tabular-nums;
 }
-
-@keyframes cluster-breathe { 0%, 100% { transform: scale(.96); opacity: .65; } 50% { transform: scale(1.03); opacity: .95; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
-  
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
-
-/* Seller mini-Species: same sheet material, narrower operation surface, no dashboard rail. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.seller-status-options button.active { border-color: rgba(31,88,72,.35); color: var(--forest); background: var(--mint); box-shadow: inset 0 0 0 1px rgba(31,88,72,.1); }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.seller-tabs button.active { color: var(--forest); background: #fff; box-shadow: 0 3px 10px rgba(34, 74, 59, .08); }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* Ring A field-pilot surfaces inherit the Species sheet and remain map-contextual. */
-
-
-
-
-
-
-
-
-
-
-
-.field-pilot-location-map .maplibregl-canvas-container, .field-pilot-location-map .maplibregl-canvas { width: 100%; height: 100%; }
-.field-pilot-location-map .maplibregl-ctrl-top-right { top: 9px; right: 9px; }
-.field-pilot-location-map .maplibregl-ctrl-group { overflow: hidden; border: 1px solid rgba(31,88,72,.14); border-radius: 10px; box-shadow: 0 5px 12px rgba(42, 74, 63, .12); }
-.field-pilot-location-map .maplibregl-ctrl-group button { width: 31px; height: 31px; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* Canopy V4: keep mobile text entry at a platform-safe size so focusing the dock
-   or a contextual sheet does not invoke browser viewport zoom. */
-@media (max-width: 899px) {
-  .search-pill input,
-  .options-popover input,
-  .options-popover select,
-  .omni-sheet input,
-  .omni-sheet select,
-  .omni-sheet textarea { font-size: 16px; }
-}
-
-/* Core transaction handoff */
-
-
-
-
-
-
-
-.transaction-chat-message.mine { justify-self: end; color: #fff; background: #183f35; }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-.rating-score button.active,
-.rating-score button:hover,
-.rating-score button:focus-visible {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--sheet);
-}
-
-
-
-.primary-button.compact {
-  min-height: 38px;
-  padding: 0 12px;
-  font-size: 0.78rem;
-}
-
-
-
-
-
-
-
-
-
-
-/* Live UI pass: keep the application anchored to the visual viewport and let
-   surfaces opt into keyboard-aware positioning without moving the map itself. */
-.omni-stage-viewport { --omni-vvh: 100svh; --omni-keyboard: 0px; }
-.omni-stage-viewport.species-app { position: fixed; inset: 0; width: 100%; height: 100svh; min-height: 100svh; max-height: 100svh; overflow: hidden; overscroll-behavior: none; overflow-anchor: none; }
-.omni-stage-viewport.map-stage { height: 100%; min-height: 100%; }
-
-
-
-
-.omni-sheet-enter { animation: omni-sheet-enter .32s var(--ease) both; }
-
-
-
-
-
-
-
-
-
-
-.omni-skeleton.short { width: 58%; }
-.omni-skeleton.tiny { width: 34%; min-height: 9px; }
-.omni-progress-track { width: min(220px, 42vw); height: 4px; overflow: hidden; border-radius: 999px; background: rgba(34,34,34,.14); }
-.omni-progress-track > span { display: block; width: 38%; height: 100%; border-radius: inherit; background: #222; animation: omni-progress 1.35s ease-in-out infinite; }
-.omni-user-marker-ring { animation: omni-user-breathe 2.8s ease-in-out infinite; }
-
-
-
-
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-@keyframes omni-shimmer { to { background-position: -220% 0; } }
-@keyframes omni-progress { 0% { transform: translateX(-120%); } 55%, 100% { transform: translateX(300%); } }
-@keyframes omni-sheet-enter { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
-@keyframes omni-card-enter { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
-@keyframes omni-step-enter { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes omni-user-breathe { 0%, 100% { box-shadow: 0 0 0 5px rgba(17,17,17,.10), 0 4px 10px rgba(0,0,0,.18); } 50% { box-shadow: 0 0 0 9px rgba(17,17,17,.04), 0 4px 10px rgba(0,0,0,.18); } }
-@media (max-width: 620px) {
-  .omni-sheet { max-height: min(calc(var(--omni-vvh, 100dvh) - 24px), 88dvh); padding-bottom: max(18px, var(--safe-bottom)); }
-  
-  
-  
-}
-@media (prefers-reduced-motion: reduce) {
-  .omni-sheet-enter, .omni-card-enter, .omni-step-enter, .omni-stagger > *, .omni-skeleton, .omni-progress-track > span, .omni-user-marker-ring { animation: none !important; }
-}
-
-@media (max-width: 620px) {
-  .omni-sheet.omni-keyboard-aware, .nearby-sheet.omni-keyboard-aware { bottom: var(--omni-keyboard, 0px); }
-  .omni-sheet.omni-keyboard-aware { max-height: min(calc(var(--omni-vvh, 100dvh) - 12px), 92dvh); }
-}
-
-button[aria-busy="true"] { position: relative; }
-button[aria-busy="true"]::before { width: 12px; height: 12px; flex: 0 0 auto; content: ""; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 700ms linear infinite; }
-
-@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::before { animation: none; } }
-
-
-
-
-
-
-
-
-
-
-
-.wallet-recharge-presets button.active, .wallet-recharge-presets button:hover { border-color: var(--forest); color: #fff; background: var(--forest); }
-
-
-
-
-
-/* PR-I — écran 12: séquence de confirmation, stepper vertical 4 étapes.
-   Terminé = Evergreen plein, en cours = mis en évidence, à venir = contour gris. */
-
-
-
-
-.transaction-step.done::before { background: var(--forest, #234D40); }
-
-.transaction-step.done .transaction-step-mark { background: var(--forest, #234D40); border-color: var(--forest, #234D40); color: #F9F7F2; }
-.transaction-step.current .transaction-step-mark { border-color: var(--forest, #234D40); color: var(--forest, #234D40); box-shadow: 0 0 0 3px color-mix(in srgb, var(--forest, #234D40) 14%, transparent); }
-
-.transaction-step.done .transaction-step-label, .transaction-step.current .transaction-step-label { color: var(--ink); }
-
-/* PR-I — écran 13: 5 étoiles Evergreen sélectionnables (icônes, pas de chiffres nus). */
-
-
-
-
-
-/* Buyer Pro Plans Modal */
-
-
-
-
-
-
-
-
-
-
-.buyer-plan-card.active { border-color: var(--forest); background: #f4f9f6; box-shadow: 0 4px 14px rgba(31, 88, 72, 0.12); }
-
-
-
-
-
-
-
-/* Onboarding Sheet */
-
-
-
-
-
-
-
-
-
-
-
-.onboard-dots { display: flex; gap: 6px; margin-top: 10px; }
-.onboard-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--line, #e6e6e6); transition: width .22s ease, background .22s ease; }
-.onboard-dot.done { background: #6b6b6b; }
-.onboard-dot.active { width: 24px; background: #0f0f0f; }
-
-
-/* Omni Wallet Sheet */
-
-
-
-
-
-.wallet-balance-amount .currency { font-size: 18px; font-weight: 600; opacity: 0.85; }
-
-
-
-
-
-
-
-
-
-
-.preset-chip.active { border-color: var(--forest); background: var(--forest); color: #fff; }
-
-
-
-
-.operator-pill.active { border-color: var(--forest); background: #f2f7f4; color: var(--forest); }
-
-
-
-
-
-
-.tx-icon-bubble.credit { background: #e8f6ef; color: #1f8a53; }
-.tx-icon-bubble.debit { background: #fdf0eb; color: var(--coral); }
-.tx-icon-bubble.locked { background: #f0f2f1; color: var(--muted); }
-
-
-
-
-.tx-amount.credit { color: #1f8a53; }
-.tx-amount.debit { color: var(--ink); }
-
-/* Company Onboarding Sheet */
-
-
-
-.company-step-pill.active { background: #234D40; color: #F9F7F2; }
-.company-step-pill.done { background: #e8f3ee; color: #234D40; }
-
-
-
-
-
-
-
-
-/* Seller Scanner Sheet */
-
-
-
-
-
-
-@keyframes laser-scan { 0%, 100% { top: 15%; } 50% { top: 85%; } }
-
-
-.flash-toggle-btn.active { background: #F08F5A; color: #fff; }
-
-
-/* In-Store Scan Sheet */
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* Credits counter card */
-
-
-
-
-/* Responsive adjustments across mobile & small devices */
-@media (max-width: 480px) {
-  .omni-sheet { width: 100% !important; max-width: 100% !important; border-radius: 20px 20px 0 0 !important; max-height: 92vh !important; }
-  
-  
-  
-  
-  
-}
-
-

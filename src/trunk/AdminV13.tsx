@@ -513,11 +513,11 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
             </div>
           )}
           {sellerCandidates.length > 0 && (
-            <div className="cardbox" style={{ marginTop: 8 }}>
+            <div className="cardbox mt-8">
               <div className="eyebrow">Activation vendeurs</div>
-              <p className="tiny muted" style={{ marginBottom: 6 }}>Comptes avec une facilité prête a être activés comme vendeur. L'activation suit la certification.r</p>
+              <p className="tiny muted mb-6">Comptes avec une facilité prête à être activés comme vendeur. L'activation suit la certification.</p>
               {sellerCandidates.map((candidate) => (
-                <div className="kv" key={candidate.accountId} style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+                <div className="kv" key={candidate.accountId}>
                   <span>
                     <b>{candidate.suspended ? 'Suspendu' : 'Vendeur candidat'}</b>
                     <br />
@@ -535,28 +535,28 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
               ))}
             </div>
           )}
-          <div className="cardbox" style={{ marginTop: 8 }}>
+          <div className="cardbox mt-8">
             <div className="eyebrow">Équipe · Groupes</div>
-            <p className="tiny muted" style={{ marginBottom: 6 }}>Créer des groupes de travail, inviter des comptes et organiser la zone ( motif audité pour tout changement ).</p>
-            <div style={{ display: 'grid', gap: 6, marginBottom: 6 }}>
+            <p className="tiny muted mb-6">Créer des groupes de travail, inviter des comptes et organiser la zone (motif audité pour tout changement).</p>
+            <div className="form-stack mb-6">
               <input className="fld" type="text" value={teamDraft.name} onChange={(e) => setTeamDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Nom de l’équipe (ex. Lomé Est)" disabled={teamBusy !== null} />
               <input className="fld" type="text" value={teamDraft.zone} onChange={(e) => setTeamDraft((d) => ({ ...d, zone: e.target.value }))} placeholder="Zone (optionnel)" disabled={teamBusy !== null} />
               <input className="fld" type="text" value={teamDraft.description} onChange={(e) => setTeamDraft((d) => ({ ...d, description: e.target.value }))} placeholder="Description (optionnel)" disabled={teamBusy !== null} />
             </div>
             <button className="btn sm" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamCreate()}>{teamBusy === 'create' ? 'Création…' : 'Créer le groupe'}</button>
-            {teams.length === 0 && teamBusy !== 'create' && <p className="tiny muted" style={{ marginTop: 6 }}>Aucun groupe créé pour le moment.</p>}
+            {teams.length === 0 && teamBusy !== 'create' && <p className="tiny muted mt-6">Aucun groupe créé pour le moment.</p>}
             {teams.map((team) => {
               const members = teamMembers.filter((m) => m.teamId === team.id);
               const invites = teamInvites.filter((i) => i.teamId === team.id && i.status === 'pending');
               return (
-                <div key={team.id} style={{ marginTop: 8, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-                  <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                <div key={team.id} className="nested-card">
+                  <div className="inline-action-row">
                     <div>
                       <b>{team.name}</b>
                       <br />
-                      <span className="tiny muted">{team.zone || 'Pas de zone'} · {team.memberCount} membre{team.memberCount === 1 ? '' : 's'} {new Date(team.createdAt).toLocaleDateString('fr-FR')}</span>
+                      <span className="tiny muted tabular">{team.zone || 'Pas de zone'} · {team.memberCount} membre{team.memberCount === 1 ? '' : 's'} {new Date(team.createdAt).toLocaleDateString('fr-FR')}</span>
                     </div>
-                    {team.description && <span className="tiny muted" style={{ maxWidth: 180, textAlign: 'right' }}>{team.description}</span>}
+                    {team.description && <span className="tiny muted">{team.description}</span>}
                   </div>
                   {members.length > 0 && (
                     <div style={{ marginTop: 4, display: 'grid', gap: 2 }}>
@@ -585,17 +585,17 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
                       ))}
                     </div>
                   )}
-                  <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 26, marginTop: 4 }} disabled={teamBusy !== null} onClick={() => { setInviteDraft(inviteDraft?.teamId === team.id ? null : { teamId: team.id, email: '', roleInTeam: 'member' }); }}>
+                  <button className="btn ghost sm btn-auto mt-6" type="button" disabled={teamBusy !== null} onClick={() => { setInviteDraft(inviteDraft?.teamId === team.id ? null : { teamId: team.id, email: '', roleInTeam: 'member' }); }}>
                     {inviteDraft?.teamId === team.id ? 'Fermer l’invitation' : '+ Inviter un compte'}
                   </button>
                   {inviteDraft?.teamId === team.id && (
-                    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
-                      <input className="fld" type="text" style={{ flex: 1, minWidth: 150 }} value={inviteDraft.email} onChange={(e) => setInviteDraft((d) => (d ? { ...d, email: e.target.value } : d))} placeholder="email@exemple.com" disabled={teamBusy !== null} />
+                    <div className="inline-field-row">
+                      <input className="fld" type="text" value={inviteDraft.email} onChange={(e) => setInviteDraft((d) => (d ? { ...d, email: e.target.value } : d))} placeholder="email@exemple.com" disabled={teamBusy !== null} />
                       <select className="fld" value={inviteDraft.roleInTeam} onChange={(e) => setInviteDraft((d) => (d ? { ...d, roleInTeam: e.target.value === 'lead' ? 'lead' : 'member' } : d))} disabled={teamBusy !== null}>
                         <option value="member">Membre</option>
                         <option value="lead">Responsable</option>
                       </select>
-                      <button className="btn sm" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamInvite(team.id)}>Envoyer</button>
+                      <button className="btn sm btn-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamInvite(team.id)}>Envoyer</button>
                     </div>
                   )}
                 </div>
@@ -603,34 +603,34 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
             })}
           </div>
           {confirm && (
-            <div className="cardbox" role="alertdialog" aria-label="Confirmation" style={{ marginTop: 8 }}>
-              <p className="sub" style={{ marginTop: 0 }}>{confirm.text}</p>
-              <div className="btnrow">
+            <div className="cardbox mt-8" role="alertdialog" aria-label="Confirmation">
+              <p className="sub">{confirm.text}</p>
+              <div className="btnrow mt-6">
                 <button className="btn ghost sm" type="button" onClick={() => setConfirm(null)}>Annuler</button>
                 <button className="btn sm" type="button" onClick={() => { const run = confirm.run; setConfirm(null); run(); }}>Confirmer</button>
               </div>
             </div>
           )}
-          {toast && <p className="sub" role="status">{toast.text}</p>}
-          {queue.length === 0 && <p className="sub" style={{ marginTop: 8 }}>Aucune demande en attente.</p>}
+          {toast && <p className="sheet-notice" role="status">{toast.text}</p>}
+          {queue.length === 0 && <p className="sub mt-8">Aucune demande en attente.</p>}
           {queue.map((item) => (
-            <div className="cardbox" key={item.requestId}>
-              <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className="cardbox mt-8" key={item.requestId}>
+              <div className="inline-action-row">
                 <div>
                   <b>{item.facilityName}</b>
                   <br />
-                  <span className="tiny muted">{item.state === 'claim' ? 'Claim' : item.state} · {item.evidenceCount} preuve{item.evidenceCount === 1 ? '' : 's'}</span>
+                  <span className="tiny muted tabular">{item.state === 'claim' ? 'Revendication' : item.state} · {item.evidenceCount} preuve{item.evidenceCount === 1 ? '' : 's'}</span>
                 </div>
                 <span className="status ink">À valider</span>
               </div>
               {(onFocusFacility && item.latitude && item.longitude) && (
-                <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginTop:  6 }} onClick={() => onFocusFacility(item.latitude, item.longitude, `review-${item.requestId}`)}><ShieldCheck size={13} /> Voir sur la carte</button>
+                <button className="btn ghost sm btn-auto mt-6" onClick={() => onFocusFacility(item.latitude, item.longitude, `review-${item.requestId}`)}><ShieldCheck size={13} /> Voir sur la carte</button>
               )}
-              <div className="row" style={{ gap: 6, marginTop: 6 }}>
-                <input className="fld" style={{ flex: 1, minHeight: 32 }} type="text" value={zoneDrafts[item.facilityId] ?? item.zone ?? ''} onChange={(e) => setZoneDrafts((d) => ({ ...d, [item.facilityId]: e.target.value }))} placeholder="Zone de mission (ex. Lomé Est)" aria-label={`Zone de ${item.facilityName}`} />
-                <button className="btn ghost sm" type="button" disabled={zoneBusy === item.facilityId} onClick={() => void assignZone(item.facilityId, item.facilityName)}>{zoneBusy === item.facilityId ? '…' : 'Zone'}</button>
+              <div className="inline-field-row">
+                <input className="fld" type="text" value={zoneDrafts[item.facilityId] ?? item.zone ?? ''} onChange={(e) => setZoneDrafts((d) => ({ ...d, [item.facilityId]: e.target.value }))} placeholder="Zone de mission (ex. Lomé Est)" aria-label={`Zone de ${item.facilityName}`} />
+                <button className="btn ghost sm btn-auto" type="button" disabled={zoneBusy === item.facilityId} onClick={() => void assignZone(item.facilityId, item.facilityName)}>{zoneBusy === item.facilityId ? '…' : 'Zone'}</button>
               </div>
-              <div className="btnrow">
+              <div className="btnrow mt-8">
                 <button className="btn sm" disabled={actingId === item.requestId} onClick={() => void review(item.requestId, 'certified', item.facilityName)}><CheckCircle2 size={14} /> Valider</button>
                 <button className="btn ghost sm" disabled={actingId === item.requestId} onClick={() => void review(item.requestId, 'needs_more_evidence', item.facilityName)}><Archive size={14} /> Preuve</button>
                 <button className="btn ghost sm" type="button" disabled={tourBusy === item.requestId} onClick={() => void enqueueTour(item.requestId, item.state === 'claim' ? 'claim' : 'verification', item.facilityId, item.facilityName)}>{tourBusy === item.requestId ? '…' : 'Mettre en tournée'}</button>
@@ -713,13 +713,13 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
               ))}
             </div>
           )}
-          <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>Le compteur de ventes ne se modifie pas ici. Chaque décision est motivée & auditée.</p>
-          <div className="btnrow">
+          <p className="tiny muted text-center mt-8">Le compteur de ventes ne se modifie pas ici. Chaque décision est motivée & auditée.</p>
+          <div className="btnrow mt-8">
             <button className="btn ghost sm" type="button" onClick={() => void load()}><RefreshCw size={14} /> Actualiser la console</button>
           </div>
         </>
       )}
-      <button className="btn ghost sm" style={{ width: 'auto', minHeight: 30, marginTop: 8 }} onClick={onClose}><UserX size={14} /> Fermer</button>
+      <button className="btn ghost sm btn-auto mt-8" onClick={onClose}><UserX size={14} /> Fermer</button>
     </section>
   );
 }

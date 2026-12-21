@@ -49,20 +49,20 @@ export function SellerVerificationV13({ onClose }: Props) {
           <OmniLogo size={26} />
           <div><div className="eyebrow">Paliers de confiance</div><h1>État de votre vérification</h1></div>
         </div>
-        <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
 
       {state.status === 'loading' && <Skeleton variant="kv" count={4} />}
 
       {state.status === 'error' && (
-        <div role="alert">
+        <div role="alert" className="sheet-alert">
           <p className="sub">{state.message}</p>
-          <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" onClick={() => void load()}>Réessayer</button>
+          <button className="btn ghost sm btn-auto mt-6" type="button" onClick={() => void load()}>Réessayer</button>
         </div>
       )}
 
       {state.status === 'empty' && (
-        <p className="sub">Vous publiez déjà. Créez ou revendiquez un lieu pour suivre l’état de sa vérification.</p>
+        <p className="sub mt-8">Vous publiez déjà. Créez ou revendiquez un lieu pour suivre l’état de sa vérification.</p>
       )}
 
       {state.status === 'ready' && (() => {
@@ -79,15 +79,15 @@ export function SellerVerificationV13({ onClose }: Props) {
             : 0;
         return (
           <>
-            <div className="cardbox">
+            <div className="cardbox mt-10">
               <div className="kv"><span>Entité</span><b>{data.facilityName}</b></div>
               <div className="kv"><span>Badge actuel</span><b className={`status ${badge === 'confirmed' ? 'ok' : badge === 'unconfirmed' ? 'warn' : 'dash'}`}>{verificationBadgeLabel(badge)}</b></div>
               <div className="kv"><span>Étape</span><b className={`status ${stepTone}`}>{stepLabel}</b></div>
               {hasVisit && (
                 <div className="kv"><span>Visite terrain</span><b>{data.visitZone ? `Zone ${data.visitZone}` : 'Zone à préciser'}{data.visitDate ? ` · ${new Date(data.visitDate).toLocaleDateString('fr-FR')}` : ''}</b></div>
               )}
-              <div className="kv"><span>Preuves exigées</span><b>{data.requiredCount > 1 ? `${data.requiredCount} ventes (commerce)` : '1 vente (particulier)'}</b></div>
-              <div className="kv"><span>Ventes qualifiantes</span><b>{data.requiredCount > 1 ? `${data.qualifyingSales}/${data.requiredCount}` : data.qualifyingSales > 0 ? 'Acquise' : 'En attente'}</b></div>
+              <div className="kv"><span>Preuves exigées</span><b className="tabular">{data.requiredCount > 1 ? `${data.requiredCount} ventes (commerce)` : '1 vente (particulier)'}</b></div>
+              <div className="kv"><span>Ventes qualifiantes</span><b className="tabular">{data.requiredCount > 1 ? `${data.qualifyingSales}/${data.requiredCount}` : data.qualifyingSales > 0 ? 'Acquise' : 'En attente'}</b></div>
             </div>
             <div className="tier-ladder" role="list" aria-label="Paliers de vérification Omni">
               {Object.values(VERIFICATION_TIERS).map((tier) => {
@@ -95,7 +95,7 @@ export function SellerVerificationV13({ onClose }: Props) {
                 const active = tier.tier === currentTier;
                 return (
                   <div key={tier.tier} role="listitem" className={`tier-row${reached ? ' reached' : ''}${active ? ' active' : ''}`}>
-                    <span className="tier-num">{tier.tier}</span>
+                    <span className="tier-num tabular">{tier.tier}</span>
                     <div className="tier-copy">
                       <b>{tier.label}</b>
                       <small>{tier.description}</small>
@@ -106,7 +106,7 @@ export function SellerVerificationV13({ onClose }: Props) {
                 );
               })}
             </div>
-            <p className="tiny muted" style={{ marginTop: 8 }}>
+            <p className="tiny muted mt-8">
               Chaque palier est gagné par des preuves réelles et reste réversible en cas de signalements confirmés.
             </p>
           </>

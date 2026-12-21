@@ -2,12 +2,10 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Crosshair, Minus, Plus, Square, Volume2, X } from 'lucide-react';
 import { Map, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type MapLayerMouseEvent, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-// Bundle the MapLibre web worker from the SAME installed maplibre-gl package as the
-// main thread. Pointing setWorkerUrl at the package worker (instead of a pinned,
-// separately-committed static file) guarantees the worker and main thread share the
-// exact same build, so map tile/feature data deserializes correctly in production
-// (previously: blank map, "can't deserialize StructArrayLayout ..." in the console).
-import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+// Load the self-contained MapLibre web worker bundled from the SAME installed
+// maplibre-gl@6.12.0 package into /public/maplibre-gl-worker.js. Vite's
+// `?worker&url` import fails in dev mode because maplibre-gl-worker.mjs imports
+// ./maplibre-gl-shared.mjs relatively and the dev server serves it without bundling.
 import type { PublicFacility, RouteTarget, RoutingAvailable } from './types';
 import { getRoadRoute } from './api';
 import { routeReasonLabel } from './route-reason-label';
@@ -103,7 +101,7 @@ const PIN_SHADOW_OPACITY = 0.12;
 // l'accent (réservé à la confiance, design.md §30). Miroir de `.vdot.mobile` de la maquette.
 const PIN_MOBILE_CORE_COLOR = '#8a6d1f';
 const SELECTED_STATE: ['boolean', unknown, ...unknown[]] = ['boolean', ['feature-state', 'selected'], false];
-const MAPLIBRE_WORKER_URL = maplibreWorkerUrl;
+const MAPLIBRE_WORKER_URL = '/maplibre-gl-worker.js';
 const GLOBE_SUPPRESSED_LABEL_LAYERS = [
   'label_country_1',
   'label_country_2',
@@ -921,6 +919,17 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       if (isFallback) return;
       setMapStatus('ready');
       configureStyle();
+      try {
+        (map as Map).setSky({
+          'sky-color': '#1a2124',
+          'horizon-color': '#3d4a4f',
+          'fog-color': '#262f32',
+          'sky-horizon-blend': 0.55,
+          'horizon-fog-blend': 0.65,
+          'fog-ground-blend': 0.35,
+          'atmosphere-blend': 0.85,
+        });
+      } catch { /* fallback engines or older WebGL contexts skip sky gracefully */ }
       const wantsGlobe = projectionForZoom(map.getZoom()) === 'globe';
       if (wantsGlobe !== globeProjection) applyProjection(wantsGlobe);
       resume();
@@ -989,17 +998,42 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       // Facilities and clusters are visible MapLibre features, so the basemap and public presence
       // reproject in the same render cycle during drag, rotate and zoom. The accessible HTML list
       // below is only the keyboard fallback; it is not a second visual marker renderer.
-      target.addLayer({ id: 'omni-cluster-rings', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#d8d8d8', 'circle-radius': ['step', ['get', 'point_count'], 28, 10, 36, 30, 46], 'circle-stroke-color': '#777777', 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.55, 'circle-opacity': 0.2 } });
-      target.addLayer({ id: 'omni-clusters', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#222222', 'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 30, 23], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2, 'circle-opacity': 0.96 } });
-      target.addLayer({ id: 'omni-cluster-count', type: 'symbol', source: SOURCE, filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 11, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#222222', 'text-halo-width': 0.8 } });
-      // Rule 7 (v3 spec): owned pins wear the full Evergreen outer ring,
-      // third-party pins the Cream ring, orange core in both cases. The
-      // selected pin is emphasised in place (scale 1.3 + soft 12% shadow)
-      // through the `selected` feature-state — never a layer re-creation.
-      target.addLayer({ id: 'omni-pin-shadow', type: 'circle', source: SOURCE, filter: ['!', ['has', 'point_count']], paint: { 'circle-color': PIN_SHADOW_COLOR, 'circle-radius': ['case', SELECTED_STATE, pinRadiusPx(true), pinRadiusPx(false)], 'circle-blur': 0.8, 'circle-translate': [0, 2], 'circle-opacity': ['case', SELECTED_STATE, PIN_SHADOW_OPACITY, 0] } });
-      // S4 (Heartwood) — un lieu `mobile` (ambulant) porte l'ambre ; les autres gardent
-      // l'encre + l'anneau selon la propriété. L'accent reste réservé à la confiance.
-      target.addLayer({ id: 'omni-pins', type: 'circle', source: SOURCE, filter: ['!', ['has', 'point_count']], paint: { 'circle-color': ['case', ['==', ['get', 'facilityType'], 'mobile'], PIN_MOBILE_CORE_COLOR, PIN_CORE_COLOR], 'circle-radius': ['case', SELECTED_STATE, pinRadiusPx(true), pinRadiusPx(false)], 'circle-stroke-color': ['case', SELECTED_STATE, PIN_RING_THIRD_PARTY_COLOR, ['case', ['==', ['get', 'facilityType'], 'mobile'], PIN_MOBILE_CORE_COLOR, ['case', ['boolean', ['get', 'owned'], false], PIN_RING_OWNED_COLOR, PIN_RING_THIRD_PARTY_COLOR]]], 'circle-stroke-width': ['case', SELECTED_STATE, pinRingWidthPx(true), pinRingWidthPx(false)], 'circle-opacity': 1 } } as never);
+      target.addLayer({ id: 'omni-cluster-rings', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#1d2427', 'circle-radius': ['step', ['get', 'point_count'], 27, 10, 35, 30, 44], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2, 'circle-stroke-opacity': 0.32, 'circle-opacity': 0.16 } });
+      target.addLayer({ id: 'omni-clusters', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#0f0f0f', 'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 30, 24], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.2, 'circle-opacity': 0.96 } });
+      target.addLayer({ id: 'omni-cluster-count', type: 'symbol', source: SOURCE, filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 11, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0f0f0f', 'text-halo-width': 0.6 } });
+      // Rule 7 (v3 spec): pin visual hierarchy without clutter.
+      // Selected scales 1.3x with soft shadow. Mobile wears amber.
+      // Owned or confirmed places wear the #2e8b6f trust ring; unclaimed stay muted.
+      target.addLayer({ id: 'omni-pin-shadow', type: 'circle', source: SOURCE, filter: ['!', ['has', 'point_count']], paint: { 'circle-color': PIN_SHADOW_COLOR, 'circle-radius': ['case', SELECTED_STATE, pinRadiusPx(true) + 3, pinRadiusPx(false) + 2], 'circle-blur': 0.85, 'circle-translate': [0, 2], 'circle-opacity': ['case', SELECTED_STATE, PIN_SHADOW_OPACITY, 0.08] } });
+      target.addLayer({
+        id: 'omni-pins',
+        type: 'circle',
+        source: SOURCE,
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': [
+            'case',
+            ['==', ['get', 'facilityType'], 'mobile'], PIN_MOBILE_CORE_COLOR,
+            ['==', ['get', 'trust'], 'unclaimed'], '#6e7375',
+            PIN_CORE_COLOR,
+          ],
+          'circle-radius': [
+            'case',
+            SELECTED_STATE, pinRadiusPx(true),
+            ['==', ['get', 'trust'], 'unclaimed'], pinRadiusPx(false) - 1,
+            pinRadiusPx(false),
+          ],
+          'circle-stroke-color': [
+            'case',
+            SELECTED_STATE, PIN_RING_THIRD_PARTY_COLOR,
+            ['==', ['get', 'facilityType'], 'mobile'], PIN_MOBILE_CORE_COLOR,
+            ['any', ['boolean', ['get', 'owned'], false], ['==', ['get', 'trust'], 'confirmed']], PIN_RING_OWNED_COLOR,
+            PIN_RING_THIRD_PARTY_COLOR,
+          ],
+          'circle-stroke-width': ['case', SELECTED_STATE, pinRingWidthPx(true), pinRingWidthPx(false)],
+          'circle-opacity': ['case', ['==', ['get', 'trust'], 'unclaimed'], 0.82, 1],
+        },
+      } as never);
       (target as Map).on('click', 'omni-clusters', (event: MapLayerMouseEvent) => {
         // En fallback les couches sont vides: pas de clics synthétiques.
         if (!(target instanceof Map)) return;

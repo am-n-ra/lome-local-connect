@@ -1,13 +1,13 @@
 {
-  "name": "Omni · Voir avant de bouger",
+  "name": "Omni · Graphe vivant du commerce réel",
   "short_name": "Omni",
   "lang": "fr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F9F9F7",
-  "theme_color": "#F9F9F7",
-  "description": "Découvrir les facilités locales et vérifier une disponibilité avec Omni.",
+  "background_color": "#F4F5F6",
+  "theme_color": "#0B0C0E",
+  "description": "Savoir instantanément qui a exactement ce que vous cherchez, en quelle quantité, maintenant — avec Code Omni unique.",
   "icons": [
     {
       "src": "/pwa-icon-192.png",
@@ -29,4 +29,3 @@
     }
   ]
 }
-

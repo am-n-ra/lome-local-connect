@@ -50,19 +50,19 @@ export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: 
   const rows = role === 'buyer' ? BUYER_ROWS : SELLER_ROWS;
   const proKey = role === 'buyer' ? 'buyerPro' : 'sellerPro';
   return (
-    <div className="cardbox" style={{ marginTop: 10 }}>
-      <div className="plans-head" aria-hidden="true"><span /><span>Gratuit</span><span>Pro · {planPriceLabel(proKey, currency)}/mois</span></div>
+    <div className="cardbox mt-10">
+      <div className="plans-head" aria-hidden="true"><span /><span>Gratuit</span><span className="tabular">Pro · {planPriceLabel(proKey, currency)}/mois</span></div>
       {rows.map((row) => (
         <div className="plans-item" key={row.label}>
           <div className="plans-row">
             <span className="plans-label">{row.label}</span>
-            <span className="plans-cell">{row.free}</span>
-            <span className="plans-cell plans-pro">{row.pro}</span>
+            <span className="plans-cell tabular">{row.free}</span>
+            <span className="plans-cell plans-pro tabular">{row.pro}</span>
           </div>
           <p className="plans-explain">{row.explain}</p>
         </div>
       ))}
-      <p className="tiny muted" style={{ marginTop: 8 }}>
+      <p className="tiny muted mt-8">
         Les deux colonnes disent ce que chaque plan <b>permet</b>. Aucune ligne ne masque une
         offre : le gratuit reste utilisable, le Pro lève les plafonds.
       </p>
@@ -74,7 +74,7 @@ export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: 
               <li key={reason} className="tiny muted">{AUTO_RESPONSE_ABSTENTION[reason]}</li>
             ))}
           </ul>
-          <p className="tiny muted" style={{ marginTop: 4 }}>
+          <p className="tiny muted mt-6">
             L’automate répond à la <b>disponibilité</b>, jamais à la <b>négociation</b> : dans ces
             cas, la demande vous revient et rien n’est décidé à votre place.
           </p>

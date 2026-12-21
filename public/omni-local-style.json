@@ -2,25 +2,93 @@
   "version": 8,
   "name": "Omni - Globe",
   "projection": { "type": "globe" },
+  "sky": {
+    "sky-color": "#1a2124",
+    "horizon-color": "#3d4a4f",
+    "fog-color": "#262f32",
+    "sky-horizon-blend": 0.55,
+    "horizon-fog-blend": 0.65,
+    "fog-ground-blend": 0.35,
+    "atmosphere-blend": 0.85
+  },
   "sources": {
     "africa": {
       "type": "geojson",
       "data": "/boundaries/africa.geojson"
+    },
+    "lome-quartiers": {
+      "type": "geojson",
+      "data": "/boundaries/lome-quartiers.geojson"
     }
   },
   "layers": [
     {
       "id": "background",
       "type": "background",
-      "paint": { "background-color": "#2d3335" }
+      "paint": { "background-color": "#1d2427" }
     },
     {
       "id": "africa-land",
       "type": "fill",
       "source": "africa",
       "paint": {
+        "fill-color": "#f6f6f3",
+        "fill-opacity": 0.96
+      }
+    },
+    {
+      "id": "togo-highlight",
+      "type": "fill",
+      "source": "africa",
+      "filter": ["==", ["get", "ISO_A3"], "TGO"],
+      "paint": {
         "fill-color": "#ffffff",
-        "fill-outline-color": "#d8d8d6"
+        "fill-opacity": 1
+      }
+    },
+    {
+      "id": "africa-borders",
+      "type": "line",
+      "source": "africa",
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#cfd4d2",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.5, 5, 1, 10, 1.5],
+        "line-opacity": 0.85
+      }
+    },
+    {
+      "id": "togo-border",
+      "type": "line",
+      "source": "africa",
+      "filter": ["==", ["get", "ISO_A3"], "TGO"],
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#2e8b6f",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.9, 6, 1.8, 10, 2.2],
+        "line-opacity": 0.72
+      }
+    },
+    {
+      "id": "lome-quartiers-line",
+      "type": "line",
+      "source": "lome-quartiers",
+      "minzoom": 10,
+      "layout": {
+        "line-join": "round",
+        "line-cap": "round"
+      },
+      "paint": {
+        "line-color": "#d4d7d5",
+        "line-width": 0.9,
+        "line-dasharray": [3, 2],
+        "line-opacity": 0.7
       }
     }
   ]

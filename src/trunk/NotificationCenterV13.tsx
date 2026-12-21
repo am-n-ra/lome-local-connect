@@ -52,13 +52,12 @@ function NotificationRow({ notification, onOpen }: {
   return (
     <button
       type="button"
-      className="pitem"
-      style={{ width: '100%', textAlign: 'left', fontWeight: unread ? 700 : 400 }}
+      className={`pitem notif-row${unread ? ' unread' : ''}`}
       onClick={() => onOpen(notification, target)}
       aria-label={`${notificationLabel(notification)}${unread ? ', non lue' : ''}`}
     >
-      <span className="chk" aria-hidden="true">{unread ? '●' : ''}</span>
-      <span>
+      <span className="notif-dot" aria-hidden="true" />
+      <span className="notif-copy">
         <b>{notificationLabel(notification)}</b>
         <small>{relativeAge(notification.createdAt)}</small>
       </span>

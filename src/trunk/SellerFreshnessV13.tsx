@@ -93,54 +93,57 @@ export function SellerFreshnessV13({ onClose }: Props) {
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Entité · fraîcheur de la dispo</div><h1>{worst && worst.level !== 'fresh' ? 'Votre disponibilité est ancienne' : 'Votre disponibilité'}</h1></div>
-        <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
 
-      {notice && <p className="sub" role="status">{notice}</p>}
-      {error && <p className="sub" role="alert">{error}</p>}
+      {notice && <p className="sheet-notice" role="status">{notice}</p>}
+      {error && <p className="sheet-alert" role="alert">{error}</p>}
 
-      <div className="cardbox">
+      <div className="cardbox mt-10">
         <div className="kv"><span>Dernière confirmation</span><b>{worst ? freshnessLabel(worst, now) : 'Aucune offre publiée'}</b></div>
-        <div className="kv"><span>Seuil frais / expiré</span><b>4 h frais · 24 h expiré</b></div>
+        <div className="kv"><span>Seuil frais / expiré</span><b className="tabular">4 h frais · 24 h expiré</b></div>
         <div className="kv"><span>Badge affiché</span><b className={`status ${worstBadge?.tone ?? 'gray'}`}>{worstBadge?.label ?? 'N/D'}</b></div>
       </div>
 
-      <div className="section-kicker">Fenêtre de confirmation</div>
-      <div className="chips" style={{ marginTop: 4 }}>
+      <div className="section-kicker mt-12">Fenêtre de confirmation</div>
+      <div className="chips mt-6">
         {WINDOW_OPTIONS.map(([hours, label]) => (
           <span key={hours} className={`chip${windowHours === hours ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setWindowHours(hours)}><span className="dot" />{label}</span>
         ))}
       </div>
 
-      <div className="btnrow" style={{ marginTop: 9 }}>
+      <div className="btnrow mt-10">
         <button className="btn" type="button" disabled={busyId !== null || published.length === 0} onClick={() => void reconfirmAll()}>
           <Clock size={14} /> {needing.length > 1 ? `Reconfirmer tout (${needing.length})` : 'Reconfirmer maintenant'}
         </button>
       </div>
 
-      <div className="section-kicker" style={{ marginTop: 12 }}>Vos offres publiées</div>
-      <div className="plist">
+      <div className="section-kicker mt-12">Vos offres publiées</div>
+      <div className="cat-list">
         {published.length === 0 && <p className="tiny muted">Aucune offre publiée. Publiez une offre pour déclarer sa disponibilité.</p>}
         {published.map((product) => {
           const fresh = computeOfferFreshness(product.availabilityState, product.availabilityExpiresAt, now);
           const badge = badgeFor(product, now);
           return (
-            <div className="pitem" key={product.id}>
-              <span>
-                <b>{product.name}</b>
-                <small>{freshnessLabel(fresh, now)}</small>
-              </span>
-              <b className={`status ${badge.tone}`}>{badge.label}</b>
-              <span className="btnrow" style={{ gap: 6, marginTop: 6 }}>
-                <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 28 }} disabled={busyId === product.id} onClick={() => void reconfirm(product)}>
+            <article className="cat-item" key={product.id}>
+              <div className="inline-action-row">
+                <div>
+                  <b>{product.name}</b>
+                  <br />
+                  <small className="tiny muted">{freshnessLabel(fresh, now)}</small>
+                </div>
+                <b className={`status ${badge.tone}`}>{badge.label}</b>
+              </div>
+              <div className="cat-actions">
+                <button className="btn ghost sm" type="button" disabled={busyId === product.id} onClick={() => void reconfirm(product)}>
                   {busyId === product.id ? '…' : fresh.level === 'fresh' ? 'Re-confirmer' : 'Reconfirmer maintenant'}
                 </button>
-              </span>
-            </div>
+              </div>
+            </article>
           );
         })}
       </div>
-      <p className="lead">Le badge de disponibilité <b>vieillit</b> : il est mis à jour par le vendeur (ou automatiquement, entité Pro). Une disponibilité non re-confirmée repasse « À confirmer » et n’est plus proposée à l’achat.</p>
+      <p className="lead mt-10">Le badge de disponibilité <b>vieillit</b> : il est mis à jour par le vendeur (ou automatiquement, entité Pro). Une disponibilité non re-confirmée repasse « À confirmer » et n’est plus proposée à l’achat.</p>
     </section>
   );
 }

@@ -540,75 +540,91 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
   useEffect(() => { if (hasFacility) void loadSellerTransactions(); }, [hasFacility, loadSellerTransactions]);
 
   const renderStrip = () => (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9, marginTop: 9 }}>
-      <button type="button" onClick={onReply} style={{ textAlign: 'left', padding: 11, borderRadius: 15, background: 'var(--panel)', border: '1px solid var(--line)' }}>
-        <small className="fs-7" style={{ display: 'block', color: 'var(--ink-soft)' }}>{lang.requests}</small>
-        <strong className="fs-17" style={{ display: 'block', marginTop: 3 }}>{ws.pendingCount || queue.length}</strong>
+    <div className="seller-kpi-grid">
+      <button type="button" onClick={onReply} className="seller-kpi">
+        <small>{lang.requests}</small>
+        <strong>{ws.pendingCount || queue.length}</strong>
       </button>
-      <div style={{ padding: 11, borderRadius: 15, background: 'var(--accent-soft)', border: '1px solid var(--line)' }}>
-        <small className="fs-7" style={{ display: 'block', color: 'var(--ink-soft)' }}>{lang.facility}</small>
-        <strong className="fs-17" style={{ display: 'block', marginTop: 3 }}>{onMapCount ? `${onMapCount} sur la carte` : ws.selFacilityCatalogue?.name ?? 'N/D'}</strong>
+      <div className="seller-kpi accent">
+        <small>{lang.facility}</small>
+        <strong>{onMapCount ? `${onMapCount} sur la carte` : ws.selFacilityCatalogue?.name ?? 'N/D'}</strong>
       </div>
     </div>
   );
 
-  // BRANCHES-IDENTITY/SLOT — le formulaire de création est rendu à DEUX endroits (entrée vendeur
-  // sans facilité, et vendeur installé qui ouvre une facilité supplémentaire). Une seule définition
-  // ⇒ aucun risque de divergence entre les deux chemins (leçon portée de sélecteur / markup partagé).
+  // BRANCHES-IDENTITY/SLOT : un seul formulaire partagé entre l'entrée vendeur et l'ajout de lieu.
   const renderCreateForm = () => (
-    <div className="cardbox" style={{ marginTop: 9, padding: 11 }}>
-      {createError && <p className="sub" role="alert">{createError}</p>}
-      <label className="tiny muted" style={{ display: 'block' }}>Vous vendez en tant que</label>
-      <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
-        {(['individu', 'organisation'] as OfferOwnerKind[]).map((k) => (
-          <button key={k} type="button" className={ownerKind === k ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setOwnerKind(k)}>{k === 'individu' ? 'Particulier' : 'Commerce / organisation'}</button>
-        ))}
-      </div>
-      <p className="tiny muted" style={{ marginTop: 6 }}>
-        {ownerKind === 'individu'
-          ? 'Un particulier : une vente confirmée suffit à confirmer votre confiance.'
-          : 'Un commerce : trois ventes à des acheteurs distincts confirment votre confiance.'}
-      </p>
-      <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Type d'établissement</label>
-      <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
-        {(['fixe', 'mobile', 'digital'] as FacilityType[]).map((t) => (
-          <button key={t} type="button" className={facilityType === t ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setFacilityType(t)}>{t === 'fixe' ? 'Fixe' : t === 'mobile' ? 'Mobile / ambulant' : 'Digital / en ligne'}</button>
-        ))}
-      </div>
-      <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Nom</label>
-      <input className="input" type="text" value={facilityName} onChange={(e) => setFacilityName(e.target.value)} maxLength={180} placeholder="Ex: Le Fournil d'Or" style={{ width: '100%' }} />
-      <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Catégorie (optionnel)</label>
-      <input className="input" type="text" value={facilityCategory} onChange={(e) => setFacilityCategory(e.target.value)} maxLength={120} placeholder="Ex: Boulangerie & Pâtisserie" style={{ width: '100%' }} />
-      <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Adresse (optionnel)</label>
-      <input className="input" type="text" value={facilityAddress} onChange={(e) => setFacilityAddress(e.target.value)} maxLength={200} placeholder="Quartier, rue…" style={{ width: '100%' }} />
-      {facilityType !== 'digital' ? (
-        <>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 9 }}>
-            <label className="tiny muted">Position</label>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" onClick={locateMe}><LocateFixed size={13} /> Me localiser</button>
+    <div className="cardbox mt-10">
+      {createError && <p className="sheet-alert" role="alert">{createError}</p>}
+      <div className="form-stack">
+        <div className="form-field">
+          <label>Vous vendez en tant que</label>
+          <div className="seg-buttons">
+            {(['individu', 'organisation'] as OfferOwnerKind[]).map((k) => (
+              <button key={k} type="button" className={ownerKind === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOwnerKind(k)}>{k === 'individu' ? 'Particulier' : 'Commerce / organisation'}</button>
+            ))}
           </div>
-          <div className="row" style={{ gap: 6, marginTop: 4 }}>
-            <input className="input" type="number" inputMode="decimal" value={facilityLat} onChange={(e) => setFacilityLat(e.target.value)} placeholder="Latitude" style={{ flex: 1, minWidth: 0 }} />
-            <input className="input" type="number" inputMode="decimal" value={facilityLng} onChange={(e) => setFacilityLng(e.target.value)} placeholder="Longitude" style={{ flex: 1, minWidth: 0 }} />
+          <p className="tiny muted">
+            {ownerKind === 'individu'
+              ? 'Un particulier : une vente confirmée suffit à confirmer votre confiance.'
+              : 'Un commerce : trois ventes à des acheteurs distincts confirment votre confiance.'}
+          </p>
+        </div>
+        <div className="form-field">
+          <label>Type d'établissement</label>
+          <div className="seg-buttons">
+            {(['fixe', 'mobile', 'digital'] as FacilityType[]).map((t) => (
+              <button key={t} type="button" className={facilityType === t ? 'btn sm' : 'btn ghost sm'} onClick={() => setFacilityType(t)}>{t === 'fixe' ? 'Fixe' : t === 'mobile' ? 'Mobile / ambulant' : 'Digital / en ligne'}</button>
+            ))}
           </div>
-        </>
-      ) : (
-        <p className="tiny muted" style={{ marginTop: 9 }}>Un établissement digital n'a pas de point physique : il sera découvert par nom ou catégorie.</p>
-      )}
-      {facilityType === 'mobile' && (
-        <>
-          <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Rayon de découverte (km)</label>
-          <input className="input" type="number" inputMode="decimal" min={1} max={500} value={facilityRayon} onChange={(e) => setFacilityRayon(e.target.value)} style={{ width: '100%' }} />
-        </>
-      )}
-      <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Téléphone (optionnel)</label>
-      <input className="input" type="tel" value={facilityPhone} onChange={(e) => setFacilityPhone(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" style={{ width: '100%' }} />
-      <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>WhatsApp (optionnel)</label>
-      <input className="input" type="tel" value={facilityWhatsapp} onChange={(e) => setFacilityWhatsapp(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" style={{ width: '100%' }} />
-      <p className="tiny muted" style={{ marginTop: 6 }}>Le contact n'est visible par les acheteurs qu'après une intention d'achat (jamais sur la fiche publique).</p>
-      <div className="btnrow" style={{ marginTop: 11 }}>
-        <button className="btn" type="button" disabled={createBusy} onClick={() => void submitCreate()}>{createBusy ? 'Création…' : 'Créer ma facilité'}</button>
-        <button className="btn ghost" type="button" disabled={createBusy} onClick={() => setShowCreateForm(false)}>Annuler</button>
+        </div>
+        <div className="form-field">
+          <label>Nom</label>
+          <input className="input" type="text" value={facilityName} onChange={(e) => setFacilityName(e.target.value)} maxLength={180} placeholder="Ex: Le Fournil d'Or" />
+        </div>
+        <div className="form-field">
+          <label>Catégorie (optionnel)</label>
+          <input className="input" type="text" value={facilityCategory} onChange={(e) => setFacilityCategory(e.target.value)} maxLength={120} placeholder="Ex: Boulangerie & Pâtisserie" />
+        </div>
+        <div className="form-field">
+          <label>Adresse (optionnel)</label>
+          <input className="input" type="text" value={facilityAddress} onChange={(e) => setFacilityAddress(e.target.value)} maxLength={200} placeholder="Quartier, rue…" />
+        </div>
+        {facilityType !== 'digital' ? (
+          <div className="form-field">
+            <div className="inline-action-row">
+              <label>Position</label>
+              <button className="btn ghost sm btn-auto" type="button" onClick={locateMe}><LocateFixed size={13} /> Me localiser</button>
+            </div>
+            <div className="form-row-2">
+              <input className="input" type="number" inputMode="decimal" value={facilityLat} onChange={(e) => setFacilityLat(e.target.value)} placeholder="Latitude" />
+              <input className="input" type="number" inputMode="decimal" value={facilityLng} onChange={(e) => setFacilityLng(e.target.value)} placeholder="Longitude" />
+            </div>
+          </div>
+        ) : (
+          <p className="tiny muted">Un établissement digital n'a pas de point physique : il sera découvert par nom ou catégorie.</p>
+        )}
+        {facilityType === 'mobile' && (
+          <div className="form-field">
+            <label>Rayon de découverte (km)</label>
+            <input className="input" type="number" inputMode="decimal" min={1} max={500} value={facilityRayon} onChange={(e) => setFacilityRayon(e.target.value)} />
+          </div>
+        )}
+        <div className="form-row-2">
+          <div className="form-field">
+            <label>Téléphone (optionnel)</label>
+            <input className="input" type="tel" value={facilityPhone} onChange={(e) => setFacilityPhone(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
+          </div>
+          <div className="form-field">
+            <label>WhatsApp (optionnel)</label>
+            <input className="input" type="tel" value={facilityWhatsapp} onChange={(e) => setFacilityWhatsapp(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
+          </div>
+        </div>
+        <p className="tiny muted">Le contact n'est visible par les acheteurs qu'après une intention d'achat (jamais sur la fiche publique).</p>
+        <div className="btnrow mt-6">
+          <button className="btn" type="button" disabled={createBusy} onClick={() => void submitCreate()}>{createBusy ? 'Création…' : 'Créer ma facilité'}</button>
+          <button className="btn ghost" type="button" disabled={createBusy} onClick={() => setShowCreateForm(false)}>Annuler</button>
+        </div>
       </div>
     </div>
   );
@@ -618,10 +634,10 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Espace vendeur</div><h1>Ce qui demande votre attention.</h1></div>
-        <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={() => { if (onRefresh) onRefresh(); else void load(); }}><RefreshCw size={14} /> Actualiser</button>
+        <button type="button" className="btn ghost sm btn-auto" onClick={() => { if (onRefresh) onRefresh(); else void load(); }}><RefreshCw size={14} /> Actualiser</button>
       </div>
-      {error && <p className="sub" role="alert">{error}</p>}
-      {toast && <p className="sub" role="status">{toast}</p>}
+      {error && <p className="sheet-alert" role="alert">{error}</p>}
+      {toast && <p className="sheet-notice" role="status">{toast}</p>}
       {busy && !hasData && <SkeletonDetail rows={4} />}
       {!hasData && !busy && (
         <div className="cardbox" style={{ marginTop: 9 }}>

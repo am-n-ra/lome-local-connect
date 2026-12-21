@@ -12,7 +12,7 @@ export function CompanyV13({ onClose, onProducts, catalogue }: CompanyV13Props) 
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Fiche de l’entité</div><h1>Mon entité</h1></div>
-        <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
       <Skeleton variant="pitem" count={3} />
     </section>
@@ -28,10 +28,10 @@ export function CompanyV13({ onClose, onProducts, catalogue }: CompanyV13Props) 
 
   const availabilityCount = (products: SellerCatalogueProduct[]): { enStock: number; aValider: number } =>
     products.reduce((counts, product) => {
-      if (product.stockLoueOmni >  0) counts.enStock +=  1;
-      else counts.aValider +=  1;
+      if (product.stockLoueOmni > 0) counts.enStock += 1;
+      else counts.aValider += 1;
       return counts;
-    }, { enStock:  0, aValider:  0 });
+    }, { enStock: 0, aValider: 0 });
 
   const totalStock = (products: SellerCatalogueProduct[]): number =>
     products.reduce((sum, product) => sum + product.stockLoueOmni, 0);
@@ -41,11 +41,15 @@ export function CompanyV13({ onClose, onProducts, catalogue }: CompanyV13Props) 
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Fiche de l’entité</div><h1>Mon entité</h1></div>
-        <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight:  28 }} onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
-      <div className="cardbox">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <div><b>Entité Omni</b><br /><span className="tiny muted">{catalogue.facilities.length} facilité{catalogue.facilities.length > 1 ? 's' : ''} · mis à jour à l'ouverture</span></div>
+      <div className="cardbox mt-10">
+        <div className="inline-action-row">
+          <div>
+            <b>Entité Omni</b>
+            <br />
+            <span className="tiny muted">{catalogue.facilities.length} facilité{catalogue.facilities.length > 1 ? 's' : ''} · mis à jour à l'ouverture</span>
+          </div>
           <span className={`status ${catalogue.catalogReady ? 'ok' : 'dash'}`}>{catalogue.catalogReady ? 'Catalogue prêt' : 'Catalogue incomplet'}</span>
         </div>
       </div>
@@ -54,31 +58,33 @@ export function CompanyV13({ onClose, onProducts, catalogue }: CompanyV13Props) 
         const entityName = products[0]?.entityName ?? 'Entité';
         const placeNames = [...new Set(products.map((p) => p.facilityName).filter((n): n is string => Boolean(n)))];
         const placeSummary = placeNames.length > 0 ? placeNames.join(', ') : 'sans lieu (offre mobile / immatérielle)';
-        // S1b (S-21) — le QR public de l'entité, à afficher en boutique. Encodé seulement si l'on
-        // connaît une vraie entité (uuid) ; un produit sans entité ne produit pas de faux QR.
         const entityUuid = /^[0-9a-fA-F-]{36}$/.test(entityId) ? entityId : null;
         const qrPayload = entityUuid ? entityQrPayload(entityUuid, window.location.origin) : null;
         return (
-          <div className="cardbox" key={entityId}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <div><b>{entityName}</b><br /><span className="tiny muted">{placeSummary}</span></div>
-              <span className="status gray">{products.length} offre{products.length > 1 ? 's' : ''}</span>
+          <div className="cardbox mt-8" key={entityId}>
+            <div className="inline-action-row">
+              <div>
+                <b>{entityName}</b>
+                <br />
+                <span className="tiny muted">{placeSummary}</span>
+              </div>
+              <span className="status gray tabular">{products.length} offre{products.length > 1 ? 's' : ''}</span>
             </div>
-            <div className="kv" style={{ marginTop: 6 }}><span>Stock Omni</span><b>{totalStock(products)} unités</b></div>
-            <div className="kv" style={{ marginTop: 2 }}><span>Disponibilité</span><b>{counts.enStock > 0 ? `${counts.enStock} En stock` : '0 En stock'}{counts.aValider > 0 ? ` · ${counts.aValider} à valider` : ''}</b></div>
+            <div className="kv mt-6"><span>Stock Omni</span><b className="tabular">{totalStock(products)} unités</b></div>
+            <div className="kv"><span>Disponibilité</span><b className="tabular">{counts.enStock > 0 ? `${counts.enStock} En stock` : '0 En stock'}{counts.aValider > 0 ? ` · ${counts.aValider} à valider` : ''}</b></div>
             {qrPayload && (
-              <div style={{ marginTop: 8, display: 'grid', placeItems: 'center', textAlign: 'center', gap: 6 }}>
-                <OmniQr value={qrPayload} size={132} />
-                <span className="tiny muted" style={{ fontSize: 9 }}>QR public : affichez-le en boutique. Votre client le scanne, la remise Omni s’applique.</span>
+              <div className="entity-qr-wrap">
+                <OmniQr value={qrPayload} size={136} />
+                <span className="entity-qr-caption">QR public : affichez-le en boutique. Votre client le scanne, la remise Omni s’applique.</span>
               </div>
             )}
-            <div className="btnrow" style={{ marginTop: 8 }}>
+            <div className="btnrow mt-8">
               <button className="btn ghost sm" type="button" onClick={onProducts}><Package size={13} /> Mes offres</button>
             </div>
           </div>
         );
       })}
-      {byFacility.size === 0 && <p className="sub">Aucune entité enregistrée.</p>}
+      {byFacility.size === 0 && <p className="sub mt-8">Aucune entité enregistrée.</p>}
     </section>
   );
 }

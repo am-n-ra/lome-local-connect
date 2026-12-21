@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from '../src/server/http';
+import { handleV25Api } from '../src/server/v25-engine';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -25,8 +26,10 @@ const mime: Record<string, string> = {
 };
 
 const API_WINDOW_MS = 60_000;
-const API_MAX_REQUESTS_PER_WINDOW = 180;
+const API_MAX_REQUESTS_PER_WINDOW = 200;
+const STRICT_MAX_PER_WINDOW = 45;
 const ipHits = new Map<string, { count: number; resetAt: number }>();
+const strictHits = new Map<string, { count: number; resetAt: number }>();
 
 function applySecurityHeaders(res: import('node:http').ServerResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -34,26 +37,47 @@ function applySecurityHeaders(res: import('node:http').ServerResponse): void {
   res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(self)');
   if (isProd) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self';",
+    );
   }
 }
 
-function checkApiRateLimit(req: import('node:http').IncomingMessage): { allowed: boolean; retryAfterSec: number } {
-  const forwarded = req.headers['x-forwarded-for'];
-  const rawIp = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0]?.trim();
-  const key = rawIp || req.socket.remoteAddress || 'unknown';
+function hitBucket(
+  store: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  limit: number,
+): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
-  const entry = ipHits.get(key);
+  const entry = store.get(key);
   if (!entry || entry.resetAt <= now) {
-    // Keep memory bounded under Distributed flood pressure.
-    if (ipHits.size > 10_000) ipHits.clear();
-    ipHits.set(key, { count: 1, resetAt: now + API_WINDOW_MS });
+    if (store.size > 10_000) store.clear();
+    store.set(key, { count: 1, resetAt: now + API_WINDOW_MS });
     return { allowed: true, retryAfterSec: 0 };
   }
   entry.count += 1;
-  if (entry.count > API_MAX_REQUESTS_PER_WINDOW) {
+  if (entry.count > limit) {
     return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
   }
   return { allowed: true, retryAfterSec: 0 };
+}
+
+function checkApiRateLimit(req: import('node:http').IncomingMessage, pathname: string): { allowed: boolean; retryAfterSec: number } {
+  const forwarded = req.headers['x-forwarded-for'];
+  const rawIp = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0]?.trim();
+  const ip = rawIp || req.socket.remoteAddress || 'unknown';
+  const sensitive =
+    pathname.includes('/bulk/send') ||
+    pathname.includes('/auth/') ||
+    pathname.includes('/media/validate') ||
+    pathname.includes('/rooms/lookup') ||
+    pathname.includes('/pings');
+  if (sensitive) {
+    const strict = hitBucket(strictHits, `${ip}:${pathname.split('/').slice(0, 5).join('/')}`, STRICT_MAX_PER_WINDOW);
+    if (!strict.allowed) return strict;
+  }
+  return hitBucket(ipHits, ip, API_MAX_REQUESTS_PER_WINDOW);
 }
 
 async function start() {
@@ -70,7 +94,7 @@ async function start() {
       applySecurityHeaders(res);
       const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
       if (url.pathname.startsWith('/api/')) {
-        const limit = checkApiRateLimit(req);
+        const limit = checkApiRateLimit(req, url.pathname);
         if (!limit.allowed) {
           res.statusCode = 429;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -79,6 +103,8 @@ async function start() {
           return;
         }
       }
+
+      if (await handleV25Api(req, res, url.pathname, url)) return;
       if (await handleApi(req, res, url.pathname, url)) return;
 
       if (vite) {
@@ -120,7 +146,7 @@ async function start() {
 
   const port = Number(process.env.PORT ?? 3000);
   server.listen(port, '0.0.0.0', () => {
-    console.log(`Omni V2 server listening on http://0.0.0.0:${port} (${isProd ? 'production' : 'vite-dev'})`);
+    console.log(`Omni V2.5 server listening on http://0.0.0.0:${port} (${isProd ? 'production' : 'vite-dev'})`);
   });
 }
 

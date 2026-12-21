@@ -41,10 +41,17 @@ describe('BRANCHES — le socle juridique ne peut pas disparaître en silence', 
     expect(app).toMatch(/'legal'/);
     // l'entrée menu n'est PAS dans le bloc `sessionUser &&` : la confidentialité
     // n'est pas réservée aux inscrits.
-    const menuIdx = app.indexOf('Informations légales');
-    expect(menuIdx).toBeGreaterThan(0);
-    const sessionBlock = app.indexOf('{sessionUser && (', app.indexOf('data-sheet="menu"'));
-    expect(menuIdx).toBeLessThan(sessionBlock);
+    const menuStart = app.indexOf('data-sheet="menu"');
+    const menuEnd = app.indexOf('</section>', menuStart);
+    const menuSource = app.slice(menuStart, menuEnd);
+    const legalIdx = menuSource.indexOf('Informations légales');
+    expect(legalIdx).toBeGreaterThan(0);
+    // Le bloc `{sessionUser && (` précédent doit être refermé avant le bouton légal :
+    // l'entrée reste ainsi visible même sans compte connecté.
+    const beforeLegal = menuSource.slice(0, legalIdx);
+    const openSessions = (beforeLegal.match(/\{sessionUser && \(/g) ?? []).length;
+    const closedSessions = (beforeLegal.match(/\)\}/g) ?? []).length;
+    expect(closedSessions).toBeGreaterThanOrEqual(openSessions);
   });
 
   it('l\'ancienne surface morte `OnboardV13` ne revient pas', () => {

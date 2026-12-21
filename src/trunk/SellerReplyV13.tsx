@@ -11,15 +11,12 @@ type SellerReplyV13Props = { onClose: () => void };
 
 type ReplyDraft = { status: 'available' | 'partial' | 'unavailable'; quantity: string; price: string; message: string };
 
-/** NOTIF-REPLY-2 — point de départ d'un brouillon : au plus ce qui est offertable, au prix affiché. */
 function seedFor(request: SellerAvailabilityRequest): ReplyDraft {
-  // Stock nul ⇒ la seule réponse valide est « Indispo » : on ne propose pas une quantité inexistante.
   if (!(request.availableStock > 0)) return { status: 'unavailable', quantity: '', price: '', message: '' };
   const seed = defaultSellerReply(request);
   return { status: seed.status, quantity: seed.quantity, price: seed.price, message: '' };
 }
 
-/** NOTIF-REPLY — nomme le statut DÉJÀ donné (jamais « Indisponible » pour un statut inconnu). */
 function answeredLabel(status: string): string {
   if (status === 'available') return 'Disponible';
   if (status === 'partial') return 'Partiellement disponible';
@@ -59,8 +56,6 @@ export function SellerReplyV13({ onClose }: SellerReplyV13Props) {
   const submit = useCallback(async (request: SellerAvailabilityRequest) => {
     const draft = reply[request.id];
     if (!draft || busy) return;
-    // NOTIF-REPLY-2 — refuser ICI, avec le vrai motif, plutôt que laisser le serveur répondre
-    // « not authorized » pour un simple dépassement de stock.
     if (draft.status !== 'unavailable') {
       const qty = Number(draft.quantity);
       if (!draft.quantity || !Number.isInteger(qty) || qty < 1) { setError('Indiquez une quantité disponible (entier ≥ 1).'); return; }
@@ -100,76 +95,85 @@ export function SellerReplyV13({ onClose }: SellerReplyV13Props) {
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Espace vendeur</div><h1>Répondre aux demandes</h1></div>
-        <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={onClose}><X size={15} /> Fermer</button>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
-      {error && <p className="sub" role="alert">{error}</p>}
-      {toast && <p className="sub" role="status">{toast}</p>}
-      {busy && <p className="sub">…</p>}
-      {queue.length === 0 && !busy && <p className="sub">Aucune demande en attente. Les demandes arrivent ici quand un client demande la dispo d’un produit de votre facilité.</p>}
-      {queue.map((request) => {
-        const draft = reply[request.id] ?? seedFor(request);
-        // NOTIF-REPLY — une demande DÉJÀ répondue ne se re-propose pas : elle DIT ce qui a été
-        // répondu. Sans ça, le vendeur envoyait sa réponse et sa carte ne changeait pas (« rien
-        // ne se passe »). Il peut rouvrir le formulaire pour corriger.
-        const answered = request.responseStatus !== null;
-        const editing = reply[request.id] !== undefined;
-        return (
-          <div key={request.id} className="cardbox" style={{ marginTop: 8 }}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <div><b>{request.productName} ×{request.requestedQuantity}</b><br /><span className="tiny muted">{request.facilityName}</span></div>
-              <span className={answered ? 'status ok' : 'status gray'}>{answered ? 'Répondu' : request.freshness}</span>
-            </div>
-            {/* TXN-G6 (GAP-6) — le vendeur ignorait que la demande meurt à 15 min. Une
-                demande encore ouverte affiche le temps restant pour répondre. */}
-            {!answered && requestCountdownLabel(request.expiresAt) && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>{requestCountdownLabel(request.expiresAt)}</p>
-            )}
-            <div className="row" style={{ gap: 4, marginTop: 4 }}>
-              <span className="chip" style={{ margin: 0 }}>{request.deliveryMode === 'livraison' ? 'Livraison' : 'Retrait'}</span>
-              {request.budgetMinor !== null && <span className="chip" style={{ margin: 0 }}>≤ {formatMoney(request.budgetMinor, 'XOF')}</span>}
-              {request.proposedPriceMinor !== null && <span className="chip" style={{ margin: 0 }}>Propose {formatMoney(request.proposedPriceMinor, 'XOF')}</span>}
-            </div>
-            {request.proposedPriceMinor !== null && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>L’acheteur propose un prix : c’est une ouverture, pas un engagement. Votre prix cité reste celui qui engage la transaction.</p>
-            )}
-            {request.requestNote && <p className="tiny muted" style={{ marginTop: 4 }}>« {request.requestNote} »</p>}
-            {!answered && request.availableStock <= 0 && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>Stock offertable : <b>0</b>. Vous ne pouvez répondre que « Indispo » tant que vous n’avez rien alloué.</p>
-            )}
-            {!answered && request.availableStock > 0 && request.availableStock < request.requestedQuantity && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>Stock offertable : <b>{request.availableStock}</b>, inférieur aux {request.requestedQuantity} demandés. Répondez « Partiel » avec au plus {request.availableStock}.</p>
-            )}
-            {answered && !editing ? (
-              <div style={{ marginTop: 8 }}>
-                <p className="sub" style={{ marginTop: 0 }}>
-                  <b>{answeredLabel(request.responseStatus as string)}</b>
-                  {request.responseObservedAt ? ` · répondu ${relativeAge(request.responseObservedAt)}` : ''}
-                </p>
-                <p className="tiny muted" style={{ marginTop: 2 }}>L’acheteur a été prévenu dans ses notifications. Vous pouvez corriger votre réponse si besoin.</p>
-                <button className="btn ghost sm" type="button" disabled={busy} style={{ marginTop: 6, width: 'auto' }} onClick={() => patch(request.id, {})}>Corriger la réponse</button>
-              </div>
-            ) : (
-              <>
-                <div className="seg" style={{ display: 'flex', gap: 0, borderRadius: 999, border: '1px solid var(--line)', overflow: 'hidden', marginTop: 8 }}>
-                  {(['available', 'partial', 'unavailable'] as const).map((s) => (
-                    <button key={s} type="button" className={(draft.status === s ? 'btn' : 'btn ghost') + ' sm'} style={{ flex: 1, borderRadius: 999, minHeight: 30 }} onClick={() => patch(request.id, { status: s })}>
-                      {s === 'available' ? 'Dispo' : s === 'partial' ? 'Partiel' : 'Indispo'}
-                    </button>
-                  ))}
+      {error && <p className="sheet-alert" role="alert">{error}</p>}
+      {toast && <p className="sheet-notice" role="status">{toast}</p>}
+      {busy && <p className="tiny muted mt-6">Envoi en cours…</p>}
+      {queue.length === 0 && !busy && (
+        <p className="sub mt-8">Aucune demande en attente. Les demandes arrivent ici quand un client demande la dispo d’un produit de votre facilité.</p>
+      )}
+      <div className="cat-list">
+        {queue.map((request) => {
+          const draft = reply[request.id] ?? seedFor(request);
+          const answered = request.responseStatus !== null;
+          const editing = reply[request.id] !== undefined;
+          const countdown = !answered ? requestCountdownLabel(request.expiresAt) : null;
+          return (
+            <article key={request.id} className="cat-item">
+              <div className="inline-action-row">
+                <div>
+                  <b className="tabular">{request.productName} ×{request.requestedQuantity}</b>
+                  <br />
+                  <span className="tiny muted">{request.facilityName}</span>
                 </div>
-                {draft.status !== 'unavailable' && (
-                  <div className="row" style={{ gap: 6, marginTop: 6 }}>
-                    <input className="field" type="number" min="0" placeholder="Qté dispo" value={draft.quantity} onChange={(e) => patch(request.id, { quantity: e.target.value })} />
-                    <input className="field" type="number" min="0" step="0.01" placeholder="Prix (FCFA)" value={draft.price} onChange={(e) => patch(request.id, { price: e.target.value })} />
+                <span className={answered ? 'status ok' : 'status gray'}>{answered ? 'Répondu' : request.freshness}</span>
+              </div>
+              {countdown && <p className="tiny muted tabular">{countdown}</p>}
+              <div className="reply-chips">
+                <span className="reply-chip">{request.deliveryMode === 'livraison' ? 'Livraison' : 'Retrait'}</span>
+                {request.budgetMinor !== null && <span className="reply-chip">≤ {formatMoney(request.budgetMinor, 'XOF')}</span>}
+                {request.proposedPriceMinor !== null && <span className="reply-chip">Propose {formatMoney(request.proposedPriceMinor, 'XOF')}</span>}
+              </div>
+              {request.proposedPriceMinor !== null && (
+                <p className="tiny muted">L’acheteur propose un prix : c’est une ouverture, pas un engagement. Votre prix cité reste celui qui engage la transaction.</p>
+              )}
+              {request.requestNote && <p className="tiny muted">« {request.requestNote} »</p>}
+              {!answered && request.availableStock <= 0 && (
+                <p className="cat-checklist">Stock offertable : 0. Vous ne pouvez répondre que « Indispo » tant que vous n’avez rien alloué.</p>
+              )}
+              {!answered && request.availableStock > 0 && request.availableStock < request.requestedQuantity && (
+                <p className="cat-checklist tabular">Stock offertable : {request.availableStock}, inférieur aux {request.requestedQuantity} demandés. Répondez « Partiel » avec au plus {request.availableStock}.</p>
+              )}
+              {answered && !editing ? (
+                <div className="reply-answered">
+                  <p className="sub">
+                    <b>{answeredLabel(request.responseStatus as string)}</b>
+                    {request.responseObservedAt ? ` · répondu ${relativeAge(request.responseObservedAt)}` : ''}
+                  </p>
+                  <p className="tiny muted">L’acheteur a été prévenu dans ses notifications. Vous pouvez corriger votre réponse si besoin.</p>
+                  <div>
+                    <button className="btn ghost sm btn-auto" type="button" disabled={busy} onClick={() => patch(request.id, {})}>Corriger la réponse</button>
                   </div>
-                )}
-                <textarea className="field lg" style={{ marginTop: 6, minHeight: 40, padding: '8px 12px', background: 'var(--white)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 11, color: 'var(--ink)', resize: 'none' }} placeholder="Message au client (optionnel)…" value={draft.message} onChange={(e) => patch(request.id, { message: e.target.value })} />
-                <button className="btn ok" type="button" disabled={busy} style={{ marginTop: 8 }} onClick={() => void submit(request)}>Envoyer la réponse</button>
-              </>
-            )}
-          </div>
-        );
-      })}
+                </div>
+              ) : (
+                <div>
+                  <div className="reply-seg" role="group" aria-label="Statut de disponibilité">
+                    {(['available', 'partial', 'unavailable'] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={draft.status === s ? 'active' : ''}
+                        onClick={() => patch(request.id, { status: s })}
+                      >
+                        {s === 'available' ? 'Dispo' : s === 'partial' ? 'Partiel' : 'Indispo'}
+                      </button>
+                    ))}
+                  </div>
+                  {draft.status !== 'unavailable' && (
+                    <div className="form-row-2 mt-8">
+                      <input className="input" type="number" min="0" placeholder="Qté dispo" value={draft.quantity} onChange={(e) => patch(request.id, { quantity: e.target.value })} />
+                      <input className="input" type="number" min="0" step="0.01" placeholder="Prix (FCFA)" value={draft.price} onChange={(e) => patch(request.id, { price: e.target.value })} />
+                    </div>
+                  )}
+                  <textarea className="reply-note" placeholder="Message au client (optionnel)…" value={draft.message} onChange={(e) => patch(request.id, { message: e.target.value })} />
+                  <button className="btn ok mt-8" type="button" disabled={busy} onClick={() => void submit(request)}>Envoyer la réponse</button>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }

@@ -57,18 +57,18 @@ export function TransactionReceiptV13({ summary, onClose }: {
         <div><div className="eyebrow">Transaction terminée</div><h1>Remise effectuée. Merci.</h1></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
-      <div className="cardbox">
-        <div className="kv"><span>Reçu</span><b>{ref}</b></div>
-        <div className="kv"><span>Objet</span><b>{summary.productName ?? 'Transaction'} × {summary.quantity}</b></div>
-        <div className="kv"><span>Total</span><b>{amount}</b></div>
+      <div className="receipt-card">
+        <div className="kv"><span>Reçu</span><b className="receipt-ref">{ref}</b></div>
+        <div className="kv"><span>Objet</span><b className="tabular">{summary.productName ?? 'Transaction'} × {summary.quantity}</b></div>
+        <div className="kv"><span>Total</span><b className="tabular">{amount}</b></div>
         <div className="kv"><span>Vendeur</span><b>{summary.sellerName ?? summary.facilityName ?? 'N/D'}</b></div>
-        <div className="kv"><span>Quand</span><b>{when}</b></div>
+        <div className="kv"><span>Quand</span><b className="tabular">{when}</b></div>
       </div>
-      <div className="btnrow" style={{ marginTop: 8 }}>
+      <div className="btnrow mt-10">
         <button className="btn ghost sm" type="button" onClick={() => void share()}>Partager</button>
       </div>
-      {shared === 'done' && <p className="sub" role="status">Reçu partagé.</p>}
-      {shared === 'error' && <p className="sub" role="alert">Partage indisponible sur cet appareil.</p>}
+      {shared === 'done' && <p className="sheet-notice" role="status">Reçu partagé.</p>}
+      {shared === 'error' && <p className="sheet-alert" role="alert">Partage indisponible sur cet appareil.</p>}
     </section>
   );
 }

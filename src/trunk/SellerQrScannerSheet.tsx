@@ -9,15 +9,10 @@ import { OmniLogo } from './OmniLogo';
 interface Props {
   onClose: () => void;
   onVerified: (accepted: boolean, detail: string) => void;
-  /** NR-6 / S-27 — après un scan ACCEPTÉ, le vendeur doit pouvoir entrer dans la
-   *  transaction qu'il vient de valider (Room : suivi + chat + actions). Sans ce
-   *  rappel, il restait sur l'écran caméra, la transaction validée mais inaccessible. */
   onScanned?: (transactionId: string) => void;
 }
 
 const SCANNER_ID = 'omni-seller-qr-reader';
-
-// Payload scannable: `transactionId:token` brut, ou URL `…?txn=<id>&qr=<token>`.
 
 export function extractTransactionPayload(raw: string): { transactionId: string; tokenHash: string } | null {
   const text = raw.trim();
@@ -32,17 +27,13 @@ export function extractTransactionPayload(raw: string): { transactionId: string;
     const txn = url.searchParams.get('txn') ?? url.searchParams.get('transactionId');
     const tok = url.searchParams.get('qr') ?? url.searchParams.get('token');
     if (txn && uuid.test(txn) && tok && tok.length >= 8) return { transactionId: txn, tokenHash: tok };
-  } catch { /* pas une URL — on garde la forme brute */ }
+  } catch { /* pas une URL */ }
   return null;
 }
 
-// html5-qrcode signals "not running" by throwing a *string* synchronously, so
-// `.catch()` cannot intercept it: unmounting before `start()` resolves, or a tab
-// going hidden during startup, escaped as an uncaught error. Both stop() and
-// clear() can throw this way, so each is guarded independently.
 export function teardownScanner(scanner: Html5Qrcode | null): void {
   if (!scanner) return;
-  const safeClear = () => { try { scanner.clear(); } catch { /* already cleared or still scanning */ } };
+  const safeClear = () => { try { scanner.clear(); } catch { /* already cleared */ } };
   try {
     const stopping = scanner.stop();
     if (stopping && typeof stopping.then === 'function') stopping.then(safeClear).catch(safeClear);
@@ -76,7 +67,6 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
       if (res.ok && res.data?.accepted) {
         doneRef.current = true;
         setResult({ accepted: true, detail: 'QR vérifié : bon pour encaissement.' });
-        // NR-6 — on retient la transaction validée pour proposer d'y entrer.
         setScannedTxnId(parsed.transactionId);
         onVerifiedRef.current(true, 'QR vérifié : bon pour encaissement.');
       } else {
@@ -112,13 +102,12 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
         if (cancelled || !stream) { stream?.getTracks().forEach((track) => track.stop()); return; }
         const scanner = new Html5Qrcode(SCANNER_ID, { verbose: false });
         scannerRef.current = scanner;
-        await scanner
-          .start(
-            { facingMode: { ideal: 'environment' } } ,
-            { fps: 10, qrbox: { width: 220, height: 220 } },
-            (decoded) => { if (!cancelled) void verify(decoded); },
-            () => undefined,
-          );
+        await scanner.start(
+          { facingMode: { ideal: 'environment' } },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decoded) => { if (!cancelled) void verify(decoded); },
+          () => undefined,
+        );
         if (cancelled) { teardown(); return; }
         setState('scanning');
       } catch (caught) {
@@ -134,7 +123,6 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
     };
   }, [state, verify]);
 
-
   return (
     <section className="sheet h-mid" data-sheet="seller-qr" role="dialog" aria-modal="false" aria-label="Scanner un QR transaction">
       <div className="handle" />
@@ -146,51 +134,53 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
             <h1>Valider le client</h1>
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Fermer"><X size={16} /></button>
+        <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
-      {error && <p className="sub" role="alert">{error}</p>}
+      {error && <p className="sheet-alert" role="alert">{error}</p>}
       {result && (
-        <p className="sub" role="status" style={{ color: result.accepted ? 'var(--ok)' : 'var(--warn)' }}>
+        <p className={result.accepted ? 'sheet-notice' : 'sheet-alert'} role="status">
           {result.detail}
         </p>
       )}
       {result?.accepted && scannedTxnId && onScanned && (
-        <button className="btn ok" style={{ marginTop: 8 }} type="button" onClick={() => onScanned(scannedTxnId)}>
+        <button className="btn ok mt-8" type="button" onClick={() => onScanned(scannedTxnId)}>
           Ouvrir la transaction validée
         </button>
       )}
-      <div className="cardbox" style={{ display: 'grid', placeItems: 'center', padding: 12 }}>
+      <div className="qrscan-stage">
         {state === 'starting' ? (
-          <div style={{ display: 'grid', placeItems: 'center', gap: 8, padding: 14, textAlign: 'center' }}>
+          <div className="qrscan-empty">
             <Camera size={26} aria-hidden="true" />
-            <p className="tiny muted" style={{ fontSize: 10 }}>Prêt à scanner ?</p>
-            <button className="btn sm" type="button" onClick={() => setState('scanning')}><Camera size={14} /> Autoriser et démarrer la caméra</button>
-            <span className="tiny muted" style={{ fontSize: 9 }}>La caméra ne démarre pas toute seule. Vous pouvez aussi saisir le code ci-dessous.</span>
+            <p>Prêt à scanner ?</p>
+            <button className="btn sm btn-auto" type="button" onClick={() => setState('scanning')}><Camera size={14} /> Autoriser et démarrer la caméra</button>
+            <small>La caméra ne démarre pas toute seule. Vous pouvez aussi saisir le code ci-dessous.</small>
           </div>
         ) : state === 'error' ? (
-          <div style={{ display: 'grid', placeItems: 'center', gap: 8, padding: 14, textAlign: 'center' }}>
+          <div className="qrscan-empty">
             <CameraOff size={26} aria-hidden="true" />
-            <p className="tiny muted" style={{ fontSize: 10 }}>{error}</p>
-            <button className="btn ghost sm" type="button" onClick={() => { setState('starting'); setError(''); }}><RefreshCw size={13} /> Réessayer</button>
+            <p>Caméra indisponible</p>
+            <small>{error}</small>
+            <button className="btn ghost sm btn-auto" type="button" onClick={() => { setState('starting'); setError(''); }}><RefreshCw size={13} /> Réessayer</button>
           </div>
         ) : (
-          <div style={{ width: '100%', maxWidth: 260 }}>
-            <div id={SCANNER_ID} style={{ width: '100%', borderRadius: 14, overflow: 'hidden' }} />
-            <span className="tiny muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 6 }}>
+          <div className="qrscan-live">
+            <div id={SCANNER_ID} className="qrscan-reader" />
+            <span className="qrscan-status">
               <Camera size={12} aria-hidden="true" /> {cameraStatusLabel(state === 'scanning' ? 'active' : 'permission_pending')}
             </span>
           </div>
         )}
       </div>
-      <div className="cardbox" style={{ marginTop: 8 }}>
-        <label className="tiny muted" htmlFor="omni-seller-qr-manual" style={{ display: 'block', marginBottom: 4 }}>Finder express (code QR complet ou jeton)</label>
-        <div className="row" style={{ gap: 6 }}>
-          <input id="omni-seller-qr-manual" value={manual} onChange={(event) => setManual(event.target.value)} placeholder="Collez le code client" aria-label="Code QR" style={{ flex: 1, minWidth: 0 }} />
+      <div className="cardbox mt-10">
+        <label className="tiny muted" htmlFor="omni-seller-qr-manual">Finder express (code QR complet ou jeton)</label>
+        <div className="qrscan-manual">
+          <input id="omni-seller-qr-manual" value={manual} onChange={(event) => setManual(event.target.value)} placeholder="Collez le code client" aria-label="Code QR" />
           <button className="btn sm" type="button" disabled={busy || manual.trim().length < 8} onClick={() => void verify(manual)}><ScanLine size={14} /> Vérifier</button>
         </div>
       </div>
-      <p className="tiny muted" style={{ marginTop: 7 }}>
-        <ShieldCheck size={12} /> Le scan marque la transaction vérifiée côté caisse, preuve d'encaissement.
+      <p className="qrscan-foot">
+        <ShieldCheck size={14} aria-hidden="true" />
+        <span>Le scan marque la transaction vérifiée côté caisse, preuve d'encaissement.</span>
       </p>
     </section>
   );

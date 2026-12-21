@@ -112,33 +112,30 @@ export function AdminImportConsole() {
   }, [raw, attribution, loadRuns]);
 
   return (
-    <div className="cardbox">
+    <div className="cardbox mt-8">
       <div className="eyebrow">Importer des lieux publics</div>
       <p className="tiny muted">Importez des lieux publics comme lieux <b>non revendiqués</b>. Un point hors zone pilote est refusé : jamais publié en silence.</p>
-      <div className="chips" style={{ marginTop: 6 }}>
-        <label className="chip" style={{ gap: 6, cursor: 'text', flex: 1 }}>
-          <span className="dot" />
-          Attribution
-          <input value={attribution} onChange={(event) => setAttribution(event.target.value)} maxLength={120} aria-label="Attribution ODbL" />
-        </label>
-      </div>
+      <label className="import-attr">
+        <span>Attribution</span>
+        <input value={attribution} onChange={(event) => setAttribution(event.target.value)} maxLength={120} aria-label="Attribution ODbL" />
+      </label>
       <textarea
+        className="import-textarea"
         value={raw}
         onChange={(event) => setRaw(event.target.value)}
         placeholder={'[\n  { "name": "Boutique Kodjo", "category": "food", "latitude": 6.13, "longitude": 1.22 }\n]'}
         aria-label="Lieux à importer"
         rows={5}
         spellCheck={false}
-        style={{ width: '100%', fontFamily: 'monospace', fontSize: 12, marginTop: 6 }}
       />
-      {error && <p className="sub" role="alert" style={{ color: 'var(--warn, #a33)' }}>{error}</p>}
-      <div className="btnrow" style={{ marginTop: 6 }}>
-        <button className="btn ok sm" type="button" style={{ width: 'auto' }} disabled={busy} onClick={() => void runImport()}><Upload size={14} /> {busy ? 'Import…' : 'Importer'}</button>
+      {error && <p className="sheet-alert" role="alert">{error}</p>}
+      <div className="btnrow mt-8">
+        <button className="btn ok sm btn-auto" type="button" disabled={busy} onClick={() => void runImport()}><Upload size={14} /> {busy ? 'Import…' : 'Importer'}</button>
       </div>
 
       {result && (
-        <div role="status" style={{ marginTop: 6 }}>
-          <p className="tiny"><b>{result.imported}</b> lieu{result.imported === 1 ? '' : 'x'} traité{result.imported === 1 ? '' : 's'} · {result.created} créé{result.created === 1 ? '' : 's'} · {result.existing} déjà présent{result.existing === 1 ? '' : 's'}.</p>
+        <div role="status" className="import-results">
+          <p className="tiny tabular"><b>{result.imported}</b> lieu{result.imported === 1 ? '' : 'x'} traité{result.imported === 1 ? '' : 's'} · {result.created} créé{result.created === 1 ? '' : 's'} · {result.existing} déjà présent{result.existing === 1 ? '' : 's'}.</p>
           {result.results.slice(0, 12).map((item) => (
             <div className="kv" key={item.facilityId}>
               <span>{item.created ? 'Créé' : 'Existant'} · <code>{item.sourceRef}</code></span>
@@ -148,18 +145,18 @@ export function AdminImportConsole() {
         </div>
       )}
 
-      <div className="eyebrow" style={{ marginTop: 10 }}>Runs d’opérateur · import & récoltes</div>
+      <div className="eyebrow mt-12">Runs d’opérateur · import & récoltes</div>
       {runsState === 'loading' && <Skeleton variant="kv" count={3} />}
-      {runsState === 'error' && <p className="sub" role="alert">{runsError}</p>}
-      {runsState === 'idle' && runs.length === 0 && <p className="tiny muted">Aucun run enregistré.</p>}
+      {runsState === 'error' && <p className="sheet-alert" role="alert">{runsError}</p>}
+      {runsState === 'idle' && runs.length === 0 && <p className="tiny muted mt-6">Aucun run enregistré.</p>}
       {runsState === 'idle' && runs.slice(0, 8).map((run) => (
         <div className="kv" key={run.id}>
-          <span>{run.operation}{run.provider ? ` · ${run.provider}` : ''} · {run.resultCount} résultat{run.resultCount === 1 ? '' : 's'}</span>
+          <span className="tabular">{run.operation}{run.provider ? ` · ${run.provider}` : ''} · {run.resultCount} résultat{run.resultCount === 1 ? '' : 's'}</span>
           <b>{run.outcome === 'success' ? 'OK' : run.errorClass ?? run.outcome}</b>
         </div>
       ))}
-      <div className="btnrow" style={{ marginTop: 6 }}>
-        <button className="btn ghost sm" type="button" style={{ width: 'auto' }} disabled={runsState === 'loading'} onClick={() => void loadRuns()}><RefreshCw size={14} /> Actualiser l’historique</button>
+      <div className="btnrow mt-8">
+        <button className="btn ghost sm btn-auto" type="button" disabled={runsState === 'loading'} onClick={() => void loadRuns()}><RefreshCw size={14} /> Actualiser l’historique</button>
       </div>
     </div>
   );

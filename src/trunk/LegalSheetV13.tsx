@@ -1,21 +1,13 @@
-import { X } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, FileText, Info, Lock, ShieldCheck, UserX, X } from 'lucide-react';
 import { trapDrawerFocus } from './ui-helpers';
 
 /**
- * BRANCHES — surfaces légales minimales, en attendant la revue d'un conseil.
+ * Surfaces légales Omni (version pilote, en attente de revue d'un conseil).
  *
- * Mesuré avant d'écrire : le dépôt n'avait AUCUNE page confidentialité, AUCUN
- * consentement au traitement, AUCUN moyen d'exercer les droits (accès, rectification,
- * suppression) alors que le produit collecte des données personnelles (e-mail,
- * prénom, numéro déclaré, avis, historique de transactions). C'est le premier
- * risque juridique d'Omni au regard de la loi togolaise n° 2019-014 (IPDCP) et de
- * l'exigence de consentement explicite.
- *
- * Ce que ce n'est PAS : un avis juridique, ni la politique définitive. C'est une
- * information honnête et vérifiable, étiquetée « pilote », qui dit ce qui est
- * collecté, pourquoi, et comment exercer ses droits. La version opposable doit être
- * validée par un conseil qualifié (Togo) — voir
- * `docs/nature-way/omni-branches-legal-readiness-2026-10-07.md`.
+ * Couvre explicitement les obligations essentielles : consentement à la création,
+ * politique de confidentialité, conditions d'utilisation, mentions légales et
+ * exercice des droits (accès, correction, suppression).
  */
 
 /** Contact légal publié. Un seul endroit à changer si le fondateur en publie un autre. */
@@ -23,11 +15,19 @@ export const LEGAL_CONTACT = 'contact@sparkafrika.online';
 
 export type LegalSectionId = 'confidentialite' | 'conditions' | 'mentions' | 'supprimer';
 
-type LegalSection = { id: LegalSectionId; title: string; intro: string; rows: [string, string][]; note?: string };
+type LegalSection = {
+  id: LegalSectionId;
+  shortLabel: string;
+  title: string;
+  intro: string;
+  rows: [string, string][];
+  note?: string;
+};
 
 export const LEGAL_SECTIONS: readonly LegalSection[] = [
   {
     id: 'confidentialite',
+    shortLabel: 'Confidentialité',
     title: 'Confidentialité',
     intro: "Ce qu'Omni garde, pourquoi, et pendant combien de temps.",
     rows: [
@@ -36,7 +36,8 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
       ['Activité', 'Recherches, demandes de disponibilité, transactions, avis.'],
       ['Appareil', 'Données techniques minimales pour la carte et les notifications.'],
       ['Pourquoi', 'Faire fonctionner le service (trouver l’offre, confirmer la disponibilité, tracer la transaction), assurer la sécurité et le support.'],
-      ['Base', 'Votre consentement, donné à la création du compte, et l’exécution du service.'],
+      ['Base légale', 'Votre consentement explicite à la création du compte et l’exécution du service demandé.'],
+      ['Cadre de référence', 'Loi togolaise n° 2019-014 (IPDCP), Directive UEMOA n° 01/2023 et Acte additionnel CEDEAO sur la protection des données personnelles.'],
       ['Combien de temps', 'Le temps nécessaire au service et aux obligations légales (notamment la comptabilité des transactions).'],
       ['Qui y accède', 'Omni et ses prestataires techniques (hébergement, envoi d’e-mails, paiement).'],
     ],
@@ -44,6 +45,7 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
   },
   {
     id: 'conditions',
+    shortLabel: 'Conditions',
     title: 'Conditions d’utilisation',
     intro: "Ce qu'Omni fait, et ce qu'Omni ne fait pas.",
     rows: [
@@ -58,6 +60,7 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
   },
   {
     id: 'mentions',
+    shortLabel: 'Mentions',
     title: 'Mentions légales',
     intro: 'Qui édite Omni, et sur quelles données la carte s’appuie.',
     rows: [
@@ -69,6 +72,7 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
   },
   {
     id: 'supprimer',
+    shortLabel: 'Vos données',
     title: 'Vos données : accès, correction, suppression',
     intro: 'Vous gardez la main sur vos données personnelles.',
     rows: [
@@ -80,34 +84,99 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
   },
 ];
 
+function sectionIcon(id: LegalSectionId) {
+  if (id === 'confidentialite') return <Lock size={14} aria-hidden="true" />;
+  if (id === 'conditions') return <FileText size={14} aria-hidden="true" />;
+  if (id === 'mentions') return <Info size={14} aria-hidden="true" />;
+  return <UserX size={14} aria-hidden="true" />;
+}
+
 type LegalSheetV13Props = {
   initialSection?: LegalSectionId;
   onClose: () => void;
 };
 
-/** Une feuille, quatre sections : Confidentialité, Conditions, Mentions, Suppression. */
+/** Une feuille, quatre onglets accessibles : Confidentialité, Conditions, Mentions, Vos données. */
 export function LegalSheetV13({ initialSection = 'confidentialite', onClose }: LegalSheetV13Props) {
+  const [activeId, setActiveId] = useState<LegalSectionId>(initialSection);
+  const [copied, setCopied] = useState(false);
+
+  const activeSection = LEGAL_SECTIONS.find((section) => section.id === activeId) ?? LEGAL_SECTIONS[0];
+
+  const handleCopyContact = async () => {
+    try {
+      await navigator.clipboard.writeText(LEGAL_CONTACT);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
     <section className="sheet h-mid" data-sheet="legal" role="dialog" aria-modal="false" aria-label="Informations légales" onKeyDown={trapDrawerFocus}>
       <div className="handle" />
       <div className="sheet-head">
-        <div><div className="eyebrow">Informations légales · pilote</div><h1>Vos données et vos droits.</h1></div>
+        <div>
+          <div className="eyebrow">Informations légales · pilote</div>
+          <h1>Vos données et vos droits.</h1>
+        </div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
-      {[...LEGAL_SECTIONS].sort((a, b) => (a.id === initialSection ? -1 : b.id === initialSection ? 1 : 0)).map((section) => (
-        <div className="cardbox" style={{ marginTop: 8 }} key={section.id} id={`legal-${section.id}`}>
-          <b>{section.title}</b>
-          <p className="tiny muted" style={{ marginTop: 4 }}>{section.intro}</p>
-          {section.rows.map(([label, value]) => (
-            <div className="kv" key={label} style={{ marginTop: 6 }}>
-              <span>{label}</span>
-              <b style={{ fontWeight: 500 }}>{value}</b>
+
+      <div className="legal-pilot-banner" role="note">
+        <ShieldCheck size={16} aria-hidden="true" />
+        <p><b>Information transparente (pilote) :</b> ce document décrit ce qu’Omni collecte, pourquoi et comment exercer vos droits sans frais ni compte obligatoire.</p>
+      </div>
+
+      <div className="legal-tabs" role="tablist" aria-label="Sections légales">
+        {LEGAL_SECTIONS.map((section) => {
+          const isActive = section.id === activeSection.id;
+          return (
+            <button
+              key={section.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`legal-${section.id}`}
+              className={`legal-tab${isActive ? ' active' : ''}`}
+              onClick={() => setActiveId(section.id)}
+            >
+              {sectionIcon(section.id)}
+              <span>{section.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <article className="legal-card" role="tabpanel" id={`legal-${activeSection.id}`} aria-label={activeSection.title}>
+        <div className="legal-card-head">
+          <h2>{activeSection.title}</h2>
+          <p>{activeSection.intro}</p>
+        </div>
+        <dl className="legal-list">
+          {activeSection.rows.map(([label, value]) => (
+            <div className="legal-kv" key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
             </div>
           ))}
-          {section.note && <p className="tiny muted" style={{ marginTop: 6 }}>{section.note}</p>}
+        </dl>
+        {activeSection.note && <p className="legal-note">{activeSection.note}</p>}
+      </article>
+
+      <div className="legal-contact-bar">
+        <div className="legal-contact-copy">
+          <small>Exercer vos droits ou signaler</small>
+          <b>{LEGAL_CONTACT}</b>
         </div>
-      ))}
-      <p className="tiny muted" style={{ marginTop: 10, textAlign: 'center' }}>Version pilote, susceptible d’évoluer. Elle ne remplace pas un avis juridique.</p>
+        <button type="button" className="legal-copy-btn" onClick={() => void handleCopyContact()}>
+          {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+          <span>{copied ? 'Copié' : 'Copier'}</span>
+        </button>
+      </div>
+
+      <p className="legal-foot">Version pilote, susceptible d’évoluer. Elle ne remplace pas un avis juridique.</p>
     </section>
   );
 }

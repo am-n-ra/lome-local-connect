@@ -1,1149 +1,791 @@
-/* ============================================================================
-   Omni v3 Design System — shared foundation (loads AFTER styles.css).
-   Tokens + named components (MenuIcon, RoleSwitch, SearchDock, FacilityPin,
-   ContextPanel, StatusBadge, PriceBadge, FilterChip, FacilityCard) applied to
-   the buyer-search surfaces (lot A, screens 1–5) and the app-wide palette.
-
-   Authoritative source: OMNI-V3-MASTER-PLAN.md §4 / DESIGN-SPEC-v3.md.
-   ========================================================================== */
-
-:root {
-  /* Fonts — display (Plus Jakarta Sans) + body (Hanken Grotesk). */
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-body: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-family: var(--font-body);
-  color: #1A1C1B;
-
-  /* v3 palette (exact values). */
-  --v3-evergreen: #234D40;
-  --v3-evergreen-dark: #08362A;
-  --v3-cream: #F9F7F2;
-  --v3-accent: #F08F5A;
-  --v3-ink: #1A1C1B;
-  --v3-appbg: #F9F9F7;
-  --v3-surface-1: #FFFFFF;
-  --v3-surface-2: #F4F4F1;
-  --v3-surface-3: #EEEEEC;
-  --v3-surface-4: #E8E8E6;
-  --v3-surface-5: #E2E3E0;
-  --v3-outline: #717975;
-  --v3-outline-discrete: #C0C8C3;
-  --v3-l1-border: #EAE8E0;
-  --v3-l1-shadow: 0 0 0 1px #EAE8E0, 0 12px 24px rgba(26,28,27,0.08);
-  --v3-l2-shadow: 0 12px 40px 4px rgba(26,28,27,0.12);
-  --v3-light-green: #E2E3E0;
-
-  /* Remap the legacy token set to v3 equivalents so the whole app inherits. */
-  --ink: #1A1C1B;
-  --ink-soft: rgba(26, 28, 27, 0.6);
-  --muted: #6F7673;
-  --muted-2: #8A918D;
-  --map: #F9F9F7;
-  --sheet: #FFFFFF;
-  --forest: #234D40;
-  --forest-deep: #08362A;
-  --mint: #E2E3E0;
-  --mint-ink: #234D40;
-  --coral: #F08F5A;
-  --line: rgba(35, 77, 64, 0.14);
-  --glass: rgba(255, 255, 255, 0.9);
-  --shadow-soft: 0 12px 28px rgba(26, 28, 27, 0.10);
-  --shadow-sheet: 0 -6px 30px rgba(26, 28, 27, 0.08);
-  --sheet-height: min(62dvh, 560px);
+.omni-shell {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #f2f3f1;
 }
 
-* { box-sizing: border-box; }
-
-html, body, #root { background: var(--v3-appbg); }
-body { background: var(--v3-appbg); }
-
-body, button, input, select, textarea {
-  font-family: var(--font-body);
+.omni-map-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
 }
 
-h1, h2, h3, h4,
-.section-kicker,
-.nearby-heading h1,
-.nearby-collapsed-copy strong,
-.sheet-head h2,
-.facility-identity h2 {
-  font-family: var(--font-display);
+.omni-map-canvas {
+  width: 100%;
+  height: 100%;
 }
 
-/* Primary buttons: exactly #234D40 bg / #F9F7F2 (cream) text. */
+.omni-map-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 45%, #ffffff 0%, #eff1ee 58%, #e4e7e2 100%);
+  color: var(--ink-soft);
+  font-size: 13px;
+}
 
-/* Except pills in docks/chips which are handled separately */
+.omni-map-marker {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 2.5px solid #ffffff;
+  background: var(--ink);
+  box-shadow: 0 2px 10px rgba(15, 15, 15, 0.28);
+  padding: 0;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
 
+.omni-map-marker.is-stock {
+  background: var(--accent);
+}
 
+.omni-map-marker.is-unclaimed {
+  background: #777a78;
+}
 
+.omni-map-marker.is-active,
+.omni-map-marker:hover {
+  transform: scale(1.28);
+  box-shadow: 0 0 0 6px rgba(46, 139, 111, 0.22), 0 4px 14px rgba(15, 15, 15, 0.28);
+}
 
-/* Secondary: cream bg, evergreen text, 1px evergreen border. */
-.secondary-button,
-.result-toolbar-button.secondary,
-.map-error button,
-.map-provider-error button {
-  background: #F9F7F2;
-  color: #234D40;
-  border: 1px solid #234D40;
-  border-radius: 12px;
-  min-height: 48px;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 15px;
+/* Role switch top pill */
+.omni-role-pill {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 50;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-sm);
+}
+
+.omni-role-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.omni-role-btn.is-active {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+/* Desktop top search bar */
+.omni-topbar {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  right: 210px;
+  z-index: 48;
+  display: none;
+  align-items: center;
   gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
 }
 
-
-.map-stage { background: #FFFFFF; }
-/* Map fills the app viewport (full width, 100% height => well above the v3
-   min 55% rule). Reinforced here so a reskin can never collapse it to 0-height. */
-.omni-stage-viewport.map-stage,
-.omni-stage-viewport .map-stage { width: 100vw; height: 100svh; }
-.omni-stage-viewport .map-canvas { width: 100%; height: 100%; }
-
-/* ============================================================================
-   MenuIcon — 48px cream circle, fixed top-right, 24px safe margin.
-   (applied to the existing account orb / menu trigger)
-   ========================================================================== */
-
-
-
-
-/* ============================================================================
-   RoleSwitch — "Acheter/Vendre" pill, fixed top-left.
-   ========================================================================== */
-
-
-.role-option.active {
-  background: #234D40;
-  color: #F9F7F2;
+.omni-topbar::-webkit-scrollbar {
+  display: none;
 }
-.role-option:not(.active):hover { color: #234D40; background: rgba(249, 247, 242, 0.9); }
 
-/* ============================================================================
-   SearchDock — pill ~92% width, 56px, cream, search left + filter right.
-   ========================================================================== */
-
-
-
-
-
-
-
-
-
-
-
-/* ============================================================================
-   FacilityPin — rendered as MapLibre circle layers (orange core, cream ring).
-   Selection highlight handled via a dedicated selected layer (see TrunkMap).
-   ========================================================================== */
-
-
-
-/* ============================================================================
-   ContextPanel — floating card anchored above the selected pin (rule 3).
-   ========================================================================== */
-
-
-
-
-
-
-
-
-
-@keyframes v3-lift { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
-
-/* ============================================================================
-   StatusBadge — rule 6 colors.
-   ========================================================================== */
-
-.status-pill,
-.v3-status.available,
-.v3-status.confirmed {
-  background: #E2E3E0;
-  color: #234D40;
+.omni-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-sm);
+  font-weight: 700;
+  font-size: 13px;
+  flex: none;
 }
-.v3-status.unconfirmed {
+
+.omni-brand-badge img {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  object-fit: contain;
+}
+
+.omni-scope-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-sm);
+  flex: none;
+}
+
+.omni-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
   background: transparent;
-  border: 1px solid #C0C8C3;
-  color: rgba(26, 28, 27, 0.6);
-}
-.v3-status.unclaimed {
-  background: transparent;
-  border: 1px dashed #C0C8C3;
-  color: rgba(26, 28, 27, 0.6);
-}
-
-/* ============================================================================
-   PriceBadge — "-XX%" orange pill (orange is reserved for this + pin core).
-   ========================================================================== */
-
-
-/* ============================================================================
-/* ============================================================================
-   FilterChip — pill; inactive Cream + Evergreen border, active Evergreen.
-   ========================================================================== */
-
-
-
-.v3-chip.active {
-  background: #234D40;
-  color: #F9F7F2;
-}
-
-/* ============================================================================
-   FacilityCard (ResultsSheet) — 24px radius, 12px image overlay.
-   ========================================================================== */
-
-
-
-
-
-
-
-
-
-
-
-
-
-/* ============================================================================
-   FacilitySheet (Screen 5 context exception) — 75dvh sheet.
-   ========================================================================== */
-.facility-sheet.omni-sheet {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 75dvh;
-  border-radius: 24px 24px 0 0;
-  background: #F9F7F2;
-  box-shadow: var(--v3-l2-shadow);
-  padding: 20px;
-  z-index: 60;
-  transform: translateY(0);
-  transition: transform 0.3s var(--ease);
-  overflow-y: auto;
-}
-.facility-sheet .sheet-handle {
-  width: 36px; height: 4px; background: #C0C8C3; border-radius: 2px;
-  margin: 0 auto 16px;
-}
-
-
-
-
-
-
-
-
-/* ============================================================================
-   ResultsSheet (NearbySheet) — 62dvh sheet.
-   ========================================================================== */
-
-
-.nearby-sheet .sheet-handle-button:hover .sheet-handle {
-  background: #234D40;
-}
-.nearby-sheet .sheet-handle,
-.sheet-handle {
-  width: 40px; height: 5px; background: #C0C8C3; border-radius: 999px;
-  transition: background-color 0.16s ease;
-}
-
-
-.section-kicker {
-  display: block;
-  color: rgba(26, 28, 27, 0.6);
-  font-family: var(--font-body);
+  padding: 6px 12px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--ink-soft);
+  white-space: nowrap;
 }
 
-
-
-
-
-
-
-
-
-
-
-/* ============================================================================
-   Filters Panel (SearchOptionsPopover)
-   ========================================================================== */
-
-
-
-
-
-
-
-
-
-/* ============================================================================
-   FilterChip — pill; inactive cream+evergreen border, active evergreen.
-   ========================================================================== */
-
-.v3-chip.active { background: #234D40; color: #F9F7F2; }
-.v3-chip.active:hover { background: #08362A; }
-
-/* Filter panel — overlay above the SearchDock. */
-
-
-
-
-
-
-
-
-@keyframes v3-sheet-lift { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-
-/* ============================================================================
-   ResultsSheet (screen 3) — 62% height, "X facilités trouvées", 2-col grid.
-   ========================================================================== */
-
-
-
-.section-kicker { color: rgba(26, 28, 27, 0.6); font-family: var(--font-body); font-size: 12px; font-weight: 700; letter-spacing: 0.05em; }
-.sheet-handle { width: 36px; height: 4px; background: #C0C8C3; }
-
-/* Results rail becomes a responsive FacilityCard grid. */
-
-
-
-
-/* FacilityCard — 20px radius, clean store identity header. */
-
-
-
-
-
-
-
-
-
-
-
-/* ============================================================================
-   Full facility card / FacilitySheet (screen 5).
-   ========================================================================== */
-/* Écran 9 (QR vitrine) : « Partager » primaire + « Copier le lien » secondaire. */
-
-
-
-/* Product rows on the full card: struck original + discounted + PriceBadge. */
-
-
-
-
-/* Maps stay neutral/mono per spec. */
-.map-canvas .maplibregl-canvas { filter: grayscale(1) saturate(0) contrast(1.12) brightness(1.04); }
-
-/* Desktop: sheets float with full radius. */
-@media (min-width: 900px) {
-  .omni-sheet { border-radius: 24px; bottom: 24px; }
-  
-}
-
-/* --- rule-5 alignment: keep orange for discount badge / pin core only. --- */
-
-
-
-
-
-
-
-
-
-
-/* ============================================================================
-   Payment method rows (screen 11 — Options de paiement).
-   Full-row selectable options with Evergreen radio indicator (reuse of the
-   .radio-dot pattern); the « Confirmer le choix » action keeps the standard
-   .primary-button (Règle 9). No new colors (Règle 5: no orange here).
-   ========================================================================== */
-
-
-
-
-
-.payment-method-row.selected { border-color: var(--v3-evergreen); background: var(--v3-light-green); }
-
-.payment-method-row.selected .radio-dot { border: 4px solid var(--v3-evergreen); }
-
-
-
-
-/* ============================================================================
-   Route status chip (écran 10 — Itinéraire in-app).
-   Pill above the search dock: Evergreen trace status + distance estimate and a
-   close action. Tokens only (Règle 5 — no new colors, no orange here).
-   ========================================================================== */
-.route-status-chip { position: absolute; z-index: 6; bottom: calc(var(--safe-bottom, 14px) + 78px); left: 50%; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(92%, 430px); transform: translateX(-50%); padding: 8px 8px 8px 13px; border: 1px solid var(--v3-outline-discrete); border-radius: 999px; color: var(--v3-ink); background: var(--v3-cream); box-shadow: var(--v3-l1-shadow); font-size: 12px; font-weight: 600; line-height: 16px; }
-.route-status-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.route-status-chip button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 999px; color: var(--v3-evergreen); background: var(--v3-light-green); cursor: pointer; }
-.route-status-chip button:focus-visible { outline: 2px solid var(--v3-evergreen); outline-offset: 2px; }
-.route-status-chip[data-state="unavailable"] { border-color: var(--v3-outline); }
-.route-status-chip[data-state="unavailable"] button { color: var(--v3-ink); background: var(--v3-surface-3); }
-
-/* ============================================================================
-   Lot B — Flow disponibilité et transaction
-   ========================================================================== */
-
-@keyframes v3-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-
-
-
-
-
-/* ============================================================================
-   Lot B — Flow disponibilité et transaction (Omni v3)
-   ========================================================================== */
-
-/* 8. Chat transactionnel (Exception Règle 2 : Plein écran autorisé) */
-
-
-
-
-
-
-
-
-
-
-
-/* 9. QR généré overlay (Écran plein) */
-
-
-
-
-/* 12. Séquence de confirmation (TransactionStepper) */
-
-
-
-
-
-
-
-
-
-
-
-/* 13. Avis post-transaction */
-
-
-
-
-
-/* ============================================================================
-   Omni v3 — Lot C & Seller Extensions
-   ========================================================================== */
-
-/* Facility Selector Chips (Rule 8 & Screen 19) */
-
-
-
-
-
-
-.v3-facility-chip.active {
-  background: var(--v3-evergreen);
-  color: var(--v3-cream);
-  border-color: var(--v3-evergreen);
-}
-.v3-facility-chip.active .v3-chip-dot {
-  background: var(--v3-accent);
-}
-
-/* Seller Certification Progress Card (Screen 18) */
-
-
-
-
-
-
-
-
-/* Neutral Locked Credit Badge (Screen 21 & rule 5/21) */
-
-
-/* Confirmation Stepper Vertical (Screen 12) */
-
-
-
-
-
-.v3-step-item.done .v3-step-dot {
-  background: var(--v3-evergreen);
-  border-color: var(--v3-evergreen);
-}
-.v3-step-item.done .v3-step-line {
-  background: var(--v3-evergreen);
-}
-.v3-step-item.current .v3-step-dot {
-  background: var(--v3-evergreen);
-  border-color: var(--v3-evergreen);
-  box-shadow: 0 0 0 3px rgba(35, 77, 64, 0.2);
-}
-
-
-.v3-step-item.pending .v3-step-label {
-  color: var(--v3-outline);
-}
-
-
-/* Star Rating (Screen 13) */
-
-
-
-
-
-/* Payment Options (Screen 11) */
-
-
-.v3-payment-row.active {
-  border-color: var(--v3-evergreen);
-  background: rgba(35, 77, 64, 0.04);
-}
-
-.v3-payment-row.active .v3-radio-bullet {
-  border-color: var(--v3-evergreen);
-}
-.v3-payment-row.active .v3-radio-bullet::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--v3-evergreen);
-}
-
-
-
-/* ============================================================================
-   Global Input & Responsiveness Safeguards (Production Ready)
-   ========================================================================== */
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
-
-
-input:not([type="checkbox"]):not([type="radio"]),
-select,
-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  font-family: var(--font-body);
-  font-size: 15px;
-  line-height: 22px;
-  color: #1A1C1B;
-  background-color: #FFFFFF;
-  border: 1px solid var(--v3-outline-discrete, #E2E3E0);
-  border-radius: 12px;
-  padding: 10px 14px;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
-}
-
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: none;
-  border-color: #234D40;
-  box-shadow: 0 0 0 3px rgba(35, 77, 64, 0.15);
-}
-
-
-
-
-
-/* Backdrops & Modal Overlay Containers */
-
-
-
-
-/* Floating Desktop Panels for Search & Facility context */
-@media (min-width: 900px) {
-  
-  .facility-sheet.omni-sheet {
-    left: 24px !important;
-    transform: none !important;
-    width: 440px !important;
-    border-radius: 24px !important;
-    bottom: 24px !important;
-    height: auto !important;
-    max-height: calc(100dvh - 140px) !important;
-    box-shadow: var(--v3-l2-shadow) !important;
-  }
-  
-}
-
-/* Robust Responsive Overflow Guards */
-.nearby-sheet,
-.v3-filter-panel,
-.omni-sheet,
-.account-menu,
-.options-popover {
-  max-width: calc(100vw - 16px);
-  box-sizing: border-box;
-}
-
-@media (max-width: 480px) {
-  
-  
-  .omni-sheet {
-    width: 100% !important;
-    left: 0 !important;
-    transform: none !important;
-    border-radius: 24px 24px 0 0 !important;
-  }
-  
-  
-}
-
-
-
-/* ============================================================================
-   Omni Species Maquette Alignment — Liquid Glass & Modern Monochromes (#2e8b6f)
-   Exact match for accepted design in docs/maquette/omni-species-maquette.html
-   ========================================================================== */
-
-:root {
-  --maquette-bg: #FFFFFF;
-  --maquette-ink: #0f0f0f;
-  --maquette-ink-soft: #6b6b6b;
-  --maquette-line: #e8e8e6;
-  --maquette-panel: #f6f6f4;
-  --maquette-accent: #2E8B6F;
-  --maquette-accent-soft: #EEF4F1;
-  --maquette-pill: #111111;
-  --maquette-ease: cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-/* Seller Workspace & Cardbox layout */
-
-
-.maquette-cardbox {
-  padding: 11px;
-  border: 1px solid #e8e8e6;
-  border-radius: 16px;
-  background: #FFFFFF;
-  margin-top: 9px;
-  text-align: left;
-  box-shadow: 0 1px 2px rgba(15,15,15,0.04), 0 1px 1px rgba(15,15,15,0.03);
-}
-
-
-
-
-
-.maquette-stat-tile.accent {
-  background: var(--maquette-accent-soft);
-  border-color: rgba(46, 139, 111, 0.2);
-}
-
-
-
-
-
-.maquette-stat-tile.accent strong {
-  color: var(--maquette-accent);
-}
-
-
-
-.maquette-status-pill.ok {
-  color: #1F5C48;
-  background: var(--maquette-accent-soft);
-}
-
-.maquette-status-pill.ink {
-  color: #FFFFFF;
-  background: var(--maquette-ink);
-}
-
-.maquette-status-pill.gray {
-  color: var(--maquette-ink-soft);
-  background: var(--maquette-panel);
-  border: 1px solid var(--maquette-line);
-}
-
-.maquette-status-pill.dash {
-  color: var(--maquette-ink);
-  background: #FFFFFF;
-  border: 1px dashed var(--maquette-ink);
-}
-
-/* StockEvent ledger drawer */
-
-
-
-
-
-
-
-
-
-
-
-
-/* ============================================================================
-   Buyer Species Maquette Components (B01-B20)
-   Floating search dock, 3-icon bottom navigation, liquid-glass cards & sheets
-   ========================================================================== */
-
-/* Floating Search Bar */
-
-
-
-
-
-
-/* Category Filter Chips */
-
-
-
-
-.buyer-chip.active {
-  background: var(--maquette-ink);
-  color: #FFFFFF;
-  border-color: var(--maquette-ink);
-}
-
-/* 3-Icon Bottom Floating Dock */
-
-
-
-
-.buyer-dock-btn.active,
-.buyer-dock-btn:hover {
-  color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.buyer-dock-btn.accent {
-  background: var(--maquette-accent);
-  color: #FFFFFF;
-}
-
-/* Results & Horizontal Grid */
-
-
-
-
-
-/* T-10q2: navpill rises with the keyboard so it stays reachable while typing;
-   the app shell itself (map, role switch at top) never shifts. */
-
-
-.omni-navpill .navpill-btn.active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.16);
-}
-.omni-navpill .navpill-btn.center {
-  width: 46px;
-  height: 46px;
-  margin: 0 2px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.1));
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  color: #fff;
-}
-
-/* Maquette V1.3 motion — dock morphing: when the contextual center action
-   changes (search ↔ QR/stock/team), the pill does a soft background pulse so
-   the change reads as a living transition, not an abrupt icon swap. */
-
-
-.omni-navpill .navpill-btn.center {
-  transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1), background 0.22s var(--ease), border-color 0.22s var(--ease);
-}
-@keyframes navpill-morph {
-  0% { transform: translateX(-50%) scale(1); }
-  45% { transform: translateX(-50%) scale(1.06); }
-  100% { transform: translateX(-50%) scale(1); }
-}
-/* Maquette V1.3 motion — dock "breath" : quand une sheet s'ouvre/ferme, le dock
-   recule d'un souffle (comme poussé par la sheet qui monte depuis lui) puis revient.
-   Appliqué via la classe .dock-sheet-open sur le .omni-navpill. */
-
-@keyframes navpill-breath {
-  0% { transform: translateX(-50%) translateY(0) scale(1); }
-  40% { transform: translateX(-50%) translateY(-3px) scale(0.97); }
-  100% { transform: translateX(-50%) translateY(0) scale(1); }
-}
-
-/* Maquette .hgrid / .hcard — RESULTS sheet facility cards */
-
-
-
-.omni-hcard.sel {
-  border-color: #0f0f0f;
-}
-
-
-.omni-hcard-thumb.unclaimed {
-  background: repeating-linear-gradient(45deg, #f0f0f0 0 6px, #e2e2e2 6px 12px);
-}
-.omni-hcard-thumb.mobile {
-  background: linear-gradient(135deg, #f6f0df, #ecdfb0);
-}
-
-
-
-
-
-
-/* Maquette .searchdock — pill 34px, loupe + input + bouton « → » */
-.searchdock { margin-top: 8px; width: 100%; }
-.searchdock .fld {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
+.omni-scope-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
-  background: #fff;
-  border: 1px solid #e6e6e6;
-  padding: 0 12px;
-  box-shadow: 0 1px 2px rgba(15, 15, 15, 0.04), 0 1px 1px rgba(15, 15, 15, 0.03);
+  background: #c8cac8;
 }
-.searchdock .fld:focus-within {
-  border-color: #0f0f0f;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+
+.omni-scope-btn.is-active {
+  background: var(--ink);
+  color: #ffffff;
 }
-.searchdock .fld input {
-  flex: 1;
+
+.omni-scope-btn.is-active .omni-scope-dot {
+  background: var(--accent);
+}
+
+.omni-search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 220px;
+  max-width: 310px;
+  flex: 1 1 240px;
+  height: 38px;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-sm);
+}
+
+.omni-search-pill input {
+  width: 100%;
   min-width: 0;
   border: 0;
   outline: 0;
-  background: none;
-  font-size: 11px;
-  color: #0f0f0f;
+  background: transparent;
+  font-size: 12px;
+  color: var(--ink);
 }
-.searchdock .fld input::placeholder { color: #6b6b6b; }
-.searchdock .fld-go {
-  flex: none;
+
+.omni-search-submit {
   width: 30px;
   height: 30px;
-  border-radius: 50%;
-  border: 0;
-  background: #0f0f0f;
-  color: #fff;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: 0.15s ease;
-}
-.searchdock .fld-go:disabled { opacity: 0.35; cursor: default; }
-.searchdock .fld-go:not(:disabled):active { transform: scale(0.94); }
-.searchdock .fld-clear {
   flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
   border: 0;
-  background: #f2f2f2;
-  color: #6b6b6b;
+  border-radius: 999px;
+  background: var(--maquette-panel);
+  color: var(--ink);
   display: grid;
   place-items: center;
-  cursor: pointer;
 }
 
-/* Maquette V1.1 roleswitch — sliding indicator behind active role */
-
-
-
-.omni-role-btn.on {
-  color: #fff;
+.omni-search-submit:hover {
+  background: var(--ink);
+  color: #ffffff;
 }
-.searchdock .constraintZone { margin-top: 9px; }
-.searchdock .constraintLabel { font-size: 10px; font-weight: 700; color: #6b6b6b; margin-bottom: 6px; text-transform: none; }
-.searchdock .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.searchdock .chip {
+
+.omni-filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 11px 6px 8px;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: 999px;
-  background: #fff;
-  border: 1px solid #e6e6e6;
-  color: #6b6b6b;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-sm);
   font-size: 11px;
   font-weight: 700;
-  cursor: pointer;
-  transition: 0.18s cubic-bezier(0.23, 1, 0.32, 1);
-}
-.searchdock .chip .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e6e6e6;
+  color: var(--ink-soft);
+  white-space: nowrap;
   flex: none;
-  transition: 0.18s cubic-bezier(0.23, 1, 0.32, 1);
 }
-.searchdock .chip.active {
-  background: #0f0f0f;
-  border-color: #0f0f0f;
-  color: #fff;
-  box-shadow: 0 1px 2px rgba(15, 15, 15, 0.04);
+
+.omni-filter-chip.is-active {
+  background: var(--ink);
+  color: #ffffff;
+  border-color: var(--ink);
 }
-.searchdock .chip.active .dot { background: #2e8b6f; }
-.searchdock .chip:active { transform: scale(0.96); }
-.searchdock .chip input, .searchdock .chip select {
-  width: 40px;
+
+.omni-filter-chip input {
+  width: 68px;
   border: 0;
   outline: 0;
-  background: none;
-  font: inherit;
+  background: transparent;
+  font-size: 11px;
   font-weight: 700;
+  text-align: right;
   color: inherit;
-  padding: 0;
-}
-.searchdock .chip.active input, .searchdock .chip.active select { color: #fff; }
-.searchdock .chip.select select { width: 52px; cursor: pointer; }
-
-/* Maquette .pitem — selectable product list items */
-
-.omni-pitem.sel {
-  border-color: #0f0f0f;
-  background: #f6f6f4;
-  box-shadow: 0 1px 2px rgba(15,15,15,0.04), 0 1px 1px rgba(15,15,15,0.03);
 }
 
-
-
-.omni-pitem-chk.on { background: #0f0f0f; }
-
-
-/* ============================================================================
-   Maquette sheet base — monochrome, liquid glass on map (no blur overlay)
-   Override layer: neutralizes legacy v3 colors/shapes.
-   ========================================================================== */
-
-/* 1) Backdrop: remove blur — sheets are glass on the map */
-
-
-/* 2) Sheet base: white, black-border silhouette, maquette radius */
-.omni-sheet,
-.facility-sheet.omni-sheet,
-.nearby-sheet {
-  background: #ffffff !important;
-  border-radius: 24px 24px 0 0 !important;
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.14) !important;
-  color: #0f0f0f !important;
-  border-top: 1px solid #e6e6e6 !important;
-  scrollbar-width: none !important;
-  -ms-overflow-style: none !important;
+/* Map controls right */
+.omni-map-controls {
+  position: fixed;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-.omni-sheet::-webkit-scrollbar,
-.facility-sheet.omni-sheet::-webkit-scrollbar,
-.nearby-sheet::-webkit-scrollbar {
-  width: 0 !important;
-  display: none !important;
+
+.omni-map-ctrl-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  border: 1px solid var(--maquette-line);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  place-items: center;
+  color: var(--ink);
 }
-@media (min-width: 900px) {
-  .omni-sheet,
-  .facility-sheet.omni-sheet,
-  .nearby-sheet {
-    border-radius: 24px !important;
+
+.omni-map-ctrl-btn:hover {
+  background: #ffffff;
+}
+
+/* Count badge */
+.omni-count-mark {
+  position: fixed;
+  top: 66px;
+  right: 14px;
+  z-index: 38;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-sm);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.omni-count-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* Mobile bottom dock / Desktop left vertical rail */
+.omni-navpill {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffffff;
+  box-shadow: var(--shadow-dock);
+}
+
+.omni-navpill-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  display: grid;
+  place-items: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.omni-navpill-btn:hover,
+.omni-navpill-btn.is-active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+/* Sheets (shared with PublicQrScannerSheet) */
+.omni-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  max-height: 68vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 24px 24px 0 0;
+  padding: 10px 15px 92px;
+  box-shadow: 0 -14px 44px rgba(15, 15, 15, 0.14);
+}
+
+.omni-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes omniSheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
-.omni-sheet .sheet-handle,
-.nearby-sheet .sheet-handle {
-  background: #e6e6e6 !important;
+
+.omni-sheet-enter {
+  animation: omniSheetEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* 3) Neutralize legacy green text/links inside sheets */
-.omni-sheet .text-button,
-.omni-sheet .see-all,
-.nearby-sheet .text-button,
-.nearby-sheet .see-all {
-  color: #0f0f0f !important;
-}
-.omni-sheet .text-button:hover,
-.omni-sheet .see-all:hover,
-.nearby-sheet .text-button:hover,
-.nearby-sheet .see-all:hover {
-  color: #6b6b6b !important;
+.sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: #dcdcda;
+  margin: 0 auto 12px;
 }
 
-/* 4) Product icon + icon-only secondary elements in monochrome */
-.omni-sheet .product-icon,
-.omni-sheet .menu-action svg,
-.omni-sheet .facility-identity-icon,
-.nearby-sheet .product-icon,
-.nearby-sheet .menu-action svg,
-.nearby-sheet .facility-identity-icon {
-  color: #0f0f0f !important;
-  background: #f7f7f7 !important;
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
-/* ui-interiors: normalized to design.md vocabulary */
-
-
-
-
-
-
-
-
-
-.payment-method-row.selected { border-color:#0F0F0F !important; background:#F7F7F7 !important; }
-
-.payment-method-row.selected .radio-dot { background:#0F0F0F; border-color:#0F0F0F; }
-textarea, input[type=text], input[type=number] { border-radius:10px !important; border:1px solid #E6E6E6 !important; background:#fff !important; color:#0F0F0F !important; font-size:11px !important; }
-.btn { display:flex; align-items:center; justify-content:center; gap:7px; min-height:42px; border-radius:14px; color:#fff; background:#0F0F0F; font-size:10.5px; font-weight:800; padding:0 14px; border:0; cursor:pointer; width:100%; line-height:1.2; text-align:center; font-family:inherit; box-shadow:0 1px 2px rgba(15,15,15,.04); transition:transform .15s var(--ease); }
-.btn:active { transform:scale(.97); box-shadow:none; }
-.btn.ghost { color:#0F0F0F; background:#fff; border:1px solid #E6E6E6; box-shadow:none; }
-.btn.ok { background:#2E8B6F; }
-.btn.sm { min-height:36px; font-size:9.5px; border-radius:12px; }
-.btn:disabled { opacity:.4; pointer-events:none; }
-.status { display:inline-flex; align-items:center; gap:4px; border-radius:999px; padding:3px 9px; font-size:8px; font-weight:800; white-space:nowrap; }
-.status.ok { color:#1f5c48; background:#eef4f1; }
-.status.ink { color:#0f0f0f; background:#fff; border:1px solid #0f0f0f; }
-.status.gray { color:#6b6b6b; background:#f6f6f4; }
-.status.dash { color:#0f0f0f; background:#fff; border:1px dashed #0f0f0f; }
-.status.warn { color:#8a6d1f; background:#f6f0df; }
-
-/* Maquette purge: no blur overlays anywhere — chrome only liquid glass on pills */
-.map-canvas .maplibregl-canvas { filter: none !important; }
-
-/* Remove backdrop blur from any panel/sheet class (chatGPT: sheets are crisp on map) */
-*[class*="backdrop"], *[class*="sheet-backdrop"],
-.v3-filter-panel, .v3-facility-selector-scroll,
-.maquette-cardbox, .buyer-search-bar, .buyer-floating-dock,
-.context-sheet, .omni-sheet, .nearby-sheet, .facility-sheet,
-.account-menu, .options-popover, .stock-history-panel {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+.sheet-head h2 {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
 }
 
-/* Compact monochrome chip row replacing blurred selector scroll */
-
-
-.v3-facility-selector-scroll .v3-facility-chip.active { background: #0F0F0F; color: #fff; }
-
-/* Filter panel = clean white sheet card without blur */
-
-
-/* Buyer search bar & dock = liquid glass only inside pills (kept samsung white-on-transparent) */
-
-
-
-/* Glass pills keep subtle internal blur ONLY (never overlay other content) */
-.rolepill, .rolepill *,
-#omni-main-menu-btn, .maquette-status-pill, .buyer-chip { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-
-/* Restore chrome search bar/dock liquid glass (still monochrome/white/black) */
-
-
-
-/* Maquette .fhero — facility hero photo */
-
-.omni-fhero.unclaimed {
-  background: repeating-linear-gradient(45deg, #efefef 0 8px, #e0e0e0 8px 16px);
+.sheet-head button {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--maquette-line);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
 }
 
+.section-kicker {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
 
-.omni-facility-meta-row .tiny { font-size: 10px; color: #6b6b6b; }
+.maquette-cardbox {
+  background: #ffffff;
+  border: 1px solid var(--maquette-line);
+  border-radius: 16px;
+  padding: 12px;
+  box-shadow: var(--shadow-sm);
+}
 
-/* ==========================================================================
-   Gate 5 / Branches — COQUILLE DESKTOP V1.3 (maquette `body.desktop`, ≥1040px)
-   Re-foundation founder 2026-09-05: la maquette V1.3 fournie après la desktop
-   = coquille bureau: recherche en barre permanente haute, résultats en rail gauche
-   permanent, autres sheets en tiroirs dockés à droite, dock en rail latéral gauche.
+.omni-card-list {
+  display: grid;
+  gap: 10px;
+}
 
-   Mobile/tablette inchangés (sheets bottom centrées). Le seuil 1040px = le même
-   que `desktopMQ` de la maquette (matchMedia min-width:1040px`.
-   ========================================================================== */
-@media (min-width: 1280px) {
-  /* 1. Recherche = barre permanente en haut (ex SEARCH, `omni-sheet-search`). */
-  
-  .omni-sheet-search .sheet-handle,
-  .omni-sheet-search .sheet-head {
+.omni-result-card {
+  width: 100%;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid var(--maquette-line);
+  border-radius: 16px;
+  overflow: hidden;
+  padding: 0;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.omni-result-card:hover {
+  border-color: #c8cbc9;
+  transform: translateY(-1px);
+}
+
+.omni-result-card.is-selected {
+  border-color: var(--ink);
+}
+
+.omni-result-thumb {
+  width: 100%;
+  height: 92px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #f2f2ef,
+    #f2f2ef 10px,
+    #e9e9e6 10px,
+    #e9e9e6 20px
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.omni-result-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.omni-result-body {
+  padding: 10px 12px 12px;
+}
+
+.omni-result-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.omni-result-meta {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.omni-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.omni-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--maquette-panel);
+  color: var(--ink-soft);
+}
+
+.omni-badge.is-ok {
+  background: var(--accent-soft);
+  color: #1f6650;
+}
+
+.omni-badge.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.omni-price {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.omni-price-strike {
+  font-size: 11px;
+  color: var(--ink-soft);
+  text-decoration: line-through;
+  margin-left: 6px;
+}
+
+.omni-offer-card {
+  border: 1px solid var(--maquette-line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.omni-offer-top {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.omni-offer-img {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--maquette-panel);
+  flex: none;
+}
+
+.omni-offer-placeholder {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #f2f2ef,
+    #f2f2ef 6px,
+    #e9e9e6 6px,
+    #e9e9e6 12px
+  );
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+  flex: none;
+}
+
+.omni-level-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.omni-level-seg {
+  height: 4px;
+  border-radius: 999px;
+  background: #e4e6e4;
+}
+
+.omni-level-seg.is-filled {
+  background: var(--accent);
+}
+
+.omni-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--maquette-line);
+  font-size: 11px;
+}
+
+.omni-spec-item span {
+  display: block;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+.omni-spec-item strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.btn,
+.primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  transition: opacity 0.14s ease, transform 0.12s ease;
+}
+
+.btn:hover,
+.primary-button:hover {
+  opacity: 0.92;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn.ghost {
+  background: var(--maquette-panel);
+  color: var(--ink);
+  border: 1px solid var(--maquette-line);
+}
+
+.btn.sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 11px;
+  border-radius: 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.tiny {
+  font-size: 11px;
+}
+
+.sub {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.muted {
+  color: var(--ink-soft);
+}
+
+.omni-mobile-search {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 76px;
+  z-index: 48;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-md);
+}
+
+.omni-mobile-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+.omni-brand-mobile {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--maquette-line);
+  box-shadow: var(--shadow-sm);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.omni-brand-mobile img {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  object-fit: contain;
+}
+
+.omni-error-fallback {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--paper);
+}
+
+.omni-error-card {
+  max-width: 380px;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid var(--maquette-line);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: var(--shadow-md);
+  display: grid;
+  gap: 10px;
+}
+
+.omni-error-card h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+/* Desktop V1.3 shell (>=1040px) */
+@media (min-width: 1040px) {
+  .omni-brand-mobile,
+  .omni-mobile-search {
     display: none;
   }
-  .omni-sheet-search .searchdock {
-    margin:  0;
-    flex: 0 0 300px;
-    width: auto;
-  }
-  .omni-sheet-search .searchdock .fld { width: 100%; }
-  
-  
-  .omni-sheet-search .constraintZone .chips {
-    margin-top:  0;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .omni-sheet-search .constraintZone .chips::-webkit-scrollbar { display: none; }
-  
 
-  /* 2. Résultats = rail gauche permanent（ex RESULTS, `omni-results-surface`）. */
-  
-  
-  .omni-results-surface .omni-sheet-results .sheet-handle { display: none; }
-  .omni-results-surface .omni-sheet-results .sheet-head { flex: none; padding: 0 2px 10px; }
-  
-  
-  
-  
+  .omni-topbar {
+    display: flex;
+  }
 
-  /* 3. Toutes les autres sheets = tiroir droit docké. */
-  .omni-sheet:not(.omni-sheet-search):not(.omni-sheet-results) {
-    position: fixed;
-    top:	 36px;
-    bottom:	  0;
-    left: auto;
-    right:	  0;
-    width:	 min(400px, 90vw);
-    max-width: none;
-    max-height: none;
-    height: auto;
-    margin:	 0;
-    border:	 0;
-    border-left:	 1px solid #e8e8e6;
-    border-radius:	 0;
-    box-shadow:	 -18px 0 40px rgba(0,0,0,0.14);
-    padding:	 16px 16px 24px;
-    overflow-y: auto;
+  .omni-navpill {
+    left: 14px;
+    top: 72px;
+    bottom: auto;
     transform: none;
-    translate: none;
-    background:	 #fff;
-    z-index:	 18;
-    animation: omni-drawer-in .26s var(--ease) both;
-  }
-  @keyframes omni-drawer-in {
-    from { opacity: 0; transform: translateX(28px); }
-    to { opacity: 1; transform: translateX(0); }
+    flex-direction: column;
+    padding: 8px 6px;
+    gap: 8px;
   }
 
-  /* 4. Dock = rail latéral gauche. */
-  
-  .omni-navpill .navpill-btn.center { margin: 2px 0; }
-  
+  .omni-sheet {
+    top: 72px;
+    left: 80px;
+    right: auto;
+    bottom: 16px;
+    width: 356px;
+    max-height: none;
+    border-radius: 22px;
+    border: 1px solid var(--maquette-line);
+    padding: 16px 16px 24px;
+    box-shadow: var(--shadow-md);
+  }
 
-  /* 5. Fondus bas + charnières mobile désactivés（pas de pill bas）. */
-  
-
-  /* 6. Rolepill: garde le haut-centre（maquette top:8px； prod 14px（ — ajustement léger. */
-  
-
-  /* 7. Neutralise `.omni-sheet-enter` pour les rails recherché/résultats
-      (les tiroirs drawers gardent leur propre `omni-drawer-in`.). */
-  .omni-sheet-enter.omni-sheet-search,
-  .omni-sheet-enter.omni-sheet-results { animation: none; }
+  .sheet-handle {
+    display: none;
+  }
 }
