@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Compass, Globe2, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
+import { ArrowRight, Check, Compass, Globe2, QrCode, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
 import { getPublicStats } from './api';
 import { FREE_OFFER_LIMIT, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO } from '../domain/invariants';
 import { trapDrawerFocus } from './ui-helpers';
@@ -75,7 +75,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
       <div className="handle" />
       <div className="sheet-head">
         <div>
-          <div className="eyebrow">Bienvenue · étape {step} sur 5</div>
+          <div className="eyebrow">Découvrir Omni · étape {step} sur 5</div>
           <h2>{hello}</h2>
         </div>
         <button className="iconbtn" type="button" aria-label="Fermer" onClick={onClose}><X size={16} /></button>
@@ -89,17 +89,40 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
       {step === 1 && (
         <div className="welcome-body">
           <div className="welcome-hero">
-            <div className="welcome-hero-icon" aria-hidden="true"><Globe2 size={20} /></div>
-            <p className="welcome-lead">
-              Trouvez ce qui existe autour de vous sur le globe, vérifiez si l’offre répond à votre besoin maintenant, puis validez sur place par QR tracé.
-            </p>
+            <div className="welcome-hero-head">
+              <div className="welcome-hero-icon" aria-hidden="true"><Globe2 size={20} /></div>
+              <div>
+                <b className="welcome-hero-title">Tout ce qui existe près de vous, vérifié sur carte.</b>
+                <p className="guide-note">Commerces fixes, particuliers et vendeurs ambulants réunis dans un seul index vivant.</p>
+              </div>
+            </div>
+            <div className="welcome-pillar-list">
+              <div className="welcome-pillar">
+                <Search size={15} />
+                <div>
+                  <b>Trouvez sans connaître la ville</b>
+                  <span>Un repas, une pièce auto, un téléphone ou un service à quelques rues.</span>
+                </div>
+              </div>
+              <div className="welcome-pillar">
+                <ShieldCheck size={15} />
+                <div>
+                  <b>Évitez les déplacements inutiles</b>
+                  <span>Vérifiez l'ouverture et la disponibilité réelle avant de sortir.</span>
+                </div>
+              </div>
+              <div className="welcome-pillar">
+                <QrCode size={15} />
+                <div>
+                  <b>Économisez par QR tracé</b>
+                  <span>Chat direct, prix clair et remise Omni appliquée au comptoir.</span>
+                </div>
+              </div>
+            </div>
             <div className="welcome-stat-row">
               <span>Lieux connus d’Omni</span>
               <strong className="status ink">{count === null ? 'Chargement…' : count}</strong>
             </div>
-            <p className="guide-note">
-              Des milliers de lieux réels sont déjà cartographiés. Chacun peut les revendiquer ou publier une offre réelle.
-            </p>
           </div>
           <div className="welcome-actions">
             <button className="btn" type="button" onClick={() => setStep(2)}>
@@ -112,13 +135,13 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
 
       {step === 2 && (
         <div className="welcome-body">
-          <p className="welcome-lead">Comment souhaitez-vous démarrer aujourd’hui ? Vous pourrez basculer de rôle à tout moment en haut de la carte.</p>
+          <p className="welcome-lead">Comment utilisez-vous Omni aujourd’hui ? Votre même compte permet de passer librement d’un rôle à l’autre.</p>
           <div className="welcome-role-grid">
             <button className="welcome-role-card" type="button" onClick={() => chooseRole('buyer')}>
               <span className="welcome-role-icon" aria-hidden="true"><Search size={18} /></span>
               <span className="welcome-role-copy">
                 <strong>Je cherche autour de moi</strong>
-                <small>Explorer le globe, filtrer commerces, particuliers ou ambulants et vérifier la dispo.</small>
+                <small>Rechercher, comparer plusieurs vendeurs, discuter en direct et payer au prix Omni.</small>
               </span>
               <ArrowRight size={16} />
             </button>
@@ -126,7 +149,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
               <span className="welcome-role-icon" aria-hidden="true"><Store size={18} /></span>
               <span className="welcome-role-copy">
                 <strong>Je propose quelque chose</strong>
-                <small>Revendiquer un lieu ou publier un produit, service ou objet d’occasion.</small>
+                <small>Revendiquer un lieu existant, publier vos offres et recevoir des acheteurs déjà prêts.</small>
               </span>
               <ArrowRight size={16} />
             </button>
@@ -149,9 +172,9 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
       {step === 4 && role === 'buyer' && (
         <div className="welcome-body">
           <div className="guide-card">
-            <div className="eyebrow">Premier essai sur le globe</div>
+            <div className="eyebrow">Essayez en direct</div>
             <p className="guide-copy">
-              Touchez un mot-clé pour lancer une recherche en direct autour de votre position ou sur la carte :
+              Choisissez un besoin concret : le globe zoome sur les lieux correspondants près de vous.
             </p>
             <div className="welcome-examples">
               {WELCOME_SEARCH_EXAMPLES.map((example) => (
@@ -180,10 +203,23 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
       {step === 4 && role === 'seller' && (
         <div className="welcome-body">
           <div className="guide-card">
-            <div className="eyebrow">Passer à l’action</div>
-            <p className="guide-copy">
-              Publiez vos premières offres gratuitement. La confiance et la disponibilité en direct suivent dès que vos clients confirment par QR.
-            </p>
+            <div className="eyebrow">Votre vitrine locale en 2 minutes</div>
+            <div className="welcome-pillar-list" style={{ marginTop: 4 }}>
+              <div className="welcome-pillar">
+                <Check size={15} />
+                <div>
+                  <b>{FREE_OFFER_LIMIT} offres gratuites pour démarrer</b>
+                  <span>Sans commission cachée sur vos ventes en espèces ou Mobile Money.</span>
+                </div>
+              </div>
+              <div className="welcome-pillar">
+                <QrCode size={15} />
+                <div>
+                  <b>Preuve par QR à chaque vente</b>
+                  <span>Chaque remise validée renforce votre badge de confiance sur la carte.</span>
+                </div>
+              </div>
+            </div>
           </div>
           <div className="welcome-actions">
             <button className="btn" type="button" onClick={onPublish}>
@@ -197,13 +233,25 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
 
       {step === 5 && (
         <div className="welcome-body">
-          <div className="guide-card">
-            <div className="eyebrow"><ShieldCheck size={12} /> Gratuit pour commencer · Pro évolutif</div>
-            <p className="guide-copy">
-              {role === 'seller'
-                ? `Gratuit pour commencer : ${FREE_OFFER_LIMIT} offres, vérifications manuelles. Pro : offres illimitées, dispo en direct, campagnes.`
-                : `Gratuit pour commencer : recherche, favoris, ${COMPARE_QUOTA_FREE} comparaisons. Pro : ${COMPARE_QUOTA_PRO} comparaisons, 100 demandes bulk par mois.`}
-            </p>
+          <div className="welcome-plan-grid">
+            <div className="welcome-plan-card">
+              <div className="eyebrow">Gratuit</div>
+              <b>Pour démarrer</b>
+              <p>
+                {role === 'seller'
+                  ? `Gratuit pour commencer : ${FREE_OFFER_LIMIT} offres, vérifications manuelles, bonus confiance après 3 ventes.`
+                  : `Gratuit pour commencer : recherche, favoris, ${COMPARE_QUOTA_FREE} comparaisons et vérifications manuelles.`}
+              </p>
+            </div>
+            <div className="welcome-plan-card pro">
+              <div className="eyebrow">Pro</div>
+              <b>Pour aller plus vite</b>
+              <p>
+                {role === 'seller'
+                  ? 'Offres illimitées, disponibilité automatique en direct, statistiques et mise en avant de quartier.'
+                  : `${COMPARE_QUOTA_PRO} comparaisons simultanées et 100 demandes groupées par mois pour trouver vite.`}
+              </p>
+            </div>
           </div>
           <div className="welcome-actions">
             <button className="btn" type="button" onClick={onOpenPlans}>Comparer les plans</button>

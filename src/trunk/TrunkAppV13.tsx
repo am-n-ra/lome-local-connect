@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, CheckCircle2, ChevronRight, Clock3,
   Compass, Download, History, Home, Inbox, LogOut, MapPin, Menu, Navigation, PackageSearch, Plus, QrCode, RefreshCw, ScanLine, Search, Share, ShieldCheck,
   Store,
-  Star, Trash2, User, Wallet, X,
+  Star, Trash2, User, Wallet, WifiOff, X,
 } from 'lucide-react';
 import { authClient, getAuthToken } from '../auth';
 import {
@@ -44,6 +44,8 @@ import { detectInstallPlatform, installStateFor, installStepsFor, isStandalone, 
 import { createPushSubscription, pushSupportFor, type PushSupport } from './push-subscribe';
 import { shouldAutoPromptPush, type PushTriggerAction } from './push-prompt';
 import { useViewportInsets } from '../hooks/use-viewport-insets';
+import { useOnlineStatus } from './useOnlineStatus';
+import { formatCacheAge, loadCachedFacilities, loadCachedFavorites, loadCachedSearch, saveCachedFacilities, saveCachedFavorites, saveCachedSearch } from './offline-cache';
 import { TrunkMap } from './TrunkMap';
 import { BuyerFlowV13 } from './BuyerFlowV13';
 import { SellerV13 } from './SellerV13';
@@ -184,6 +186,10 @@ export function TrunkAppV13() {
   const [mapFilter, setMapFilter] = useState<MapFilter>('tout');
   const [mapState, setMapState] = useState<MapState>('loading');
   const [error, setError] = useState('');
+  const isOnline = useOnlineStatus();
+  const [usingOfflineCache, setUsingOfflineCache] = useState(false);
+  const [offlineSavedAt, setOfflineSavedAt] = useState<string | null>(null);
+  const prevOnlineRef = useRef(isOnline);
   const [query, setQuery] = useState('');
   const [searchedTerm, setSearchedTerm] = useState('');
   const [constraintsOpen, setConstraintsOpen] = useState(false);
@@ -620,22 +626,56 @@ const [compareBlocked, setCompareBlocked] = useState(0);
   }, [carts]);
 
   const loadPublic = useCallback(async (bbox?: [number, number, number, number]) => {
-    const result = await listPublicFacilities(bbox ?? undefined);
-    if (result.ok && result.data) {
-      setFacilities(result.data);
-      setMapState(result.data.length ? 'ready' : 'empty');
-      setError('');
-    } else {
+    try {
+      const result = await listPublicFacilities(bbox ?? undefined);
+      if (result.ok && result.data) {
+        setFacilities(result.data);
+        setMapState(result.data.length ? 'ready' : 'empty');
+        setError('');
+        setUsingOfflineCache(false);
+        setOfflineSavedAt(null);
+        if (result.data.length) saveCachedFacilities(result.data);
+        return;
+      }
+      const cached = loadCachedFacilities();
+      if (cached && (!bbox || !isOnline)) {
+        setFacilities(cached.data);
+        setMapState('ready');
+        setError('');
+        setUsingOfflineCache(true);
+        setOfflineSavedAt(cached.savedAt);
+        return;
+      }
       setMapState('error');
       setError(result.error?.message ?? 'La découverte publique est temporairement indisponible.');
+    } catch {
+      const cached = loadCachedFacilities();
+      if (cached) {
+        setFacilities(cached.data);
+        setMapState('ready');
+        setError('');
+        setUsingOfflineCache(true);
+        setOfflineSavedAt(cached.savedAt);
+        return;
+      }
+      setMapState('error');
+      setError('La découverte publique est temporairement indisponible.');
     }
-  }, []);
+  }, [isOnline]);
 
   useEffect(() => {
     let active = true;
     void loadPublic().catch(() => { if (active) { setMapState('error'); setError('La découverte publique est temporairement indisponible.'); } });
     return () => { active = false; };
   }, [loadPublic]);
+
+  useEffect(() => {
+    const wasOnline = prevOnlineRef.current;
+    prevOnlineRef.current = isOnline;
+    if (!wasOnline && isOnline) {
+      void loadPublic(bounds ?? undefined);
+    }
+  }, [isOnline, bounds, loadPublic]);
 
   // Viewport-driven discovery: the map explores the corpus window by window. After the
   // initial world load, every settled viewport movement past the significance threshold
@@ -782,20 +822,45 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       if (result.ok && result.data) {
         setResults(result.data);
         setFacilities(result.data);
+        setUsingOfflineCache(false);
+        setOfflineSavedAt(null);
+        if (result.data.length) saveCachedSearch(trimmed, result.data);
         setResultsLoading(false);
         setRevealKey(`v13-${Date.now()}`);
         setRevealPending(true);
       } else {
+        const cachedSearch = !isOnline ? loadCachedSearch() : null;
+        if (cachedSearch && cachedSearch.data.results.length) {
+          setResults(cachedSearch.data.results);
+          setFacilities(cachedSearch.data.results);
+          setUsingOfflineCache(true);
+          setOfflineSavedAt(cachedSearch.savedAt);
+          setError('');
+          setResultsLoading(false);
+          setSheet('results');
+          return;
+        }
         setResultsLoading(false);
         setError(result.error?.message ?? 'Recherche indisponible.');
         setSheet('results');
       }
     } catch (caught) {
+      const cachedSearch = loadCachedSearch();
+      if (cachedSearch && cachedSearch.data.results.length) {
+        setResults(cachedSearch.data.results);
+        setFacilities(cachedSearch.data.results);
+        setUsingOfflineCache(true);
+        setOfflineSavedAt(cachedSearch.savedAt);
+        setError('');
+        setResultsLoading(false);
+        setSheet('results');
+        return;
+      }
       setResultsLoading(false);
       setError(caught instanceof Error ? caught.message : 'Recherche indisponible.');
       setSheet('results');
     }
-  }, [bounds]);
+  }, [bounds, isOnline]);
 
   const handleRevealStateChange = useCallback((active: boolean) => {
     setRevealActive(active);
@@ -1668,8 +1733,17 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     try {
       const result = await listFavorites({ token });
       if (result.ok && result.data) {
-        setFavorites(result.data.favorites ?? []);
-        setFavoriteFacilityIds(new Set((result.data.favorites ?? []).map((item) => item.facilityId)));
+        const list = result.data.favorites ?? [];
+        setFavorites(list);
+        setFavoriteFacilityIds(new Set(list.map((item) => item.facilityId)));
+        saveCachedFavorites(list);
+        setFavoritesState('idle');
+        return true;
+      }
+      const cachedFavs = !isOnline ? loadCachedFavorites() : null;
+      if (cachedFavs) {
+        setFavorites(cachedFavs.data);
+        setFavoriteFacilityIds(new Set(cachedFavs.data.map((item) => item.facilityId)));
         setFavoritesState('idle');
         return true;
       }
@@ -1677,11 +1751,18 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       setFavoritesError(result.error?.message ?? 'Vos favoris ne peuvent pas être chargés pour le moment.');
       return false;
     } catch (caught) {
+      const cachedFavs = loadCachedFavorites();
+      if (cachedFavs) {
+        setFavorites(cachedFavs.data);
+        setFavoriteFacilityIds(new Set(cachedFavs.data.map((item) => item.facilityId)));
+        setFavoritesState('idle');
+        return true;
+      }
       setFavoritesState('error');
       setFavoritesError(caught instanceof Error ? caught.message : 'Vos favoris ne peuvent pas être chargés pour le moment.');
       return false;
     }
-  }, [requireAuth]);
+  }, [requireAuth, isOnline]);
 
   const openFavorites = useCallback(async () => {
     setSheet('favorites');
@@ -2660,6 +2741,25 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           ))}
         </div>
       </div>
+      {(!isOnline || usingOfflineCache) && (
+        <div className="offline-strip" role="status" aria-live="polite">
+          <WifiOff size={14} aria-hidden="true" />
+          <div className="offline-strip-copy">
+            <b>{!isOnline ? 'Mode hors ligne' : 'Données en cache'}</b>
+            <small>
+              {facilities.length > 0 ? `${facilities.length} lieux affichés · ` : ''}
+              {formatCacheAge(offlineSavedAt)}
+              {' · Stock, chat et QR nécessitent du réseau.'}
+            </small>
+          </div>
+          {isOnline && (
+            <button className="offline-strip-btn" type="button" onClick={() => void loadPublic(bounds ?? undefined)}>
+              <RefreshCw size={12} aria-hidden="true" />
+              Actualiser
+            </button>
+          )}
+        </div>
+      )}
       {shouldShowInstallBanner(installState, installBannerDismissed) && !spotlightOpen && (
         <div className="installbanner" role="region" aria-label="Installer Omni">
           <span className="ib-icon" aria-hidden="true"><Download size={16} /></span>
@@ -4253,6 +4353,17 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       {sheet === 'auth' && (
         <AuthSheetV13
           initialMode={authMode}
+          contextHint={
+            pendingAction?.kind === 'search' && pendingAction.query
+              ? `Votre recherche « ${pendingAction.query} » est enregistrée et s'affichera juste après.`
+              : pendingAction?.kind === 'intent'
+                ? `Votre demande pour « ${pendingAction.productName} » chez ${pendingAction.facilityName} vous attend.`
+                : pendingAction?.kind === 'room'
+                  ? 'Votre conversation de transaction s’ouvrira juste après la connexion.'
+                  : pendingAction?.kind === 'facility'
+                    ? `La fiche de ${pendingAction.facilityName} restera ouverte après la connexion.`
+                    : null
+          }
           onAuthenticated={async (user, created) => {
             await adoptSession(user);
             // RT-D1: unlock a gated itinerary right after signing in.

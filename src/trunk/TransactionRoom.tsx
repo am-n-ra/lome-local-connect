@@ -1,16 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, BadgeCheck, Banknote, CheckCircle2, Copy, Navigation, QrCode, Smartphone, Star, X } from 'lucide-react';
-import { confirmExternalPayment, declareExternalPayment, getTransaction, getTransactionMessages, issueBuyerQrToken, qrPayload, revokeQrToken, sendTransactionMessage, submitTransactionRating, transitionTransaction } from './api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ArrowUp,
+  BadgeCheck,
+  Banknote,
+  Check,
+  CheckCircle2,
+  Copy,
+  Navigation,
+  Phone,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  Star,
+  X,
+} from 'lucide-react';
+import {
+  confirmExternalPayment,
+  declareExternalPayment,
+  getTransaction,
+  getTransactionMessages,
+  issueBuyerQrToken,
+  qrPayload,
+  revokeQrToken,
+  sendTransactionMessage,
+  submitTransactionRating,
+  transitionTransaction,
+} from './api';
 import { deadlineLabel, deadlineState, transactionStateLabel, transactionStateResponsible } from './transaction-time';
 import { Skeleton } from './Skeleton';
 import { OmniQr } from './OmniQr';
 import { priceDisplay } from './price-display';
 import { formatMoney } from '../domain/currency';
 import type { ExternalPaymentMethod, TransactionMessage, TransactionSnapshotResult, TransactionState } from './types';
-
-/** S-27 — la Room réunit suivi + chat (fil complet) + reçu dans une surface, symétrique
- *  acheteur/vendeur. Le backend (messages, snapshots, transitions) existe déjà : la Room
- *  LIT et déclenche les transitions acteur, elle n'introduit aucune règle neuve. */
 
 const STEPS: Array<{ label: string; states: TransactionState[] }> = [
   { label: 'QR', states: ['intent_created', 'qr_ready'] },
@@ -22,6 +43,9 @@ const STEPS: Array<{ label: string; states: TransactionState[] }> = [
 
 const TERMINAL: TransactionState[] = ['closed', 'expired', 'rated'];
 
+const BUYER_QUICK_REPLIES = ['Je pars maintenant', 'Je suis devant la boutique', 'Toujours réservé ?'];
+const SELLER_QUICK_REPLIES = ['Article prêt à retirer', 'Je vous attends au comptoir', 'Paiement bien reçu'];
+
 function stepIndex(state: TransactionState): number {
   const idx = STEPS.findIndex((step) => step.states.includes(state));
   return idx < 0 ? 2 : idx;
@@ -31,14 +55,10 @@ interface Props {
   transactionId: string;
   token: string;
   actorRole: 'buyer' | 'seller';
-  /** Nom affiché de l'autre partie (vendeur pour l'acheteur, acheteur pour le vendeur). */
   counterparty: string | null;
-  /** Horodatage du dernier événement (pour l'échéance FF-6), issu de la ligne de liste. */
   lastEventAt?: string | null;
   onClose: () => void;
   onChanged?: () => void;
-  /** RT-D2 — ouvre l'itinéraire vers le vendeur. Après intention, c'est ici que
-   *  l'itinéraire vit (la Room est la seule surface transactionnelle). */
   onRoute?: (longitude: number, latitude: number, name: string) => void;
 }
 
@@ -53,6 +73,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
   const [score, setScore] = useState(5);
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const threadEndRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     const [result, messagesResult] = await Promise.all([
@@ -66,10 +87,15 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
 
   useEffect(() => { void load(); }, [load]);
 
-  const send = useCallback(async () => {
-    const body = draft.trim();
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
+  }, [messages.length]);
+
+  const sendText = useCallback(async (raw: string) => {
+    const body = raw.trim();
     if (!body || sending) return;
     setSending(true);
+    setError('');
     try {
       const result = await sendTransactionMessage({ transactionId, body, token });
       if (result.ok && result.data) {
@@ -80,10 +106,11 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Message non envoyé.');
     } finally { setSending(false); }
-  }, [draft, sending, transactionId, token, onChanged]);
+  }, [sending, transactionId, token, onChanged]);
 
   const transition = useCallback(async (from: TransactionState, to: TransactionState) => {
     setBusy(true);
+    setError('');
     try {
       const result = await transitionTransaction({ transactionId, from, to, actorRole, token });
       if (result.ok) { await load(); onChanged?.(); }
@@ -118,6 +145,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
 
   const issueQr = useCallback(async () => {
     setBusy(true);
+    setError('');
     try {
       const result = await issueBuyerQrToken({ transactionId, token });
       if (result.ok && result.data) setQrToken(result.data.token);
@@ -127,6 +155,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
 
   const revokeQr = useCallback(async () => {
     setBusy(true);
+    setError('');
     try {
       const result = await revokeQrToken({ transactionId, token });
       if (result.ok) setQrToken(null);
@@ -136,237 +165,309 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
 
   const copyQr = useCallback(async () => {
     if (!qrToken) return;
-    try { await navigator.clipboard.writeText(qrPayload(transactionId, qrToken)); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { /* clipboard indisponible */ }
+    try {
+      await navigator.clipboard.writeText(qrPayload(transactionId, qrToken));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch { /* clipboard indisponible */ }
   }, [qrToken, transactionId]);
 
   const currentState = txn?.state ?? 'intent_created';
   const idx = stepIndex(currentState);
   const terminal = TERMINAL.includes(currentState);
   const responsible = transactionStateResponsible(currentState);
-  // S-22 — valider depuis le dashboard est LE MEME VERROU que scanner : le vendeur peut
-  // verrouiller à `qr_ready`. La maquette le nomme `seller-validate`. Sans cela, un vendeur
-  // sans caméra ne pouvait jamais verrouiller (le tour restait « à l'acheteur »).
   const sellerCanValidate = actorRole === 'seller' && currentState === 'qr_ready';
   const myTurn = responsible === actorRole;
   const deadline = deadlineState(currentState, lastEventAt);
+  const quickReplies = actorRole === 'buyer' ? BUYER_QUICK_REPLIES : SELLER_QUICK_REPLIES;
+
+  const listTotal = txn && txn.listPriceMinor !== null ? txn.listPriceMinor * txn.quantity : null;
+  const priceView = txn && listTotal !== null
+    ? priceDisplay({ prixOriginal: listTotal, prixReduit: txn.netAmountMinor, currency: 'XOF' })
+    : null;
 
   return (
-    <section className="sheet h-mid" data-sheet="room" role="dialog" aria-modal="true" aria-label="Room de transaction">
-      <div className="handle" />
-      <div className="sheet-head">
-        <div>
-          <div className="eyebrow">Transaction · {counterparty ?? 'N/D'}</div>
-          <h1>{txn ? `Transaction` : 'Chargement…'}</h1>
+    <section className="sheet room-sheet" data-sheet="room" role="dialog" aria-modal="true" aria-label="Room de transaction">
+      <div className="room-header">
+        <div className="handle" />
+        <div className="sheet-head">
+          <div className="room-title-wrap">
+            <div className="eyebrow">{actorRole === 'buyer' ? 'Achat en cours' : 'Vente en cours'} · {counterparty ?? 'N/D'}</div>
+            <h1>{txn?.productName ?? 'Transaction'}</h1>
+          </div>
+          <div className="room-head-right">
+            <span className={`status ${terminal ? 'gray' : 'ink'}`}>{transactionStateLabel(currentState)}</span>
+            <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
+          </div>
         </div>
-        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-          <span className={`status ${terminal ? 'gray' : 'ink'}`}>{transactionStateLabel(currentState)}</span>
-          <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={onClose}><X size={15} /> Fermer</button>
-        </div>
+
+        {state === 'ready' && txn && (
+          <div className="room-progress" aria-label="Progression de la transaction">
+            {STEPS.map((step, i) => {
+              const done = i < idx || (currentState === 'closed' && i === idx);
+              const active = i === idx && currentState !== 'closed';
+              return (
+                <div key={step.label} className={`room-progress-step${done ? ' done' : ''}${active ? ' active' : ''}`}>
+                  <span className="room-progress-dot">{done ? <Check size={10} /> : i + 1}</span>
+                  <span className="room-progress-label">{step.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {state === 'loading' && <div style={{ marginTop: 10 }}><Skeleton variant="kv" count={2} /></div>}
-      {state === 'error' && <div role="alert"><p className="tiny muted" style={{ marginTop: 10 }}>{error || 'Transaction indisponible.'}</p></div>}
+      <div className="room-scroll">
+        {state === 'loading' && <div style={{ padding: 12 }}><Skeleton variant="kv" count={4} /></div>}
+        {state === 'error' && <div className="form-alert" role="alert">{error || 'Transaction indisponible.'}</div>}
+
+        {state === 'ready' && txn && (
+          <>
+            <div className="room-summary-card">
+              <div className="room-summary-top">
+                <div className="room-summary-item">
+                  <b>{txn.productName ?? 'Offre'}</b>
+                  <span>{txn.quantity} unité{txn.quantity === 1 ? '' : 's'} · {txn.sellerFacilityName ?? counterparty ?? 'N/D'}</span>
+                </div>
+                <div className="room-summary-price">
+                  <b>{priceView ? priceView.price : formatMoney(txn.netAmountMinor, 'XOF')}</b>
+                  {priceView?.original && <span className="old">{priceView.original}</span>}
+                </div>
+              </div>
+              <div className="room-summary-meta">
+                {priceView?.promo && <span className="status ok">{priceView.promo}{txn.couponCode ? ` · ${txn.couponCode}` : ''}</span>}
+                {!priceView && txn.couponCode && <span className="status ok">{txn.couponCode}</span>}
+                <span className="tiny muted">
+                  {sellerCanValidate ? 'À vous de valider' : responsible === 'system' ? 'Système' : responsible === 'buyer' ? "Tour de l'acheteur" : 'Tour du vendeur'}
+                </span>
+                {txn.cemented && <span className="tiny muted">Prix validé</span>}
+              </div>
+              <div className="room-summary-details">
+                {txn.sellerPaymentMethods && txn.sellerPaymentMethods.length > 0 && (
+                  <span>Paiement : {txn.sellerPaymentMethods.map((m) => (m === 'cash' ? 'Espèces' : 'Mobile Money')).join(' · ')}</span>
+                )}
+                {(txn.sellerContactPhone || txn.sellerContactWhatsapp) && actorRole === 'buyer' && (
+                  <span className="room-contact-inline"><Phone size={12} /> {txn.sellerContactPhone ?? txn.sellerContactWhatsapp}</span>
+                )}
+              </div>
+              {actorRole === 'buyer' && onRoute && txn.sellerFacilityLatitude !== null && txn.sellerFacilityLongitude !== null && (
+                <button
+                  className="btn ghost sm"
+                  style={{ marginTop: 10 }}
+                  type="button"
+                  onClick={() => { onClose(); onRoute(txn.sellerFacilityLongitude!, txn.sellerFacilityLatitude!, txn.sellerFacilityName ?? counterparty ?? ''); }}
+                >
+                  <Navigation size={14} /> Itinéraire vers le vendeur
+                </button>
+              )}
+            </div>
+
+            {deadline && (
+              <div className="room-notice">
+                ⏱ {deadlineLabel(deadline.minutesLeft)}. Le temps relance, il n'annule jamais.
+              </div>
+            )}
+
+            {sellerCanValidate && (
+              <div className="room-action-card">
+                <div className="eyebrow">Vendeur · Demande entrante</div>
+                <b>Cette disponibilité est devenue une intention d'achat</b>
+                <p className="tiny muted">
+                  Valider verrouille la transaction comme un scan de QR et ouvre la suite du parcours avec l'acheteur.
+                </p>
+                <div className="kv" style={{ marginTop: 6 }}>
+                  <span>Montant</span>
+                  <b>
+                    {formatMoney(txn.netAmountMinor, 'XOF')}
+                    {listTotal !== null && listTotal > txn.netAmountMinor && (
+                      <span className="old">{formatMoney(listTotal, 'XOF')}</span>
+                    )}
+                  </b>
+                </div>
+                {listTotal !== null && listTotal > txn.netAmountMinor && (
+                  <div className="kv"><span>Remise Omni</span><b className="vmark">−{formatMoney(listTotal - txn.netAmountMinor, 'XOF')}</b></div>
+                )}
+                <button className="btn" style={{ marginTop: 10 }} type="button" disabled={busy} onClick={() => void transition('qr_ready', 'qr_verified')}>
+                  <BadgeCheck size={15} /> Valider · ouvre le chat de transaction
+                </button>
+              </div>
+            )}
+
+            {actorRole === 'buyer' && (currentState === 'qr_ready' || currentState === 'intent_created') && (
+              <div className="room-qr-card">
+                <div className="room-qr-head">
+                  <div>
+                    <div className="eyebrow">Votre QR de transaction</div>
+                    <p className="tiny muted">À présenter côté caisse pour verrouiller la remise Omni.</p>
+                  </div>
+                  <QrCode size={18} />
+                </div>
+                {qrToken ? (
+                  <>
+                    <div className="room-qr-box">
+                      <OmniQr value={qrPayload(transactionId, qrToken)} size={152} />
+                    </div>
+                    <div className="btnrow" style={{ marginTop: 10 }}>
+                      <button className="btn ghost sm" type="button" onClick={() => void copyQr()}><Copy size={14} /> {copied ? 'Copié' : 'Copier le code'}</button>
+                      <button className="btn ghost sm" type="button" disabled={busy} onClick={() => void revokeQr()}>Révoquer</button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn" style={{ marginTop: 10 }} type="button" disabled={busy} onClick={() => void issueQr()}>
+                      <QrCode size={15} /> {txn?.qrState?.issued ? 'Ré-émettre mon QR' : 'Émettre mon QR'}
+                    </button>
+                    {txn?.qrState?.issued && (
+                      <p className="tiny muted" style={{ marginTop: 6 }}>
+                        {txn.qrState.active
+                          ? "Un QR est déjà émis et encore valable. Par sécurité, son image n'est pas rechargée : ré-émettre le remplace."
+                          : 'Le QR précédent a expiré. Ré-émettre en crée un nouveau.'}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {currentState === 'expired' && (
+              <div className="room-notice warn">
+                Cette intention n'a pas été vérifiée à temps. <b>Rien n'a été débité</b>. La réservation de stock a été libérée.
+              </div>
+            )}
+
+            <div className="room-chat-section">
+              <div className="room-chat-divider">
+                <span>Conversation de cette transaction</span>
+              </div>
+              {messages.length > 0 ? (
+                <div className="room-chatlog" aria-label="Conversation transaction">
+                  {messages.map((message) => {
+                    const isMe = message.senderRole === actorRole;
+                    return (
+                      <div className={`room-msg ${isMe ? 'me' : 'them'}`} key={message.id}>
+                        <div className="room-msg-body">{message.body}</div>
+                        <small>
+                          {isMe ? 'Vous' : (counterparty ?? 'Interlocuteur')} ·{' '}
+                          {new Date(message.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                        </small>
+                      </div>
+                    );
+                  })}
+                  <div ref={threadEndRef} />
+                </div>
+              ) : (
+                <div className="room-empty-chat">
+                  <ShieldCheck size={16} />
+                  <p>Aucun message pour l'instant. Écrivez ici pour coordonner l'heure, le point de rendez-vous ou la remise.</p>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
 
       {state === 'ready' && txn && (
-        <>
-          <div className="stepline" style={{ marginTop: 8 }} aria-hidden="true">
-            {STEPS.map((step, i) => <i key={step.label} className={i <= idx ? 'on' : ''} />)}
-          </div>
-          <div className="steplabels">
-            {STEPS.map((step) => <span key={step.label}>{step.label}</span>)}
-          </div>
-
-          <div className="cardbox" style={{ marginTop: 10 }}>
-            <div className="kv"><span>Objet</span><b>{txn.productName ?? 'Offre'} · {txn.quantity} unité{txn.quantity === 1 ? '' : 's'}</b></div>
-            {(() => {
-              // D-TXN-PRICE (option B fondateur) : la remise Omni est ANNONCÉE avant et
-              // CIMENTÉE par la validation du vendeur. On affiche donc les DEUX prix — le
-              // prix Omni et l'original barré — via la règle partagée `priceDisplay`
-              // (même source que la fiche, la file et le flux : elles ne peuvent pas
-              // diverger). Le montant est en XOF, comme partout dans la transaction.
-              const listTotal = txn.listPriceMinor === null ? null : txn.listPriceMinor * txn.quantity;
-              const display = listTotal === null
-                ? null
-                : priceDisplay({ prixOriginal: listTotal, prixReduit: txn.netAmountMinor, currency: 'XOF' });
-              return (
-                <>
-                  <div className="kv">
-                    <span>Total{txn.cemented ? ' (prix validé)' : ''}</span>
-                    <b>
-                      {display ? display.price : formatMoney(txn.netAmountMinor, 'XOF')}
-                      {display?.original && <span className="old">{display.original}</span>}
-                    </b>
-                  </div>
-                  {display?.promo && <div className="kv"><span>Avantage Omni</span><b className="vmark">{display.promo}{txn.couponCode ? ` · ${txn.couponCode}` : ''}</b></div>}
-                  {!display && txn.couponCode && <div className="kv"><span>Avantage appliqué</span><b className="vmark">{txn.couponCode}</b></div>}
-                </>
-              );
-            })()}
-            <div className="kv"><span>Vendeur</span><b>{txn.sellerFacilityName ?? counterparty ?? 'N/D'}</b></div>
-            {txn.sellerPaymentMethods && txn.sellerPaymentMethods.length > 0 && (
-              <div className="kv"><span>Paiement accepté</span><b>{txn.sellerPaymentMethods.map((m) => m === 'cash' ? 'Espèces' : 'Mobile Money').join(' · ')}</b></div>
-            )}
-            {(txn.sellerContactPhone || txn.sellerContactWhatsapp) && actorRole === 'buyer' && (
-              <div className="kv"><span>Contact</span><b>{txn.sellerContactPhone ?? txn.sellerContactWhatsapp}</b></div>
-            )}
-          </div>
-
-          {/* RT-D2 — l'itinéraire vers le vendeur vit dans la Room (la seule surface
-              transactionnelle). Avant intention, il reste verrouillé : c'est le même
-              contrat que le contact, et la fiche facilité dit le chemin. */}
-          {actorRole === 'buyer' && onRoute && txn.sellerFacilityLatitude !== null && txn.sellerFacilityLongitude !== null && (
-            <div className="cardbox" style={{ marginTop: 10 }}>
-              <div className="kv"><span>Point de remise</span><b>{txn.sellerFacilityName ?? counterparty ?? 'N/D'}</b></div>
-              <button
-                className="btn"
-                style={{ marginTop: 8, width: '100%' }}
-                type="button"
-                onClick={() => { onClose(); onRoute(txn.sellerFacilityLongitude!, txn.sellerFacilityLatitude!, txn.sellerFacilityName ?? counterparty ?? ''); }}
-              >
-                <Navigation size={15} /> Itinéraire vers le vendeur
-              </button>
-              <p className="tiny muted" style={{ textAlign: 'center', marginTop: 6 }}>Votre intention est prise : l'itinéraire est débloqué.</p>
-            </div>
-          )}
-
-          <div className="cardbox">
-            <div className="kv"><span>Étape</span><b>{transactionStateLabel(currentState)}<small className="tiny muted" style={{ display: 'block' }}>{sellerCanValidate ? 'vous validez (scan ou dashboard)' : responsible === 'system' ? 'système' : responsible === 'buyer' ? 'à l\'acheteur' : 'au vendeur'}</small></b></div>
-          </div>
-          {deadline && (
-            <p className="tiny muted" style={{ marginTop: 6 }}>⏱ {deadlineLabel(deadline.minutesLeft)}. Le temps relance, il n'annule jamais.</p>
-          )}
-
-          {sellerCanValidate && (
-            <div className="cardbox" style={{ marginTop: 10 }}>
-              <div className="eyebrow">Vendeur · Demande entrante</div>
-              <b style={{ display: 'block', marginTop: 3 }}>Cette disponibilité est devenue une intention d'achat</b>
-              <div className="kv"><span>Objet</span><b>{txn.productName ?? 'Offre'} · {txn.quantity} unité{txn.quantity === 1 ? '' : 's'}</b></div>
-              <div className="kv">
-                <span>Montant</span>
-                <b>
-                  {formatMoney(txn.netAmountMinor, 'XOF')}
-                  {txn.listPriceMinor !== null && txn.listPriceMinor * txn.quantity > txn.netAmountMinor && (
-                    <span className="old">{formatMoney(txn.listPriceMinor * txn.quantity, 'XOF')}</span>
-                  )}
-                </b>
-              </div>
-              {txn.listPriceMinor !== null && txn.listPriceMinor * txn.quantity > txn.netAmountMinor && (
-                <div className="kv"><span>Remise Omni</span><b className="vmark">−{formatMoney(txn.listPriceMinor * txn.quantity - txn.netAmountMinor, 'XOF')}</b></div>
-              )}
-              <button className="btn" style={{ marginTop: 8 }} type="button" disabled={busy} onClick={() => void transition('qr_ready', 'qr_verified')}><BadgeCheck size={15} /> Valider · ouvre le chat de transaction</button>
-              <p className="tiny muted" style={{ marginTop: 6 }}>Le clic verrouille la transaction, exactement comme un scan de QR. L'acheteur voit alors « Vérifiée (verrouillée) ».</p>
-            </div>
-          )}
-
-          {actorRole === 'buyer' && (currentState === 'qr_ready' || currentState === 'intent_created') && (
-            <div className="cardbox" style={{ marginTop: 10 }}>
-              <div className="eyebrow">Votre QR de transaction</div>
-              {qrToken ? (
-                <>
-                  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
-                    <OmniQr value={qrPayload(transactionId, qrToken)} size={156} />
-                  </div>
-                  <p className="tiny muted" style={{ wordBreak: 'break-all', marginTop: 6 }}>{qrPayload(transactionId, qrToken)}</p>
-                  <div className="btnrow" style={{ marginTop: 8 }}>
-                    <button className="btn ghost sm" type="button" onClick={() => void copyQr()}><Copy size={14} /> {copied ? 'Copié' : 'Copier'}</button>
-                    <button className="btn ghost sm" type="button" disabled={busy} onClick={() => void revokeQr()}>Révoquer</button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <button className="btn" style={{ marginTop: 8 }} type="button" disabled={busy} onClick={() => void issueQr()}><QrCode size={15} /> {txn?.qrState?.issued ? 'Ré-émettre mon QR' : 'Émettre mon QR'}</button>
-                  {txn?.qrState?.issued && (
-                    // TXN-G4 (GAP-4) : le token clair n'est jamais stocké, donc l'image
-                    // ne peut pas être rechargée. On ne prétend pas que rien n'a existé :
-                    // on dit ce qui est vrai et ce que le geste fait.
-                    <p className="tiny muted" style={{ marginTop: 6 }}>
-                      {txn.qrState.active
-                        ? 'Un QR est déjà émis et encore valable. Par sécurité, son image n\'est pas rechargée : ré-émettre le remplace.'
-                        : 'Le QR précédent a expiré. Ré-émettre en crée un nouveau.'}
-                    </p>
-                  )}
-                </>
-              )}
-              <p className="tiny muted" style={{ marginTop: 6 }}>À faire scanner par le vendeur côté caisse. Le temps relance, il n'annule jamais.</p>
-            </div>
-          )}
-
-          <div className="eyebrow" style={{ marginTop: 12 }}>Conversation de cette transaction</div>
-          {messages.length > 0 ? (
-            <div className="chatlog" aria-label="Conversation transaction">
-              {messages.map((message) => (
-                <div className={`msg ${message.senderRole === actorRole ? 'me' : 'them'}`} key={message.id}>
-                  {message.body}
-                  <small>{new Date(message.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="sub" style={{ marginTop: 6 }}>Aucun message pour l'instant.</p>
-          )}
-          <form className="chatbar" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-            <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Écrire…" aria-label="Message de la transaction" maxLength={1000} />
-            <button type="submit" aria-label="Envoyer" disabled={sending || !draft.trim()}><ArrowRight size={15} /></button>
-          </form>
-
-          {error && <div role="alert"><p className="tiny muted" style={{ marginTop: 8 }}>{error}</p></div>}
+        <div className="room-footer">
+          {error && <p className="form-alert" role="alert" style={{ marginBottom: 8 }}>{error}</p>}
 
           {!terminal && myTurn && (
-            <div className="btnrow" style={{ marginTop: 10 }}>
+            <div className="room-turn-actions">
               {actorRole === 'buyer' && currentState === 'qr_verified' && (() => {
-                // Point 6 fondateur : le vendeur déclare ses moyens de paiement au point de
-                // remise (`accepted_payment_methods`). L'acheteur ne subit plus deux boutons
-                // figés : il paie comme le vendeur l'accepte. Non déclaré → les deux, repli
-                // honnête (jamais un mensonge sur ce qui est accepté).
                 const methods = txn.sellerPaymentMethods && txn.sellerPaymentMethods.length > 0
                   ? txn.sellerPaymentMethods
                   : ['mobile_money', 'cash'];
                 return (
-                  <>
+                  <div className="btnrow" style={{ marginTop: 0 }}>
                     {methods.includes('mobile_money') && (
-                      <button className="btn" type="button" disabled={busy} onClick={() => void declarePayment('mobile_money')}><Smartphone size={15} /> Payer (Mobile Money)</button>
+                      <button className="btn" type="button" disabled={busy} onClick={() => void declarePayment('mobile_money')}>
+                        <Smartphone size={15} /> Payer (Mobile Money)
+                      </button>
                     )}
                     {methods.includes('cash') && (
-                      <button className="btn ghost" type="button" disabled={busy} onClick={() => void declarePayment('cash')}><Banknote size={15} /> Payer (cash)</button>
+                      <button className="btn ghost" type="button" disabled={busy} onClick={() => void declarePayment('cash')}>
+                        <Banknote size={15} /> Payer (cash)
+                      </button>
                     )}
-                  </>
+                  </div>
                 );
               })()}
               {actorRole === 'buyer' && currentState === 'fulfilled' && (
-                <button className="btn ok" type="button" disabled={busy} onClick={() => void transition('fulfilled', 'received')}><CheckCircle2 size={15} /> Confirmer la réception</button>
+                <button className="btn ok" type="button" disabled={busy} onClick={() => void transition('fulfilled', 'received')}>
+                  <CheckCircle2 size={15} /> Confirmer la réception
+                </button>
               )}
               {actorRole === 'buyer' && currentState === 'received' && (
-                <>
-                  <div className="row" style={{ gap: 4, alignItems: 'center' }} aria-label="Note">
+                <div className="room-rating-bar">
+                  <div className="room-stars" aria-label="Note">
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 26, opacity: n <= score ? 1 : 0.4 }} onClick={() => setScore(n)} aria-label={`Note ${n} sur 5`}><Star size={12} /></button>
+                      <button
+                        key={n}
+                        type="button"
+                        className={n <= score ? 'on' : ''}
+                        onClick={() => setScore(n)}
+                        aria-label={`Note ${n} sur 5`}
+                      >
+                        <Star size={16} fill={n <= score ? 'currentColor' : 'none'} />
+                      </button>
                     ))}
                   </div>
-                  <button className="btn ok" type="button" disabled={busy} onClick={() => void rate()}><Star size={15} /> Laisser un avis</button>
-                </>
+                  <button className="btn ok sm" style={{ width: 'auto' }} type="button" disabled={busy} onClick={() => void rate()}>
+                    Laisser un avis
+                  </button>
+                </div>
               )}
               {actorRole === 'seller' && currentState === 'payment_declared' && (
-                <button className="btn ok" type="button" disabled={busy} onClick={() => void confirmPayment()}><BadgeCheck size={15} /> Confirmer le paiement</button>
+                <button className="btn ok" type="button" disabled={busy} onClick={() => void confirmPayment()}>
+                  <BadgeCheck size={15} /> Confirmer le paiement
+                </button>
               )}
               {actorRole === 'seller' && currentState === 'payment_confirmed' && (
-                <button className="btn" type="button" disabled={busy} onClick={() => void transition('payment_confirmed', 'fulfilment_pending')}>Enregistrer l'exécution</button>
+                <button className="btn" type="button" disabled={busy} onClick={() => void transition('payment_confirmed', 'fulfilment_pending')}>
+                  Enregistrer l'exécution
+                </button>
               )}
               {actorRole === 'seller' && currentState === 'fulfilment_pending' && (
-                <button className="btn ok" type="button" disabled={busy} onClick={() => void transition('fulfilment_pending', 'fulfilled')}><CheckCircle2 size={15} /> Marquer la remise</button>
+                <button className="btn ok" type="button" disabled={busy} onClick={() => void transition('fulfilment_pending', 'fulfilled')}>
+                  <CheckCircle2 size={15} /> Marquer la remise
+                </button>
               )}
             </div>
           )}
 
-          {currentState === 'expired' && (
-            <p className="tiny" style={{ marginTop: 8 }}>Cette intention n'a pas été vérifiée à temps. <b>Rien n'a été débité</b>. La réservation de stock a été libérée.</p>
-          )}
-
-          {terminal && (
-            <div className="btnrow" style={{ marginTop: 10 }}>
-              <button className="btn ghost sm" type="button" disabled aria-disabled="true" style={{ opacity: 0.55 }}>Signaler un problème · bientôt</button>
+          {!terminal && (
+            <div className="room-quick-replies" aria-label="Réponses rapides">
+              {quickReplies.map((reply) => (
+                <button
+                  key={reply}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => void sendText(reply)}
+                >
+                  {reply}
+                </button>
+              ))}
             </div>
           )}
-        </>
+
+          <form className="room-composer" onSubmit={(event) => { event.preventDefault(); void sendText(draft); }}>
+            <input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Écrire un message…"
+              aria-label="Message de la transaction"
+              maxLength={1000}
+            />
+            <button type="submit" aria-label="Envoyer" disabled={sending || !draft.trim()}>
+              <ArrowUp size={16} />
+            </button>
+          </form>
+
+          {terminal && (
+            <button className="btn ghost sm" type="button" disabled aria-disabled="true" style={{ marginTop: 8, opacity: 0.6 }}>
+              Signaler un problème · bientôt
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

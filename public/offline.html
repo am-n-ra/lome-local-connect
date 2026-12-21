@@ -3,22 +3,46 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#F9F9F7" />
-    <title>Omni · Connexion nécessaire</title>
+    <meta name="theme-color" content="#0f0f0f" />
+    <title>Omni · Mode hors ligne</title>
     <style>
-      :root { color-scheme: light; font-family: system-ui, sans-serif; background: #fbfaf7; color: #342c26; }
-      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: max(1.5rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom)); }
-      main { width: min(100%, 28rem); border: 1px solid #eadfd3; border-radius: 1.5rem; background: rgba(255,255,255,.8); padding: 2rem; box-shadow: 0 12px 32px -18px rgba(90,50,25,.45); text-align: center; }
-      .mark { width: 3rem; height: 3rem; margin: 0 auto 1rem; display: grid; place-items: center; border-radius: 1rem; background: #e67835; color: white; font-weight: 800; }
-      h1 { margin: 0; font-size: 1.6rem; } p { color: #73665d; line-height: 1.6; } button { border: 0; border-radius: 999px; padding: .8rem 1.1rem; background: #e67835; color: white; font-weight: 700; cursor: pointer; }
+      :root { color-scheme: light; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; background: #f7f7f7; color: #0f0f0f; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom)); }
+      main { width: min(100%, 26rem); border: 1px solid #e6e6e6; border-radius: 22px; background: #ffffff; padding: 1.75rem; box-shadow: 0 18px 44px -22px rgba(15, 15, 15, 0.22); }
+      .brand { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; }
+      .mark { width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 12px; background: #0f0f0f; color: #ffffff; font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; }
+      .brand-meta { display: grid; gap: 2px; }
+      .brand-meta b { font-size: 0.95rem; }
+      .brand-meta span { font-size: 0.78rem; color: #6b6b6b; }
+      h1 { margin: 0; font-size: 1.4rem; line-height: 1.2; letter-spacing: -0.025em; }
+      p { margin: 0.65rem 0 0; color: #6b6b6b; font-size: 0.92rem; line-height: 1.5; }
+      .list { margin: 1.15rem 0 1.35rem; padding: 0.85rem 1rem; border-radius: 14px; background: #f7f7f7; border: 1px solid #e6e6e6; display: grid; gap: 0.45rem; font-size: 0.84rem; color: #0f0f0f; }
+      .actions { display: grid; gap: 0.6rem; }
+      button, a { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; border-radius: 14px; border: 1px solid transparent; padding: 0.75rem 1rem; font: inherit; font-size: 0.92rem; font-weight: 700; cursor: pointer; text-decoration: none; }
+      .primary { background: #0f0f0f; color: #ffffff; }
+      .ghost { background: #ffffff; color: #0f0f0f; border-color: #e6e6e6; }
     </style>
   </head>
   <body>
     <main>
-      <div class="mark">O</div>
-      <h1>Omni reviendra dès que le réseau revient.</h1>
-      <p>Vous êtes hors ligne. Reconnectez-vous pour voir les disponibilités, discuter avec un commerce ou payer.</p>
-      <button onclick="location.reload()">Réessayer</button>
+      <div class="brand">
+        <div class="mark">O</div>
+        <div class="brand-meta">
+          <b>Omni</b>
+          <span>Application hors ligne</span>
+        </div>
+      </div>
+      <h1>Vous n'avez pas de connexion pour le moment.</h1>
+      <p>Si vous avez déjà ouvert Omni en ligne sur cet appareil, vous pouvez relancer l'écran principal pour explorer vos lieux en cache.</p>
+      <div class="list">
+        <div>Disponible sans réseau : globe local et fiches déjà consultées.</div>
+        <div>Connexion requise : stocks en direct, messages et paiement QR.</div>
+      </div>
+      <div class="actions">
+        <a class="primary" href="/">Ouvrir Omni en cache</a>
+        <button class="ghost" type="button" onclick="location.reload()">Réessayer la connexion</button>
+      </div>
     </main>
   </body>
 </html>
