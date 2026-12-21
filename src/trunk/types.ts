@@ -1262,3 +1262,74 @@ export interface RouteTarget {
   latitude: number;
   name: string;
 }
+
+export type MultimodalMode = 'text' | 'image' | 'video' | 'audio';
+
+export interface MultimodalSearchResult {
+  mode: MultimodalMode;
+  resolvedQuery: string;
+  summary: string;
+  calibration: {
+    entitiesTargeted: number;
+    creditsRequired: number;
+    label: string;
+  };
+  facilities: PublicFacility[];
+}
+
+export interface SharedAssetListingSummary {
+  id: string;
+  assetKey: string;
+  title: string;
+  role: 'owner_verified' | 'mandated_agent' | 'unconfirmed_announcer';
+  roleLabel: string;
+  sellerName: string;
+  verificationTier: 0 | 1 | 2 | 3 | 4;
+  priceMinor: number;
+  currency: string;
+  mandateInfo: string | null;
+  benefitLabel: string;
+}
+
+export interface SharedAssetGroupResult {
+  facilityId: string;
+  assetKey: string;
+  dedupMethod: 'geo_hash' | 'photo_hash' | 'identifier_hash';
+  listings: SharedAssetListingSummary[];
+}
+
+export interface SharedAssetReclaimResult {
+  reclaimId: string;
+  facilityId: string;
+  assetKey: string;
+  priority: 'owner_priority';
+  status: 'submitted';
+  createdAt: string;
+}
+
+export interface ExpressRoomLookupResult {
+  normalizedCode: string;
+  transactionId: string | null;
+  productName: string;
+  facilityName: string;
+  buyerLabel: string;
+  benefitLabel: string;
+  status: 'active' | 'consumed';
+  antiReplayLocked: boolean;
+}
+
+export interface AnonymizedLedgerRow {
+  cohortOk: boolean;
+  qui: string;
+  quoi: string;
+  quand: string;
+  ou: string;
+  combien: string;
+}
+
+export interface AdminDataLedgerResult {
+  authorized: boolean;
+  kThreshold: number;
+  rows: AnonymizedLedgerRow[];
+}
+

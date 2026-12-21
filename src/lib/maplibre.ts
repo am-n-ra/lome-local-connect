@@ -210,7 +210,7 @@ export function createGlyphTransformRequest() {
 }
 
 const PASTEL = {
-  water: "#2d3335",
+  water: "#e7ecef",
   green: "#ffffff",
   building: "#fffefb",
   background: "#fbfaf7",

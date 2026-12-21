@@ -148,6 +148,40 @@ export function SellerReplyV13({ onClose }: SellerReplyV13Props) {
                 </div>
               ) : (
                 <div>
+                  <div className="btnrow mt-6">
+                    <button
+                      type="button"
+                      className="btn ok sm"
+                      disabled={busy || request.availableStock <= 0}
+                      onClick={() => patch(request.id, { status: 'available', quantity: String(Math.min(request.requestedQuantity, request.availableStock)) })}
+                    >
+                      Oui ({Math.min(request.requestedQuantity, request.availableStock)} dispo)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      disabled={busy || request.availableStock <= 0}
+                      onClick={() => patch(request.id, { status: 'partial', quantity: String(Math.max(1, Math.min(request.requestedQuantity - 1, request.availableStock))) })}
+                    >
+                      Stock partiel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      disabled={busy}
+                      onClick={() => patch(request.id, { status: 'unavailable', message: 'Rupture momentanée.' })}
+                    >
+                      Rupture
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      disabled={busy}
+                      onClick={() => patch(request.id, { status: 'unavailable', message: 'Boutique fermée ou urgence temporaire.' })}
+                    >
+                      Fermé / Urgence
+                    </button>
+                  </div>
                   <div className="reply-seg" role="group" aria-label="Statut de disponibilité">
                     {(['available', 'partial', 'unavailable'] as const).map((s) => (
                       <button
@@ -167,6 +201,7 @@ export function SellerReplyV13({ onClose }: SellerReplyV13Props) {
                     </div>
                   )}
                   <textarea className="reply-note" placeholder="Message au client (optionnel)…" value={draft.message} onChange={(e) => patch(request.id, { message: e.target.value })} />
+                  <p className="tiny muted mt-4">Après 2 demandes consécutives sans réponse, le lieu repasse automatiquement en « À confirmer ».</p>
                   <button className="btn ok mt-8" type="button" disabled={busy} onClick={() => void submit(request)}>Envoyer la réponse</button>
                 </div>
               )}

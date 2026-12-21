@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LocateFixed, RefreshCw, ScanLine } from 'lucide-react';
 import { getAuthToken } from '../auth';
-import { createSellerProductDraft, createSellerFacility, createFacilityAdCampaign, declareSellerFacilityPosition, getFacilityAnalytics, getFacilityBonusStatus, getFacilityRenewalStatus, getSellerCatalogue, getSellerAvailabilityQueue, getSellerSlots, listClosedTransactions, listFacilityAdCampaigns, listTransactions, purchaseSellerSlot, refreshProductAvailability, renewFacilityPro, setFacilityRenewalOptIn, setProductAutoAvailability, setSellerFacilityOperationalState, unlockFacilityBonus, updateSellerFacilityContact, updateSellerPaymentMethods } from './api';
+import { createSellerProductDraft, createSellerFacility, createFacilityAdCampaign, declareSellerFacilityPosition, getFacilityAnalytics, getFacilityBonusStatus, getFacilityRenewalStatus, getSellerCatalogue, getSellerAvailabilityQueue, getSellerSlots, listClosedTransactions, listFacilityAdCampaigns, listTransactions, lookupOmniCodeRoom, purchaseSellerSlot, refreshProductAvailability, renewFacilityPro, setFacilityRenewalOptIn, setProductAutoAvailability, setSellerFacilityOperationalState, unlockFacilityBonus, updateSellerFacilityContact, updateSellerPaymentMethods } from './api';
 import { buildSellerWorkspace, sellerRouteLabels } from './seller-workspace';
 import { isSinglePiece } from './offer-uniqueness';
 import { Skeleton, SkeletonDetail } from './Skeleton';
-import type { AdCampaignListResult, FacilityBonusStatus, FacilityOperationalState, FacilityRenewalStatus, FacilityType, PublicFacility, SellerAdCampaign, SellerAvailabilityRequest, SellerCatalogueResult, SellerFacilityAnalytics, SellerSlotStandingResult, OpenTransactionSummary, ClosedTransactionSummary, OfferPositionKind, OfferUniquenessKind, OfferHandoverKind, OfferPriceKind, OfferConditionKind, OfferOwnerKind } from './types';
+import type { AdCampaignListResult, ExpressRoomLookupResult, FacilityBonusStatus, FacilityOperationalState, FacilityRenewalStatus, FacilityType, PublicFacility, SellerAdCampaign, SellerAvailabilityRequest, SellerCatalogueResult, SellerFacilityAnalytics, SellerSlotStandingResult, OpenTransactionSummary, ClosedTransactionSummary, OfferPositionKind, OfferUniquenessKind, OfferHandoverKind, OfferPriceKind, OfferConditionKind, OfferOwnerKind } from './types';
 import { relativeAge, transactionStateLabel } from './transaction-time';
 import { formatMoney, formatUsdSticker, resolveUserCurrency } from '../domain/currency';
 import { SELLER_BONUS_USD_MINOR } from '../domain/pricing';
+import { evaluateShopGeofence, type GeofenceEvaluation } from '../domain/geofence';
 
 const SELLER_AVAILABILITY_LABELS: Record<string, string> = { en_stock: 'En stock', verifie: 'Vérifié', a_valider: 'À valider', bientot: 'Bientôt' };
 const availabilityLabel = (state: string): string => SELLER_AVAILABILITY_LABELS[state] ?? state;
@@ -289,6 +290,64 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
     } catch { setOpStateOverride(previous); setError('Changement d’état non enregistré.'); }
     finally { setToogleBusy(false); }
   }, [ws.selFacilityId, opStateOverride, activeFacility, onRefresh, load]);
+
+  const [geofenceStatus, setGeofenceStatus] = useState<GeofenceEvaluation | null>(null);
+  const [geofenceDismissed, setGeofenceDismissed] = useState(false);
+  const [geofenceBusy, setGeofenceBusy] = useState(false);
+  const checkGeofence = useCallback(() => {
+    if (!activeFacility || activeFacility.facilityType !== 'fixe') return;
+    const publicMatch = publicFacilities.find((f) => f.id === activeFacility.id);
+    if (!publicMatch || !navigator.geolocation) {
+      setToast('Coordonnées ou GPS navigateur indisponibles pour ce contrôle.');
+      return;
+    }
+    setGeofenceBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeofenceBusy(false);
+        const res = evaluateShopGeofence({
+          facilityName: activeFacility.name,
+          facilityType: activeFacility.facilityType,
+          operationalState: opState,
+          shopLat: publicMatch.latitude,
+          shopLng: publicMatch.longitude,
+          userLat: pos.coords.latitude,
+          userLng: pos.coords.longitude,
+        });
+        setGeofenceStatus(res);
+        setGeofenceDismissed(false);
+      },
+      () => { setGeofenceBusy(false); },
+      { enableHighAccuracy: false, timeout: 6000 },
+    );
+  }, [activeFacility, publicFacilities, opState]);
+
+  const [expressCode, setExpressCode] = useState('');
+  const [expressBusy, setExpressBusy] = useState(false);
+  const [expressErr, setExpressErr] = useState('');
+  const [expressFound, setExpressFound] = useState<ExpressRoomLookupResult | null>(null);
+
+  const runExpressLookup = useCallback(async (consume: boolean) => {
+    const trimmed = expressCode.trim();
+    if (!trimmed) { setExpressErr('Saisissez un Code Omni (ex. OMN-XXXX-XXXX).'); return; }
+    const token = await getAuthToken();
+    if (!token) { setExpressErr('Connectez-vous pour retrouver un Code Omni.'); return; }
+    setExpressBusy(true); setExpressErr('');
+    try {
+      const res = await lookupOmniCodeRoom({ token, code: trimmed, consume });
+      if (res.ok && res.data) {
+        setExpressFound(res.data);
+        if (consume) setToast(`Code ${res.data.normalizedCode} validé et verrouillé (usage unique).`);
+      } else {
+        setExpressFound(null);
+        setExpressErr(res.error?.message ?? 'Code Omni introuvable ou déjà consommé.');
+      }
+    } catch {
+      setExpressErr('Vérification impossible pour le moment.');
+    } finally {
+      setExpressBusy(false);
+    }
+  }, [expressCode]);
 
   const [bonusStatus, setBonusStatus] = useState<FacilityBonusStatus | null>(null);
   const [bonusBusy, setBonusBusy] = useState(false);
@@ -1016,6 +1075,62 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
                 <small>QR vérifiés</small>
                 <strong className="seller-kpi-val">{analytics.qrScansVerified}</strong>
               </div>
+            </div>
+          )}
+        </div>
+      )}
+      {hasFacility && activeFacility?.facilityType === 'fixe' && (
+        <div className="geofence-banner mt-9">
+          <div className="inline-row-between">
+            <div>
+              <b className="tiny block">Protection présence boutique</b>
+              <span className="tiny muted">
+                {geofenceStatus?.alert
+                  ? (geofenceStatus.message ?? `Vous semblez à ${geofenceStatus.distanceMeters} m de ${activeFacility.name}. Mettre en pause ?`)
+                  : geofenceStatus
+                    ? `Présence confirmée (${geofenceStatus.distanceMeters} m du point fixe).`
+                    : 'Vérifiez votre proximité avec le commerce pour garder le statut honnête.'}
+              </span>
+            </div>
+            <button className="btn ghost sm btn-xs-auto" type="button" disabled={geofenceBusy} onClick={checkGeofence}>
+              {geofenceBusy ? '…' : 'Contrôler GPS'}
+            </button>
+          </div>
+          {geofenceStatus?.alert && !geofenceDismissed && (
+            <div className="btnrow mt-6">
+              <button className="btn ghost sm" type="button" onClick={() => { setGeofenceDismissed(true); setToast('Statut maintenu : gérant signalé présent.'); }}>Rester ouvert (gérant)</button>
+              <button className="btn sm" type="button" disabled={toogleBusy} onClick={() => void toggleOpState('temporairement_indisponible')}>Pause 2 h</button>
+              <button className="btn ghost sm" type="button" disabled={toogleBusy} onClick={() => void toggleOpState('ferme')}>Fermer</button>
+            </div>
+          )}
+        </div>
+      )}
+      {hasFacility && (
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
+            <div>
+              <b className="tiny block">Retrouver un Code / QR Omni</b>
+              <span className="tiny muted">Saisie express : vérification et verrouillage à usage unique.</span>
+            </div>
+          </div>
+          <div className="express-finder-row mt-6">
+            <input className="fld tabular" value={expressCode} onChange={(e) => { setExpressCode(e.target.value.toUpperCase()); setExpressErr(''); }} placeholder="OMN-XXXX-XXXX" aria-label="Code Omni à vérifier" />
+            <button className="btn ghost sm btn-auto" type="button" disabled={expressBusy} onClick={() => void runExpressLookup(false)}>{expressBusy ? '…' : 'Vérifier'}</button>
+            <button className="btn ok sm btn-auto" type="button" disabled={expressBusy} onClick={() => void runExpressLookup(true)}>Valider remise</button>
+          </div>
+          {expressErr && <p className="sheet-alert" role="alert">{expressErr}</p>}
+          {expressFound && (
+            <div className="nested-card">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tabular">{expressFound.normalizedCode}</b>
+                  <span className="tiny muted block">{expressFound.productName} · {expressFound.facilityName} · {expressFound.benefitLabel}</span>
+                </div>
+                <span className={`status ${expressFound.status === 'consumed' ? 'ok' : 'ink'}`}>{expressFound.status === 'consumed' ? 'Consommé' : 'Prêt'}</span>
+              </div>
+              {expressFound.transactionId && (
+                <button className="btn ghost sm mt-6" type="button" onClick={() => onOpenTransaction?.({ transactionId: expressFound.transactionId!, counterparty: expressFound.buyerLabel, actorRole: 'seller' })}>Ouvrir la Room</button>
+              )}
             </div>
           )}
         </div>

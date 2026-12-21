@@ -11,7 +11,8 @@
       body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom)); }
       main { width: min(100%, 26rem); border: 1px solid #e2e5e9; border-radius: 22px; background: #ffffff; padding: 1.75rem; box-shadow: 0 18px 44px -22px rgba(11, 12, 14, 0.22); }
       .brand { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; }
-      .mark { width: 2.85rem; height: 2.85rem; display: grid; place-items: center; border-radius: 14px; background: #f4f5f6; border: 1px solid #e2e5e9; }
+      .mark { width: 2.85rem; height: 2.85rem; display: grid; place-items: center; border-radius: 14px; background: #f4f5f6; border: 1px solid #e2e5e9; overflow: hidden; }
+      .mark img { width: 2.1rem; height: 2.1rem; object-fit: contain; display: block; }
       .brand-meta { display: grid; gap: 2px; }
       .brand-meta b { font-size: 1rem; letter-spacing: -0.02em; }
       .brand-meta span { font-size: 0.78rem; color: #5a606a; }
@@ -28,21 +29,7 @@
     <main>
       <div class="brand">
         <div class="mark">
-          <svg width="30" height="30" viewBox="0 0 64 64" fill="none" aria-label="Omni">
-            <defs>
-              <linearGradient id="p" x1="12" y1="6" x2="52" y2="58" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#262A31" /><stop offset="100%" stop-color="#0B0C0E" />
-              </linearGradient>
-              <radialGradient id="i" cx="42%" cy="38%" r="60%">
-                <stop offset="0%" stop-color="#2CC095" /><stop offset="100%" stop-color="#0F4E3C" />
-              </radialGradient>
-            </defs>
-            <path d="M32 5C19.85 5 10 14.72 10 26.72C10 39.2 25.1 52.1 30.25 56.25C31.28 57.08 32.72 57.08 33.75 56.25C38.9 52.1 54 39.2 54 26.72C54 14.72 44.15 5 32 5Z" fill="url(#p)" />
-            <path d="M17.5 26.5C21.3 20.6 26.2 17.6 32 17.6C37.8 17.6 42.7 20.6 46.5 26.5C42.7 32.4 37.8 35.4 32 35.4C26.2 35.4 21.3 32.4 17.5 26.5Z" fill="#FFFFFF" />
-            <circle cx="32" cy="26.5" r="6.8" fill="url(#i)" />
-            <circle cx="32" cy="26.5" r="3.1" fill="#0B0C0E" />
-            <circle cx="29.4" cy="24.2" r="1.4" fill="#FFFFFF" />
-          </svg>
+          <img src="/omni-logo-compact.png" alt="Omni" width="34" height="34" />
         </div>
         <div class="brand-meta">
           <b>Omni</b>

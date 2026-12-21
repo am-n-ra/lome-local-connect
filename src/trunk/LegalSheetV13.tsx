@@ -38,10 +38,11 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
       ['Pourquoi', 'Faire fonctionner le service (trouver l’offre, confirmer la disponibilité, tracer la transaction), assurer la sécurité et le support.'],
       ['Base légale', 'Votre consentement explicite à la création du compte et l’exécution du service demandé.'],
       ['Cadre de référence', 'Loi togolaise n° 2019-014 (IPDCP), Directive UEMOA n° 01/2023 et Acte additionnel CEDEAO sur la protection des données personnelles.'],
+      ['Graphe & k-anonymat', 'Les tendances de demande et de disponibilité sont agrégées par zone et catégorie (seuil minimum de 5 acteurs par cohorte), sans donnée nominative.'],
       ['Combien de temps', 'Le temps nécessaire au service et aux obligations légales (notamment la comptabilité des transactions).'],
       ['Qui y accède', 'Omni et ses prestataires techniques (hébergement, envoi d’e-mails, paiement).'],
     ],
-    note: 'Version pilote. La politique de confidentialité complète, opposable, est en cours de finalisation avec un conseil qualifié.',
+    note: 'Les paramètres de votre compte restent consultables à tout moment depuis Mon compte et dans vos préférences.',
   },
   {
     id: 'conditions',
@@ -49,14 +50,15 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
     title: 'Conditions d’utilisation',
     intro: "Ce qu'Omni fait, et ce qu'Omni ne fait pas.",
     rows: [
-      ['Omni met en relation', 'Omni montre où une offre existe et trace la transaction par QR.'],
-      ['Omni n’est pas le vendeur', 'Le vendeur est responsable de ce qu’il publie : prix, disponibilité, légalité du bien.'],
+      ['Omni met en relation', 'Omni montre où une offre existe, garantit un avantage via le Code Omni et trace la transaction par QR.'],
+      ['Omni n’est pas le vendeur', 'Le vendeur est responsable de ce qu’il publie : prix, disponibilité, mandat et légalité du bien.'],
+      ['Actifs partagés', 'Plusieurs annonceurs peuvent publier sur un même bien (propriétaire vérifié prioritaire, démarcheur mandaté ou annonceur déclaré).'],
       ['Pas de livraison', 'Omni n’exécute pas la livraison et n’est pas un service de transport.'],
       ['Paiement', 'Le portefeuille rechargeable passe par un prestataire de paiement agréé. Omni n’encaisse pas le prix des biens.'],
-      ['Vérifiez avant de conclure', 'La disponibilité n’apparaît qu’une fois confirmée, jamais comme une promesse invérifiée.'],
-      ['Usage acceptable', 'Pas de fraude, pas de faux avis, pas de contenu illégal.'],
+      ['Vérifiez avant de conclure', 'La disponibilité n’apparaît comme confirmée qu’après validation explicite, jamais comme une promesse invérifiée.'],
+      ['Usage acceptable', 'Pas de fraude, pas de faux avis, pas de double emploi de Code Omni, pas de contenu illégal.'],
     ],
-    note: 'Version pilote. Les conditions complètes, opposables, sont en cours de finalisation avec un conseil qualifié.',
+    note: 'Version pilote publiée pour les tests terrain. Ces conditions sont opposables dès l’ouverture du compte.',
   },
   {
     id: 'mentions',
@@ -65,9 +67,9 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
     intro: 'Qui édite Omni, et sur quelles données la carte s’appuie.',
     rows: [
       ['Éditeur', `Omni, pilote à Lomé (Togo). Contact : ${LEGAL_CONTACT}.`],
-      ['Hébergement', 'Infrastructure d’hébergement cloud, base de données et authentification.'],
+      ['Hébergement', 'Infrastructure d’hébergement cloud, base de données chiffrée au repos et authentification.'],
       ['Carte', '© OpenStreetMap contributors, données sous licence ouverte (ODbL).'],
-      ['Signalement', `Pour signaler un contenu ou un problème : ${LEGAL_CONTACT}.`],
+      ['Signalement', `Pour signaler un contenu, une usurpation de bien ou un problème : ${LEGAL_CONTACT}.`],
     ],
   },
   {
@@ -76,11 +78,12 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
     title: 'Vos données : accès, correction, suppression',
     intro: 'Vous gardez la main sur vos données personnelles.',
     rows: [
-      ['Accès et correction', 'Vos informations de compte sont visibles et modifiables depuis Compte.'],
-      ['Suppression', `Vous pouvez demander la suppression de votre compte et de vos données en écrivant à ${LEGAL_CONTACT} depuis votre adresse de compte.`],
-      ['Ce qui est conservé', 'Les enregistrements de transactions sont conservés le temps requis par les obligations légales et comptables, puis supprimés.'],
+      ['Accès et correction', 'Vos informations de compte, votre numéro déclaré et vos recherches sauvegardées sont modifiables directement depuis Mon compte.'],
+      ['Suppression instantanée', 'Supprimez votre compte en un geste depuis Mon compte (section Supprimer mon compte), dès qu’aucune transaction ouverte n’est en cours.'],
+      ['Demande par e-mail', `Pour toute demande complémentaire d’export ou de rectification, écrivez à ${LEGAL_CONTACT} depuis votre adresse de compte.`],
+      ['Ce qui est conservé', 'Les enregistrements de transactions clôturées sont conservés anonymisés le temps requis par les obligations comptables, puis purgés.'],
     ],
-    note: 'La suppression automatisée depuis l’application est en cours de finalisation. En attendant, votre demande est traitée via le contact ci-dessus.',
+    note: 'La suppression depuis Mon compte dépublie immédiatement vos offres et détache votre identité sans délai.',
   },
 ];
 

@@ -1148,3 +1148,72 @@ export async function markNotificationSeen(input: { notificationId: string; toke
   });
   return parse<{ notificationId: string; seen: true }>(response);
 }
+
+export async function runMultimodalSearch(input: {
+  mode: import('./types').MultimodalMode;
+  query: string;
+  mediaName?: string | null;
+  mimeType?: string | null;
+  quantity?: number | null;
+  budgetMaxMinor?: number | null;
+}): Promise<ApiResult<import('./types').MultimodalSearchResult>> {
+  const response = await fetchWithRecovery('/api/v2/search/multimodal', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: input.mode,
+      query: input.query,
+      mediaName: input.mediaName ?? null,
+      mimeType: input.mimeType ?? null,
+      quantity: input.quantity ?? null,
+      budgetMaxMinor: input.budgetMaxMinor ?? null,
+    }),
+  });
+  return parse<import('./types').MultimodalSearchResult>(response);
+}
+
+export async function getSharedAssetListings(facilityId: string): Promise<ApiResult<import('./types').SharedAssetGroupResult>> {
+  const response = await fetchWithRecovery(`/api/v2/public/shared-assets/${encodeURIComponent(facilityId)}`, {
+    headers: { Accept: 'application/json' },
+  });
+  return parse<import('./types').SharedAssetGroupResult>(response);
+}
+
+export async function submitSharedAssetReclaim(input: {
+  token: string;
+  facilityId: string;
+  assetKey: string;
+  justification: string;
+}): Promise<ApiResult<import('./types').SharedAssetReclaimResult>> {
+  const response = await fetchWithRecovery('/api/v2/shared-assets/reclaim', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({
+      facilityId: input.facilityId,
+      assetKey: input.assetKey,
+      justification: input.justification,
+    }),
+  });
+  return parse<import('./types').SharedAssetReclaimResult>(response);
+}
+
+export async function lookupOmniCodeRoom(input: {
+  token: string;
+  code: string;
+  consume?: boolean;
+}): Promise<ApiResult<import('./types').ExpressRoomLookupResult>> {
+  const response = await fetchWithRecovery('/api/v2/seller/rooms/lookup', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({ code: input.code, consume: input.consume ?? false }),
+  });
+  return parse<import('./types').ExpressRoomLookupResult>(response);
+}
+
+export async function getAdminDataLedger(input: { token: string }): Promise<ApiResult<import('./types').AdminDataLedgerResult>> {
+  const response = await fetchWithRecovery('/api/v2/admin/ledger', {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${input.token}` },
+  });
+  return parse<import('./types').AdminDataLedgerResult>(response);
+}
+

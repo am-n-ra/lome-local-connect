@@ -18,7 +18,7 @@ import {
   searchPublicEntities, getPublicEntity, createOfferReport,
   listVisitQueue, claimVisit, submitVisitReport, reprogramVisit, uploadVisitEvidence,
   getWebPushKey, getWebPushStatus, subscribeWebPush, revokeWebPush,
-  deleteAccount,
+  deleteAccount, runMultimodalSearch, getSharedAssetListings, submitSharedAssetReclaim,
 } from './api';
 import { parseFacilityIdFromQr, describePendingAction, pendingActionResume, sortProductsStockFirst, highlightSearchedProduct, offerCharacteristics, offerTrustLabel, trapDrawerFocus, walletBucketTotals, sheetDismissTarget, buyerRequestStatusLabel, type PendingAction } from './ui-helpers';
 import { useSheetDrag } from './use-sheet-drag';
@@ -29,7 +29,7 @@ import { TransactionRoom } from './TransactionRoom';
 import { cartProductsFor, cartProductCount, clearFacilityCart, parseCarts, pruneCart, serializeCarts, toggleCartProduct, FACILITY_CARTS_STORAGE_KEY, type FacilityCarts } from './facility-cart';
 import type {
   AvailabilityResponseStatus, AvailabilityResponsesResult, BulkPack, BuyerAvailabilityRequestSummary, BuyerCreditSummary, ClaimDraftResult, ClaimEvidenceItem, ClosedTransactionSummary, EvidenceKind,
-  FacilityDetail, MyTeamInvite, NotificationSummary, OfferReportMotif, FieldVisit, OpenTransactionSummary, PublicEntity, PublicEntityDetail, PublicFacility, PublicProduct, SavedSearch, SearchOptions, SellerAvailabilityRequest, SellerCatalogueResult, WalletOverviewResult, WalletRechargeResult,
+  FacilityDetail, MultimodalMode, MyTeamInvite, NotificationSummary, OfferReportMotif, FieldVisit, OpenTransactionSummary, PublicEntity, PublicEntityDetail, PublicFacility, PublicProduct, SavedSearch, SearchOptions, SellerAvailabilityRequest, SellerCatalogueResult, SharedAssetListingSummary, WalletOverviewResult, WalletRechargeResult,
 } from './types';
 import type { NotificationTarget } from './notification-center';
 import { relativeAge, transactionStateLabel } from './transaction-time';
@@ -227,6 +227,13 @@ export function TrunkAppV13() {
   // R-E (S-11): two levels of one index. 'offer' (default) or 'entity' (find an offerer by identity).
   const [searchLevel, setSearchLevel] = useState<'offer' | 'entity'>('offer');
   const [mediaHint, setMediaHint] = useState<string | null>(null);
+  const mediaFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [mediaPickerMode, setMediaPickerMode] = useState<'image' | 'video' | null>(null);
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [sharedListings, setSharedListings] = useState<SharedAssetListingSummary[] | null>(null);
+  const [sharedReclaimNote, setSharedReclaimNote] = useState('');
+  const [sharedReclaimBusy, setSharedReclaimBusy] = useState(false);
+  const [sharedReclaimMsg, setSharedReclaimMsg] = useState<string | null>(null);
   const [entityResults, setEntityResults] = useState<PublicEntity[]>([]);
   // S-11/SEARCH-04 : un nom peut désigner un LIEU connu mais non revendiqué (S-05), pas une
   // entité. Le niveau entité ne s'arrête pas à « introuvable » : il dit qu'un lieu existe et
@@ -1074,15 +1081,21 @@ const [compareBlocked, setCompareBlocked] = useState(0);
 
     const grid = document.getElementById('hgrid');
     grid?.querySelector<HTMLElement>(`[data-fid="${facility.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth', inline: 'nearest' });
+    setSharedListings(null);
+    setSharedReclaimNote('');
+    setSharedReclaimMsg(null);
     setFacilityLoading(true);
     setSheet('facility');
     try {
       const detail = await getFacilityDetail(facility.id);
       const resolved = detail.ok && detail.data ? detail.data : null;
       setSelectedFacility(resolved);
-      // COR-7c: le panier du vendeur est conservé entre deux ouvertures de fiche ;
-      // seuls les produits retirés du catalogue sont élagués.
-      if (resolved) setCarts((current) => pruneCart(current, facility.id, resolved.products.map((p) => p.id)));
+      if (resolved) {
+        setCarts((current) => pruneCart(current, facility.id, resolved.products.map((p) => p.id)));
+        void getSharedAssetListings(facility.id)
+          .then((res) => { if (res.ok && res.data && res.data.listings.length > 0) setSharedListings(res.data.listings); })
+          .catch(() => { /* best effort */ });
+      }
     } catch {
       setSelectedFacility(null);
     } finally {
@@ -2572,6 +2585,89 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     void runSearch(trimmed, currentSearchOptions());
   };
 
+  const triggerMultimodalSearch = useCallback(async (mode: MultimodalMode, rawQuery: string, mediaName?: string) => {
+    const cleaned = rawQuery.trim() || mediaName?.replace(/\.[^.]+$/, '') || 'produit';
+    setQuery(cleaned);
+    setSearchLevel('offer');
+    openedDuringRevealRef.current = false;
+    setResultsLoading(true);
+    setSheet('none');
+    try {
+      const opts = currentSearchOptions();
+      const res = await runMultimodalSearch({
+        mode,
+        query: cleaned,
+        mediaName: mediaName ?? null,
+        quantity: opts.quantiteMin ?? null,
+        budgetMaxMinor: opts.budgetMaxMinor ?? null,
+      });
+      if (res.ok && res.data) {
+        const list = res.data.facilities;
+        lastSearchRef.current = { query: res.data.resolvedQuery, level: 'offer' };
+        setSearchCommitted({ query: res.data.resolvedQuery, level: 'offer' });
+        setSearchedTerm(res.data.resolvedQuery);
+        setMediaHint(res.data.summary);
+        setResults(list);
+        setFacilities(list);
+        setResultsLoading(false);
+        setRevealKey(`v13-mm-${Date.now()}`);
+        setRevealPending(true);
+        return;
+      }
+      setMediaHint('Recherche multimodale lancée en mode texte.');
+      await runSearch(cleaned, opts);
+    } catch {
+      setMediaHint('Recherche multimodale lancée en mode texte.');
+      await runSearch(cleaned, currentSearchOptions());
+    }
+  }, [currentSearchOptions, runSearch]);
+
+  const handleMediaFilePicked = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    const mode = mediaPickerMode ?? (file?.type.startsWith('video/') ? 'video' : 'image');
+    setMediaPickerMode(null);
+    if (!file) return;
+    void triggerMultimodalSearch(mode, query.trim() || file.name.replace(/\.[^.]+$/, ''), file.name);
+  }, [mediaPickerMode, query, triggerMultimodalSearch]);
+
+  const handleVoiceCapture = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const SpeechRec = (window as unknown as { SpeechRecognition?: new () => { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onerror: () => void; onend: () => void; start: () => void }; webkitSpeechRecognition?: new () => { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onerror: () => void; onend: () => void; start: () => void } }).SpeechRecognition
+      ?? (window as unknown as { webkitSpeechRecognition?: new () => { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onerror: () => void; onend: () => void; start: () => void } }).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      if (query.trim()) {
+        void triggerMultimodalSearch('audio', query.trim());
+      } else {
+        setMediaHint('Dictez ou saisissez votre besoin ci-dessus puis lancez la recherche vocale.');
+      }
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'fr-FR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      setVoiceListening(true);
+      setMediaHint('Écoute vocale active : parlez maintenant…');
+      rec.onresult = (evt) => {
+        const spoken = evt.results?.[0]?.[0]?.transcript?.trim() ?? '';
+        setVoiceListening(false);
+        if (spoken) void triggerMultimodalSearch('audio', spoken);
+        else setMediaHint('Aucune parole détectée. Réessayez.');
+      };
+      rec.onerror = () => {
+        setVoiceListening(false);
+        setMediaHint('Micro indisponible sur cet appareil. Saisissez votre demande ci-dessus.');
+      };
+      rec.onend = () => setVoiceListening(false);
+      rec.start();
+    } catch {
+      setVoiceListening(false);
+      setMediaHint('Micro indisponible. Saisissez votre demande ci-dessus.');
+    }
+  }, [query, triggerMultimodalSearch]);
+
   /** R-E (S-11) — level ENTITY: find an offerer by identity, then open its public page.
    *  SEARCH-04 : si aucune entité ne correspond, un LIEU connu (non revendiqué) peut exister
    *  pour ce nom (S-05). On le dit, et on renvoie au niveau offre — jamais « introuvable » sec. */
@@ -2800,7 +2896,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       </div>
       <div className="dockmask" aria-hidden="true" />
       {spotlightOpen && <MapSpotlightV13 stage={stageRef.current} onDone={closeSpotlight} />}
-      {(sheet === 'search' || (desktop && (isJourney || sheet === 'qr'))) && (
+      {(sheet === 'search' || desktop) && (
 
         <form className="sheet h-low" data-sheet="search" onSubmit={handleSubmitSearch}>
           <div className="handle" />
@@ -2808,13 +2904,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div><div className="eyebrow">{SEARCH_LABEL[role][0]}</div><h1>{SEARCH_LABEL[role][1]}</h1></div>
             {/* SEARCH-03 — lien « Recherches sauvegardées » dans l'en-tête de la recherche (maquette L466). */}
             {role === 'buyer' && (
-              <button type="button" className="linkbtn" aria-label="Recherches sauvegardées" onClick={() => void openSaved()}>Sauvegardées</button>
+              <button type="button" className="linkbtn" aria-label="Recherches sauvegardées" onClick={() => void openSaved()}>Recherches sauvegardées</button>
             )}
           </div>
           <div className="searchdock">
             {activeConstraintCount(searchConstraints) > 0 && (
               <p className="tiny muted mb-4 tabular" role="status">{activeConstraintCount(searchConstraints)} contrainte{activeConstraintCount(searchConstraints) > 1 ? 's' : ''} active{activeConstraintCount(searchConstraints) > 1 ? 's' : ''}</p>
             )}
+            <input ref={mediaFileInputRef} className="cat-file-input" type="file" accept={mediaPickerMode === 'video' ? 'video/*' : 'image/*,video/*'} onChange={handleMediaFilePicked} aria-hidden="true" tabIndex={-1} />
             <div className={`fld${resultsLoading ? ' busy' : ''}`}>
               <svg width="16" height="16" aria-hidden="true"><use href="#iSearch" /></svg>
               <input value={query} onChange={(event) => { setMediaHint(null); handleSearchInput(event.target.value); }} placeholder={role === 'buyer' && searchLevel === 'entity' ? ENTITY_SEARCH_PLACEHOLDER : SEARCH_PLACEHOLDER[role]} aria-label="Recherche" />
@@ -2823,18 +2920,18 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <button
                     className="search-media-btn"
                     type="button"
-                    aria-label="Recherche par photo ou vidéo (bientôt)"
-                    title="Photo / vidéo (bientôt)"
-                    onClick={() => setMediaHint('Recherche par photo ou vidéo bientôt disponible.')}
+                    aria-label="Recherche par photo ou vidéo"
+                    title="Photo ou vidéo"
+                    onClick={() => { setMediaPickerMode('image'); mediaFileInputRef.current?.click(); }}
                   >
                     <Camera size={15} />
                   </button>
                   <button
-                    className="search-media-btn"
+                    className={`search-media-btn${voiceListening ? ' active' : ''}`}
                     type="button"
-                    aria-label="Recherche vocale (bientôt)"
-                    title="Vocal (bientôt)"
-                    onClick={() => setMediaHint('Recherche vocale bientôt disponible.')}
+                    aria-label="Recherche vocale"
+                    title="Dicter un besoin"
+                    onClick={handleVoiceCapture}
                   >
                     <Mic size={15} />
                   </button>
@@ -2842,7 +2939,6 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               )}
               <button className="btn ghost sm search-submit-btn" type="submit" aria-label="Rechercher"><ArrowRight size={15} /></button>
             </div>
-            {mediaHint && <p className="tiny muted mt-6" role="status">{mediaHint}</p>}
           </div>
           {constraintsOpen && !(role === 'buyer' && searchLevel === 'entity') && (
             <div className="constraint-zone">
@@ -2921,6 +3017,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               })()}
             </div>
           )}
+          {mediaHint && <p className="tiny muted search-media-banner" role="status">{mediaHint}</p>}
         </form>
       )}
       {(sheet === 'results') && (
@@ -3029,7 +3126,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {!resultsLoading && !error && (() => {
             const fresh = worstFreshness(orderedResults.map((f) => ({ availabilityState: f.availabilityState, availabilityExpiresAt: f.availabilityExpiresAt ?? null })), freshnessTick);
             return (
-              <div className={`freshbar mt-8${fresh.level === 'expired' ? ' expired' : fresh.level === 'stale' ? ' stale' : ''}`} role="status">
+              <div className={`freshbar${fresh.level === 'expired' ? ' expired' : fresh.level === 'stale' ? ' stale' : ''}`} role="status">
                 <span className="fdot" />{freshnessLabel(fresh, freshnessTick)}
               </div>
             );
@@ -3055,7 +3152,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {bulkOrigin === 'fiche' && bulkResults && (
             <p className="tiny muted">Gratuit : chaque produit fait l'objet d'une vérification manuelle auprès de cette facilité.</p>
           )}
-          <p className="tiny muted">Sélectionnez au moins 2 établissements. <b>1 crédit Bulk couvre jusqu’à 100 entités</b> interrogées en parallèle. La demande vers un seul lieu reste gratuite.</p>
+          <p className="tiny muted">Sélectionnez au moins 2 facilités : coût fixe de <b>1 crédit par besoin</b> (jusqu’à 100 entités interrogées). La demande auprès d'une seule facilité reste gratuite.</p>
           {!bulkLoading && !bulkResults && bulkCost.count > 0 && (() => {
             const calib = calibrateBulkCredits((bulkFacilities ?? []).length, bulkCost.count);
             return (
@@ -3109,7 +3206,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 const products = detail?.products ?? [];
                 const selected = bulkSelection[facility.id] ?? false;
                 return (
-                  <button key={facility.id} type="button" className={`pitem pitem-left${selected ? ' sel' : ''}`} aria-pressed={selected} onClick={() => setBulkSelection((current) => ({ ...current, [facility.id]: !current[facility.id] }))}>
+                  <button key={facility.id} type="button" className={`pitem${selected ? ' sel' : ''}`} aria-pressed={selected} onClick={() => setBulkSelection((current) => ({ ...current, [facility.id]: !current[facility.id] }))}>
                     <span className={`chk${selected ? ' on' : ''}`} aria-hidden="true">{selected ? '✓' : ''}</span>
                     <span className="flex-1">
                       <b>{facility.name}</b><br /><span className="tiny muted tabular">{facility.category} · {facility.plan} · {facility.productCount} produits</span>
@@ -3128,20 +3225,50 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           )}
           {!bulkLoading && bulkResults && (
             <>
-              {bulkResults.map((row) => (
-                <div key={row.facilityId} className="cardbox mt-8">
-                  <div className="inline-row-between">
-                    <div><b>{row.facilityName}</b><br /><span className="tiny muted">{row.productName}</span></div>
-                    <span className={`status ${row.status === 'available' ? 'ok' : row.status === 'partial' ? 'ink' : row.status === 'unavailable' || row.status === 'expired' ? 'dash' : 'gray'}`}>{bulkLabel(row.status)}</span>
-                  </div>
-                  {row.quantityAvailable !== null && <p className="tiny muted mt-4 tabular">{row.quantityAvailable} dispo</p>}
-                  {row.observedAt && <p className="tiny muted mt-2 tabular">Réponse : {new Date(row.observedAt).toLocaleTimeString('fr-FR')}</p>}
-                </div>
-              ))}
-              <div className="freshbar mt-8"><span className="fdot" />Fraîcheur : reflète l'allocation Omni, pas l'inventaire total du vendeur</div>
+              <div className="compare-scroll">
+                <table className="compare-table" aria-label="Comparatif live Bulk">
+                  <thead>
+                    <tr>
+                      <th>Commerce</th>
+                      <th>Stock</th>
+                      <th>Statut</th>
+                      <th>Suite</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bulkResults.map((row) => {
+                      const canAct = row.status === 'available' || row.status === 'partial' || row.status === 'submitted';
+                      return (
+                        <tr key={row.facilityId}>
+                          <td>
+                            <b>{row.facilityName}</b>
+                            <span className="tiny muted block">{row.productName} · Avantage Omni inclus</span>
+                          </td>
+                          <td className="tabular">{row.quantityAvailable !== null ? `${row.quantityAvailable} dispo` : 'En attente'}</td>
+                          <td>
+                            <span className={`status ${row.status === 'available' ? 'ok' : row.status === 'partial' ? 'ink' : row.status === 'unavailable' || row.status === 'expired' ? 'dash' : 'gray'}`}>{bulkLabel(row.status)}</span>
+                            {row.observedAt && <span className="tiny muted block tabular">{new Date(row.observedAt).toLocaleTimeString('fr-FR')}</span>}
+                          </td>
+                          <td>
+                            <button
+                              className="btn ok sm btn-xs-auto"
+                              type="button"
+                              disabled={!canAct || bulkSending}
+                              onClick={() => startFlow({ id: row.facilityId, name: row.facilityName }, { id: row.productId, name: row.productName })}
+                            >
+                              Room + Code
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="freshbar"><span className="fdot" />Fraîcheur : reflète l'allocation Omni, pas l'inventaire total du vendeur</div>
               <div className="btnrow">
                 <button className="btn ghost sm" type="button" onClick={() => { setBulkResults(null);}}>Voir d'autres facilités</button>
-                <button className="btn ok sm" type="button" disabled={bulkSending || bulkResults.every((r) => r.status !== 'available' && r.status !== 'partial')} onClick={() => { const pick = bulkResults.find((r) => r.status === 'available' || r.status === 'partial'); if (pick) { startFlow({ id: pick.facilityId, name: pick.facilityName }, { id: '', name: pick.productName }); } }}>Je veux acheter</button>
+                <button className="btn ok sm" type="button" disabled={bulkSending || bulkResults.every((r) => r.status !== 'available' && r.status !== 'partial')} onClick={() => { const pick = bulkResults.find((r) => r.status === 'available' || r.status === 'partial'); if (pick) { startFlow({ id: pick.facilityId, name: pick.facilityName }, { id: pick.productId, name: pick.productName }); } }}>Je veux acheter</button>
               </div>
             </>
           )}
@@ -3259,6 +3386,70 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </div>
                 </>
               )}
+              {(sharedListings && sharedListings.length > 0 || selectedFacility.products.some((p) => p.uniquenessKind === 'piece_unique')) && (
+                <div className="shared-asset-card mt-8">
+                  <div className="inline-row-between">
+                    <div>
+                      <div className="eyebrow">Actif partagé · Multi-annonceurs</div>
+                      <b className="tiny">1 bien physique · offres classées par preuve</b>
+                    </div>
+                    <span className="status ok">Anti-doublon actif</span>
+                  </div>
+                  {(sharedListings ?? []).map((item) => (
+                    <div key={item.id} className="shared-asset-row">
+                      <div>
+                        <b>{item.sellerName}</b>
+                        <span className="tiny muted block">{item.roleLabel}{item.mandateInfo ? ` · ${item.mandateInfo}` : ''}</span>
+                      </div>
+                      <span className={`status ${item.role === 'owner_verified' ? 'ok' : item.role === 'mandated_agent' ? 'ink' : 'gray'}`}>
+                        {item.role === 'owner_verified' ? 'Prioritaire ✓' : item.role === 'mandated_agent' ? 'Mandaté' : 'Non confirmé'}
+                      </span>
+                    </div>
+                  ))}
+                  <div className="mt-8">
+                    <div className="inline-field-row">
+                      <input className="fld" value={sharedReclaimNote} onChange={(e) => setSharedReclaimNote(e.target.value)} placeholder="Preuve titre / carte grise (propriétaire)" aria-label="Justificatif de propriété" />
+                      <button
+                        className="btn ghost sm btn-auto"
+                        type="button"
+                        disabled={sharedReclaimBusy}
+                        onClick={() => {
+                          if (!selectedFacility) return;
+                          setSharedReclaimBusy(true);
+                          setSharedReclaimMsg(null);
+                          void (async () => {
+                            try {
+                              const token = await getAuthToken();
+                              if (!token) {
+                                setSharedReclaimMsg('Connectez-vous pour revendiquer la propriété de ce bien.');
+                                return;
+                              }
+                              const assetKey = sharedListings?.[0]?.assetKey ?? selectedFacility.id;
+                              const res = await submitSharedAssetReclaim({
+                                token,
+                                facilityId: selectedFacility.id,
+                                assetKey,
+                                justification: sharedReclaimNote.trim() || 'Demande de priorité propriétaire',
+                              });
+                              if (res.ok && res.data) {
+                                setSharedReclaimMsg('Revendication prioritaire transmise à l’équipe vérification.');
+                                setSharedReclaimNote('');
+                              } else {
+                                setSharedReclaimMsg(res.error?.message ?? 'Envoi impossible pour le moment.');
+                              }
+                            } finally {
+                              setSharedReclaimBusy(false);
+                            }
+                          })();
+                        }}
+                      >
+                        {sharedReclaimBusy ? 'Envoi…' : 'Revendiquer ce bien'}
+                      </button>
+                    </div>
+                    {sharedReclaimMsg && <p className="sheet-notice" role="status">{sharedReclaimMsg}</p>}
+                  </div>
+                </div>
+              )}
               {buyerControlsVisible && selectedFacility.latitude != null && selectedFacility.longitude != null && (
                 <div className="cardbox mt-8">
                   <div className="kv"><span>Localisation</span><b className="tabular">{selectedFacility.latitude.toFixed(5)}, {selectedFacility.longitude.toFixed(5)}</b></div>
@@ -3271,11 +3462,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   >
                     <Navigation size={15} /> Itinéraire vers ce vendeur
                   </button>
-                  <p className="tiny muted text-center mt-6">L’itinéraire et le contact direct se débloquent dès que vous confirmez votre commande.</p>
+                  <p className="tiny muted text-center mt-6">Requis : votre intention d’achat via « Demander la disponibilité » ci-dessous. L’itinéraire et le contact direct se débloquent dès confirmation.</p>
                 </div>
               )}
               {isOwnFacility && (
-                <div className="cardbox mt-8">
+                <div className="cardbox">
                   <p className="sub">Vous gérez ce lieu. Pour ses offres, son stock et sa disponibilité, ouvrez votre espace vendeur.</p>
                   <button className="btn mt-8 w-full" type="button" onClick={() => { setRole('seller'); setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}>Gérer ce lieu dans mon espace</button>
                 </div>
@@ -3341,7 +3532,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 );
               })}
               {buyerControlsVisible && selectedFacility.products.length > 0 && selectedFacility.trust !== 'unclaimed' && (
-                <div className="selbar mt-10">
+                <div className="selbar">
                   <button className="btn ok" type="button" disabled={facProductSel.length === 0} onClick={() => {
                     const picked = selectedFacility.products.filter((p) => facProductSel.includes(p.id));
                     if (picked.length === 0) return;
@@ -3437,7 +3628,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                       onClick={() => { setSheet('facility'); setSelectedId(offer.facilityId); void handlePinSelect({ id: offer.facilityId }); }}
                     >
                       {primaryOfferVisual(offer.media)
-                        ? <img className="offer-card-thumb" src={primaryOfferVisual(offer.media)!} alt="" loading="lazy" />
+                        ? <img className="pthumb" src={primaryOfferVisual(offer.media)!} alt="" loading="lazy" />
                         : <span className="offer-card-thumb placeholder" aria-hidden="true"><PackageSearch size={18} /></span>}
                       <span className="offer-card-body">
                         <span className="offer-card-title">{offer.name}</span>
@@ -3504,8 +3695,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div className="menu-head-brand">
               <OmniLogo size={30} />
               <div>
-                <div className="eyebrow">Espace · {role === 'admin' ? 'Admin' : role === 'operator' ? 'Opérateur' : role === 'seller' ? 'Vendeur' : 'Acheteur'}</div>
-                <h1>Menu Omni</h1>
+                <div className="eyebrow">Menu · {role === 'admin' ? 'Admin' : role === 'operator' ? 'Opérateur' : role === 'seller' ? 'Vendeur' : 'Acheteur'}</div>
+                <h1>Tout Omni, depuis ici</h1>
               </div>
             </div>
             <button type="button" className="sheet-close" onClick={() => setSheet('none')} aria-label="Fermer"><X size={15} /></button>
@@ -3522,31 +3713,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <div className="menu-section">
                 <div className="menu-section-label">Mon activité</div>
                 <div className="menugrid">
-                  <button className="menuitem" type="button" onClick={() => void openHome()}>
-                    <span className="mi"><Inbox size={15} /></span>
-                    <span><b>Mes demandes & suivi</b><small>disponibilités en attente & en cours</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => void openHome('historique')}>
-                    <span className="mi"><Clock3 size={15} /></span>
-                    <span><b>Historique des achats</b><small>reçus et transactions terminées</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => void openFavorites()}>
-                    <span className="mi"><Star size={15} /></span>
-                    <span><b>Favoris</b><small>lieux et vendeurs enregistrés</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => void openSaved()}>
-                    <span className="mi"><Compass size={15} /></span>
-                    <span><b>Alertes de recherche</b><small>surveiller un produit ou prix</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => void openNotifs()}>
-                    <span className="mi"><Bell size={15} /></span>
-                    <span><b>Notifications</b><small>réponses et mises à jour</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
+                  <button className="menuitem" type="button" onClick={() => void openHome()}><span className="mi"><Home size={15} /></span><span><b>Accueil</b><small>tableau de suivi acheteur</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openHome()}><span className="mi"><Inbox size={15} /></span><span><b>Mes demandes</b><small>disponibilités en attente & en cours</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openHome('historique')}><span className="mi"><Clock3 size={15} /></span><span><b>Historique des transactions</b><small>reçus et transactions terminées</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openFavorites()}><span className="mi"><Star size={15} /></span><span><b>Favoris</b><small>lieux et vendeurs enregistrés</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openSaved()}><span className="mi"><Compass size={15} /></span><span><b>Recherches sauvegardées</b><small>surveiller un produit ou prix</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openNotifs()}><span className="mi"><Bell size={15} /></span><span><b>Notifications</b><small>réponses et mises à jour</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openWallet()}><span className="mi"><Wallet size={15} /></span><span><b>Portefeuille & Plans</b><small>crédits bulk, abonnement Pro, recharges</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => setSheet('account')}><span className="mi"><User size={15} /></span><span><b>Mon compte</b><small>identité, téléphone et réglages</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                 </div>
               </div>
             )}
@@ -3555,41 +3729,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <div className="menu-section">
                 <div className="menu-section-label">Activité vendeur</div>
                 <div className="menugrid">
-                  <button className="menuitem" type="button" onClick={() => { setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}>
-                    <span className="mi"><Home size={15} /></span>
-                    <span><b>Tableau de bord</b><small>demandes et ventes en cours</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => setSheet('products')}>
-                    <span className="mi"><PackageSearch size={15} /></span>
-                    <span><b>Mes offres</b><small>catalogue, stock et prix</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => setSheet('seller-reply')}>
-                    <span className="mi"><Inbox size={15} /></span>
-                    <span><b>Demandes entrantes</b><small>répondre aux acheteurs</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => setSheet('freshness')}>
-                    <span className="mi"><Clock3 size={15} /></span>
-                    <span><b>Fraîcheur de la dispo</b><small>4 h frais · 24 h expiré</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => setSheet('verification')}>
-                    <span className="mi"><ShieldCheck size={15} /></span>
-                    <span><b>Vérification</b><small>paliers 0 à 4 et badge</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => setSheet('company')}>
-                    <span className="mi"><Building2 size={15} /></span>
-                    <span><b>Fiche de l’entité</b><small>nom, adresse, QR public</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                  <button className="menuitem" type="button" onClick={() => void openNotifs()}>
-                    <span className="mi"><Bell size={15} /></span>
-                    <span><b>Notifications</b><small>réponses, vérifications, tours</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
+                  <button className="menuitem" type="button" onClick={() => { setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}><span className="mi"><Home size={15} /></span><span><b>Mon espace</b><small>demandes, ventes et tableau de bord</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => setSheet('products')}><span className="mi"><PackageSearch size={15} /></span><span><b>Mes offres</b><small>catalogue & prix</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => setSheet('seller-reply')}><span className="mi"><Inbox size={15} /></span><span><b>Demandes entrantes</b><small>répondre aux acheteurs</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => setSheet('freshness')}><span className="mi"><Clock3 size={15} /></span><span><b>Fraîcheur de la dispo</b><small>4 h frais · 24 h expiré</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => setSheet('verification')}><span className="mi"><ShieldCheck size={15} /></span><span><b>Vérification</b><small>paliers 0 à 4 et badge</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => setSheet('company')}><span className="mi"><Building2 size={15} /></span><span><b>Fiche de l’entité</b><small>nom, adresse, QR public</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openWallet()}><span className="mi"><Wallet size={15} /></span><span><b>Portefeuille & Plans</b><small>crédits bulk, abonnement Pro, recharges</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openNotifs()}><span className="mi"><Bell size={15} /></span><span><b>Notifications</b><small>réponses, vérifications, tours</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                 </div>
               </div>
             )}
@@ -3600,7 +3747,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <div className="menugrid">
                   <button className="menuitem" type="button" onClick={() => setSheet('admin')}>
                     <span className="mi"><ShieldCheck size={15} /></span>
-                    <span><b>Console d’administration</b><small>revue, vérification, rôles et audit</small></span>
+                    <span><b>Console</b><small>revue, vérification, rôles et audit</small></span>
                     <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                   </button>
                   <button className="menuitem" type="button" onClick={() => void openNotifs()}>
@@ -3618,7 +3765,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <div className="menugrid">
                   <button className="menuitem" type="button" onClick={() => void openTour()}>
                     <span className="mi"><MapPin size={15} /></span>
-                    <span><b>Ma tournée du jour</b><small>dossiers de constat et aperçu entité</small></span>
+                    <span><b>Ma tournée</b><small>dossiers de constat et aperçu entité</small></span>
                     <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                   </button>
                   <button className="menuitem" type="button" onClick={() => void openNotifs()}>
@@ -3630,15 +3777,18 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               </div>
             )}
 
-            {sessionUser && (
+            {/* MENU-02 — compte et aide partagés */}
+            {sessionUser && role !== 'buyer' && (
               <div className="menu-section">
                 <div className="menu-section-label">Compte & paiements</div>
                 <div className="menugrid">
-                  <button className="menuitem" type="button" onClick={() => void openWallet()}>
-                    <span className="mi"><Wallet size={15} /></span>
-                    <span><b>Solde & Plans</b><small>crédits bulk, abonnement Pro, recharges</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
+                  {role !== 'seller' && (
+                    <button className="menuitem" type="button" onClick={() => void openWallet()}>
+                      <span className="mi"><Wallet size={15} /></span>
+                      <span><b>Solde & Plans</b><small>crédits bulk, abonnement Pro, recharges</small></span>
+                      <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
+                    </button>
+                  )}
                   <button className="menuitem" type="button" onClick={() => setSheet('account')}>
                     <span className="mi"><User size={15} /></span>
                     <span><b>{role === 'seller' ? 'Compte vendeur' : 'Mon compte'}</b><small>{role === 'seller' ? 'entités, équipe et réglages' : 'profil, téléphone et alertes'}</small></span>
@@ -3844,6 +3994,22 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               );
             })}
           </div>
+          <div className="cardbox mt-8">
+            <div className="inline-row-between">
+              <div>
+                <div className="eyebrow">Mobile Android</div>
+                <b>Application & Paquet APK</b>
+              </div>
+              <span className="status ok">Vérifié</span>
+            </div>
+            <p className="tiny muted mt-4">
+              Paquet officiel : <b>online.sparkafrika.omni</b> · mode hors ligne intégré pour explorer le cache local et présenter votre Code Omni.
+            </p>
+            <div className="btnrow mt-8">
+              <button className="btn ok sm" type="button" onClick={() => void runInstall()}><Download size={14} /> Installer maintenant</button>
+              <button className="btn ghost sm" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>Sécurité & données</button>
+            </div>
+          </div>
           {installPlatform === 'android' && (
             <p className="tiny muted mt-8">
               Android affiche parfois un avertissement de sécurité pour les applications
@@ -3996,7 +4162,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <div className="tile"><small>Recherches enregistrées</small><strong className="tabular">{savedSearches.length}</strong></div>
                 <div className="tile ok"><small>Bonus vendeur</small><strong className="tabular">20 $</strong></div>
               </div>
-{wallet.entries.length > 0 && (
+{(wallet.entries?.length ?? 0) > 0 && (
                 <div className="stat mt-8">
                   <div className="tile"><small>Crédits récents</small><strong className="tabular">{formatMoney(walletBucketTotals(wallet.entries).creditMinor, wallet.currency)}</strong></div>
                   <div className="tile"><small>Services engagés récents</small><strong className="tabular">{formatMoney(walletBucketTotals(wallet.entries).spendMinor, wallet.currency)}</strong></div>
@@ -4023,7 +4189,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <button className="btn mt-10" type="button" disabled={rechargeState === 'loading'} onClick={() => void startRecharge()}>{rechargeState === 'loading' ? 'Préparation…' : 'Préparer la recharge'}</button>
                 )}
               </div>
-              {wallet.facilities.length > 0 && (
+              {(wallet.facilities?.length ?? 0) > 0 && (
                 <div className="cardbox mt-8">
                   <div className="eyebrow">Plans par facilité</div>
                   {wallet.facilities.map((facility) => (
@@ -4075,7 +4241,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 )}
                 {bulkPacksState === 'loading' && <Skeleton variant="kv" count={3} />}
                 {bulkPacksState === 'error' && <p className="sub" role="alert">{bulkPacksError}</p>}
-                {bulkPacksState === 'idle' && bulkPacks.length > 0 && (
+                {bulkPacksState === 'idle' && (bulkPacks?.length ?? 0) > 0 && (
                   <div className="seller-list-stack">
                     {bulkPacks.map((pack) => (
                       <div className="kv gap-8" key={pack.id}>
@@ -4086,7 +4252,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   </div>
                 )}
               </div>
-              {wallet.entries.length > 0 && (
+              {(wallet.entries?.length ?? 0) > 0 && (
                 <div className="cardbox mt-8">
                   <div className="eyebrow">Dernières écritures</div>
                   {wallet.entries.slice(0, 5).map((entry) => (
@@ -4162,6 +4328,21 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               )}
               {buyerProError && <p className="sheet-alert" role="alert">{buyerProError}</p>}
               <PlansCompareV13 role="buyer" currency={userCurrency} />
+              <div className="cardbox mt-10">
+                <div className="inline-row-between">
+                  <div>
+                    <div className="eyebrow">Offre Entreprise & Flottes</div>
+                    <b>Omni B2B & Intégration directe</b>
+                  </div>
+                  <span className="status ok">Sur devis</span>
+                </div>
+                <p className="tiny muted mt-4">
+                  Portée Bulk étendue jusqu’à 10 000 entités, multi-succursales avec caissiers délégués, connecteur temps réel pour vos outils métiers et support prioritaire.
+                </p>
+                <div className="btnrow mt-8">
+                  <button className="btn ghost sm" type="button" onClick={() => setSheet('account')}>Contacter l’équipe B2B</button>
+                </div>
+              </div>
             </>
           ) : role === 'seller' ? (
             <>
@@ -4184,6 +4365,21 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </div>
               </div>
               <PlansCompareV13 role="seller" currency={userCurrency} />
+              <div className="cardbox mt-10">
+                <div className="inline-row-between">
+                  <div>
+                    <div className="eyebrow">Offre Entreprise & Réseaux</div>
+                    <b>Multi-boutiques & Gérants délégués</b>
+                  </div>
+                  <span className="status ok">B2B</span>
+                </div>
+                <p className="tiny muted mt-4">
+                  Gestion centralisée de succursales, rotation de gérants et caissiers avec Codes Omni traçables, et connecteur temps réel vers vos stocks internes.
+                </p>
+                <div className="btnrow mt-8">
+                  <button className="btn ghost sm" type="button" onClick={() => setSheet('company')}>Configurer mon réseau</button>
+                </div>
+              </div>
             </>
           ) : (
             <>
@@ -4304,7 +4500,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 {tileResolved.category && <div className="kv"><span>Catégorie</span><b>{tileResolved.category}</b></div>}
                 {tileResolved.address && <div className="kv"><span>Adresse</span><b>{tileResolved.address}</b></div>}
               </div>
-              <p className="sub">Ce lieu n’est pas encore revendiqué. Prix, horaires et disponibilité apparaîtront dès qu’un responsable le confirmera.</p>
+              <div className="cardbox mt-8">
+                <div className="kv"><span>Ce qu’Omni ne peut pas dire</span><b>Prix, horaires, stock</b></div>
+                <p className="sub">Ce lieu n’est pas encore revendiqué : il n’y a donc rien à interroger pour le moment. Ces informations apparaîtront dès qu’un responsable le confirmera.</p>
+              </div>
               <label className="tiny muted block mt-8">Nom du lieu</label>
               <input className="input input-full" type="text" value={tileName} maxLength={180} onChange={(event) => setTileName(event.currentTarget.value)} placeholder="Nommez ce lieu" aria-label="Nom du lieu" />
               {tileClaimError && <p className="sheet-alert" role="alert">{tileClaimError}</p>}

@@ -83,7 +83,7 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
    s'enroulait (`flex-wrap:wrap` + `max-width:220px`) et « Ambulants » tombait seul en
    dessous. On garde une seule ligne ; les chips rétrécissent leur rembourrage plutôt que
    de passer à la ligne. */
-.filterrail{position:absolute;left:12px;top:50px;display:flex;gap:6px;z-index:6;flex-wrap:nowrap;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:2px 0}
+.filterrail{position:absolute;left:12px;top:108px;display:flex;gap:6px;z-index:6;flex-wrap:nowrap;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;padding:2px 0}
 .filterrail::-webkit-scrollbar{display:none}
 .fchip{background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:999px;padding:7px 12px;min-height:34px;font-size:11.5px;font-weight:700;box-shadow:var(--sh-sm);color:var(--ink);cursor:pointer;white-space:nowrap;flex:none;display:inline-flex;align-items:center;transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease)}
 .fchip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -169,12 +169,12 @@ h1,h2,h3,p{margin:0}h1{font-size:19px;letter-spacing:-.025em;line-height:1.2}h2{
 .hcard .body{padding:10px;display:grid;gap:3px;min-width:0;flex:1;align-content:start}
 .hcard .body b{font-size:12.5px;line-height:1.25;display:block;overflow-wrap:anywhere}
 .hcard .body small{font-size:10.5px;line-height:1.35;color:var(--ink-soft);overflow-wrap:anywhere}
-.hcard .body .pr{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;margin-top:4px;font-size:12px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;min-width:0}
+.hcard .body .pr{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;margin-top:4px;font-size:12px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;min-width:0;max-width:100%}
 /* Responsive price + discount badge row: wraps cleanly on narrow screens (320px+).
    Accent #2e8b6f stays strictly reserved for real verified discounts from `priceDisplay`. */
-.price-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;min-width:0;font-variant-numeric:tabular-nums;line-height:1.25}
+.price-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;min-width:0;max-width:100%;font-variant-numeric:tabular-nums;line-height:1.25}
 .old{color:var(--ink-soft);text-decoration:line-through;font-weight:600;font-size:.86em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.promo{display:inline-flex;align-items:center;justify-content:center;max-width:100%;background:var(--accent);color:#fff;font-weight:800;padding:2px 7px;border-radius:999px;font-size:clamp(9px,2.4vw,10.5px);line-height:1.25;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:nowrap;flex:0 0 auto}
+.promo{display:inline-flex;align-items:center;justify-content:center;max-width:100%;background:var(--accent);color:#fff;font-weight:800;padding:2px 7px;border-radius:999px;font-size:clamp(9px,2.4vw,10.5px);line-height:1.2;letter-spacing:.01em;font-variant-numeric:tabular-nums;white-space:normal;text-align:center;overflow-wrap:anywhere;flex:0 1 auto}
 .plist{display:grid;gap:8px;margin-top:10px}
 .pitem{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:14px;background:#fff;font-size:12px;line-height:1.35;cursor:pointer;transition:border-color .15s var(--ease),background .15s var(--ease);min-width:0}
 .pitem.sel{border-color:var(--ink);background:var(--panel)}
@@ -186,11 +186,12 @@ img.pthumb{object-fit:cover;background:#ececec}
 .pitem b{overflow-wrap:anywhere}
 .pitem .pr{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:3px 6px;margin-left:auto;font-weight:800;font-size:12.5px;font-variant-numeric:tabular-nums;max-width:100%;min-width:0}
 .pitem .pr .old{font-size:10.5px}
-.pitem .pr .promo{font-size:9.5px;padding:2px 6px}
+.pitem .pr .promo{font-size:9.5px;padding:2px 6px;white-space:normal}
 .pitem small{display:block;color:var(--ink-soft);font-size:10.5px;margin-top:2px;overflow-wrap:anywhere}
 .pitem .pitem-foot{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 8px;padding-top:8px;border-top:1px solid var(--line);min-width:0}
 @media (max-width:420px){
   .pitem .pr{margin-left:0;justify-content:flex-start;flex:1 1 100%;padding-top:2px}
+  .promo,.pitem .pr .promo{font-size:9.5px;padding:2px 6px}
 }
 
 
@@ -251,7 +252,7 @@ img.pthumb{object-fit:cover;background:#ececec}
 .sheet.h-mid{max-height:80dvh}
 .sheet.hidden{display:block!important;transform:translateY(26px);opacity:0;pointer-events:none}
 .chip:active{transform:scale(.96)}
-.btn:disabled{opacity:.4;pointer-events:none}
+.btn:disabled{opacity:1;background:var(--panel);color:var(--ink-soft);border:1px solid var(--line);pointer-events:none}
 .cardbox.tap{cursor:pointer;transition:.18s var(--ease)}
 .cardbox.tap:active{transform:scale(.98)}
 .pitem:active{transform:scale(.98)}
@@ -264,7 +265,9 @@ img.pthumb{object-fit:cover;background:#ececec}
 @keyframes iconIn{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.15);opacity:1}100%{transform:scale(1);opacity:1}}
 .navpill button:active svg{transform:scale(.78)}
 .dockmask{position:absolute;left:0;right:0;bottom:0;height:118px;z-index:10;pointer-events:none;-webkit-backdrop-filter:blur(9px) saturate(160%);backdrop-filter:blur(9px) saturate(160%);-webkit-mask-image:linear-gradient(to top,#000 30%,transparent 100%);mask-image:linear-gradient(to top,#000 30%,transparent 100%);background:linear-gradient(to top,rgba(255,255,255,.82),rgba(255,255,255,0));transform:translateY(var(--ty,0px));transition:transform .38s var(--ease)}
-.selbar{position:sticky;bottom:0;margin-top:10px;padding-top:8px;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 22%)}
+.selbar{position:static;margin-top:14px;padding:12px 0 4px;border-top:1px solid var(--line);background:transparent}
+.sheet[data-sheet="facility"] .cardbox{margin-top:8px}
+#bulkList .pitem{align-items:center;width:100%;text-align:left}
 @media (min-width:1040px){
 .navpill.morph{animation:none}
 .navpill{animation:none}
@@ -272,63 +275,43 @@ img.pthumb{object-fit:cover;background:#ececec}
 /* ---------- desktop shell: left rail dock, top search bar, left journey panel, right-docked drawers, top role switch ---------- */
 body{background:#dadad7;padding:0}
 .omni-v13-stage{width:100%;height:100%;max-width:none;max-height:none;min-width:0;min-height:0;margin:0;border-radius:0;border:0;box-shadow:none}
-/* left dock (permanent sur desktop): la navpill verticale reste toujours visible; les sheets de parcours/destination occupent l'emplacement gauche à côté — le dock ne disparaît pas */
-.navpill{left:14px;right:auto;bottom:14px;top:64px;transform:translateY(var(--ty,0px));flex-direction:column;padding:8px;gap:4px;justify-content:flex-start;z-index:20}
-.navpill.morph{animation:none}
+/* left dock (permanent sur desktop): compact pill anchored at top-left; left journey panel starts at left:64px beside it */
+.navpill{left:8px;right:auto;bottom:auto;top:14px;transform:translateY(var(--ty,0px));flex-direction:column;padding:4px;gap:4px;justify-content:flex-start;z-index:24}
+.navpill.morph,.icon-in{animation:none!important}
 .navpill{animation:none}
 .navpill .center{margin:2px 0}
 .dockmask{display:none}
 /* map fills everything right of the rail + search bar */
-.mapbase{top:0;left:64px;right:0;bottom:0}
+.mapbase{top:76px;left:64px;right:0;bottom:0}
 .omni-v13-stage[data-sheet="results"] .mapbase,.omni-v13-stage[data-sheet="facility"] .mapbase,.omni-v13-stage[data-sheet="bulk"] .mapbase,.omni-v13-stage[data-sheet="compare"] .mapbase,.omni-v13-stage[data-sheet="flow"] .mapbase,.omni-v13-stage[data-sheet="seller"] .mapbase,.omni-v13-stage[data-sheet="claim"] .mapbase{left:410px;top:76px;right:0}
-/* Desktop top-left of the map. Mobile puts the legend as a thin caption at the
-   very top (y0) with the filter chips below (y50); the desktop override used to
-   force top:52 — the SAME row as the filterrail (top:50), both z-index:6, so the
-   legend ("La découverte publique est temporairement indisponible") painted OVER
-   the map filter chips and swallowed their clicks. Mirror mobile instead: legend
-   on the top line, chips below it. */
-.map-legend{top:14px;left:80px}
+.map-legend{top:82px;left:80px}
 .omni-v13-stage[data-sheet="results"] .map-legend,.omni-v13-stage[data-sheet="facility"] .map-legend,.omni-v13-stage[data-sheet="bulk"] .map-legend,.omni-v13-stage[data-sheet="compare"] .map-legend,.omni-v13-stage[data-sheet="flow"] .map-legend,.omni-v13-stage[data-sheet="seller"] .map-legend,.omni-v13-stage[data-sheet="claim"] .map-legend{left:426px}
-/* Le sélecteur de rôle passe en haut à droite : la barre de recherche occupe
-   désormais toute la largeur du contenu (maquette L238), donc une pastille
-   centrée se retrouverait sous la barre. C'est aussi ce qui supprime le
-   chevauchement « budget/quantité sur le role switcher » : la barre réserve sa
-   fin droite à la pastille et le contenu ne peut plus l'atteindre. */
 .rolepill{top:38px;right:14px;left:auto;transform:translateY(-50%);z-index:17}
-/* SWITCHER-OVERLAP — desktop : la pile passe en haut à droite. La barre de recherche
-   réserve sa fin droite (padding 152px) pour elle, donc l'alignement à droite est le
-   point sûr ; la légende reste à gauche (x80) et les catégories sous la barre (y50).
-   `.topstack .rolepill{position:static}` (base) neutralise ce positionnement absolu
-   pour l'enfant empilé, donc seule la pile est positionnée. */
-.topstack{top:14px;right:14px;left:auto;transform:none;align-items:flex-end}
+.topstack{top:14px;right:14px;left:auto;transform:none;align-items:flex-end;z-index:25}
 .topstack .rolepill{top:auto;right:auto}
+.topstack .installbanner{position:fixed;bottom:18px;left:calc(64px + (100% - 64px) / 2);top:auto;right:auto;transform:translateX(-50%);z-index:12;max-width:min(460px,calc(100vw - 104px))}
 /* SEARCH — barre permanente qui couvre la largeur du contenu (maquette L238). */
-.sheet[data-sheet="search"]{position:absolute;left:64px;right:0;top:0;bottom:auto;width:auto;height:76px;max-height:none;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 152px 14px 24px;overflow:hidden;transform:none!important;opacity:1!important;pointer-events:auto!important;display:flex!important;align-items:center;gap:16px;z-index:16}
+.sheet[data-sheet="search"]{position:absolute;left:64px;right:0;top:0;bottom:auto;width:auto;height:76px;max-height:none;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 190px 14px 18px;overflow:hidden;transform:none!important;opacity:1!important;pointer-events:auto!important;display:flex!important;align-items:center;gap:16px;z-index:16;animation:none!important;background:var(--bg)}
 .sheet[data-sheet="search"] .handle{display:none}
 .sheet[data-sheet="search"] .sheet-head{display:none}
 .sheet[data-sheet="search"] .searchdock .tiny{display:none}
 .sheet[data-sheet="search"] .chiprow{margin-top:0;flex:0 0 auto;flex-wrap:nowrap}
 .sheet[data-sheet="search"] .searchdock{margin-top:0;flex:0 0 300px}
 .sheet[data-sheet="search"] .constraint-zone{flex:1 1 auto;margin-top:0;display:flex;align-items:center;gap:14px;min-width:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%);mask-image:linear-gradient(to right,#000 calc(100% - 30px),transparent 100%)}
-/* X5-ZONE — le contenu déborde en scroll horizontal sans affordance (mesuré :
-   chips à x≥1140 + input seuil à x=942 sous le rolepill z17, hors viewport
-   jusqu'à x=1552). Le fondu signale le scroll ; le contenu reste atteignable
-   au scroll/clavier. Trade-off assumé : fondu statique même en bout de scroll. */
 .sheet[data-sheet="search"] .constraint-zone>div{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .sheet[data-sheet="search"] .constraint-zone .eyebrow{display:none}
 .sheet[data-sheet="search"] .constraint-zone .tiny{display:none}
 .sheet[data-sheet="search"] .constraint-zone .chips{flex:0 0 auto;margin-top:0;gap:6px;flex-wrap:nowrap;overflow:visible;max-height:none;align-items:center}
-/* The whole "browsing a result" journey — results, facility detail, bulk, compare, claim — shares ONE fixed slot on the left, next to the rail.It behaves exactly like the mobile single-sheet navigation, just positioned as a panel instead of a full-screen sheet. Only screens reached from the dock/menu that are NOT part of this journey (menu, account, home, wallet, plans, saved, auth) get a right-hand drawer — that distinction is the whole point: a drawer is for "a separate destination", not for "the next step of what you were already looking at". */
-.sheet[data-sheet]:not([data-sheet="search"]){position:absolute;left:64px;top:76px;bottom:0;right:auto;width:346px;height:auto;max-height:none;border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none;padding:16px 16px 20px;transform:none!important;overflow-y:auto;z-index:15}
+/* Left journey slot beside navpill (x64..410) */
+.sheet[data-sheet]:not([data-sheet="search"]){position:absolute;left:64px;top:76px;bottom:0;right:auto;width:346px;height:auto;max-height:none;border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none;padding:16px 16px 20px;transform:none!important;overflow-y:auto;z-index:15;animation:none!important;opacity:1;background:var(--bg)}
 .sheet[data-sheet]:not([data-sheet="search"]) .handle{display:none}
 .sheet[data-sheet="results"] .hgrid{display:grid!important;grid-template-columns:1fr;gap:9px;overflow:visible;margin-top:10px;scroll-snap-type:none;padding-bottom:0}
-/* S-07 — le rail suit la carte quand elle se décale (panneau gauche ouvert). */
-.filterrail{left:calc(64px + 12px)}
+/* S-07 — filterrail inside .mapbase, cleanly below top bar & legend (y14..28 relative to .mapbase) */
+.mapbase .filterrail{top:26px;left:16px;max-width:calc(100% - 32px)}
 .sheet[data-sheet="results"] .hgrid .hcard{flex:none;width:100%;scroll-snap-align:none}
 .sheet[data-sheet="results"] .btnrow{margin-top:14px}
-/* everything else (menu, account, home, wallet, plans, saved, auth, legal, profile tools) is a separate destination: unified right-hand drawer over the map */
-.sheet[data-sheet="menu"],.sheet[data-sheet="account"],.sheet[data-sheet="home"],.sheet[data-sheet="wallet"],.sheet[data-sheet="plans"],.sheet[data-sheet="saved"],.sheet[data-sheet="auth"],.sheet[data-sheet="seller"],.sheet[data-sheet="products"],.sheet[data-sheet="stockevent"],.sheet[data-sheet="offers"],.sheet[data-sheet="company"],.sheet[data-sheet="claim"],.sheet[data-sheet="admin"],.sheet[data-sheet="legal"],.sheet[data-sheet="tour"],.sheet[data-sheet="op-side"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);transform:translateX(0);z-index:18;padding:18px 22px 26px;overflow-y:auto}
-.sheet>*{animation:none!important}
+.sheet[data-sheet="menu"],.sheet[data-sheet="account"],.sheet[data-sheet="home"],.sheet[data-sheet="wallet"],.sheet[data-sheet="plans"],.sheet[data-sheet="saved"],.sheet[data-sheet="auth"],.sheet[data-sheet="seller"],.sheet[data-sheet="products"],.sheet[data-sheet="stockevent"],.sheet[data-sheet="company"],.sheet[data-sheet="claim"],.sheet[data-sheet="admin"],.sheet[data-sheet="legal"],.sheet[data-sheet="tour"],.sheet[data-sheet="op-side"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);transform:translateX(0);z-index:22;background:var(--bg);opacity:1;animation:none!important;padding:18px 22px 26px;overflow-y:auto}
+.sheet,.sheet>*{animation:none!important}
 }
 
 
@@ -348,22 +331,7 @@ body{background:#dadad7;padding:0}
 .trust.ok{color:var(--accent)}
 .trust .miss{color:var(--warn)}
 
-/* Squelettes de chargement — la forme du contenu, pas un mot.
-   Monochrome (--panel), jamais l'accent #2E8B6F (réservé à la confiance).
-   Le shimmer s'éteint sous prefers-reduced-motion (ADN comportemental obligatoire). */
-.skeleton{background:var(--panel);border-radius:6px;overflow:hidden;position:relative}
-.skeleton.sk-line{height:9px}
-.skeleton.sk-block{height:64px;border-radius:11px}
-.skeleton.sk-thumb{width:34px;height:28px;border-radius:7px}
-.skeleton.sk-hcard{flex:0 0 128px;height:96px;border-radius:13px}
-.skeleton.sk-pitem{height:42px;border-radius:11px}
-.skeleton.sk-kv{height:8px;border-radius:4px;margin:6px 0}
-.skeleton.sk-stat{height:54px;border-radius:13px}
-.sk-stack{display:flex;flex-direction:column;gap:8px}
-.sk-rail{display:flex;gap:9px;overflow:hidden}
-.sk-shimmer::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(15,15,15,.045),transparent);transform:translateX(-100%);animation:skShimmer 1.3s var(--ease) infinite}
-@keyframes skShimmer{100%{transform:translateX(100%)}}
-@media (prefers-reduced-motion: reduce){.sk-shimmer::after{animation:none;display:none}}
+/* Styles de squelettes placés en fin de fichier (monochrome sans variable d'accent) */
 
 /* Heartwood S1 — le QR de transaction. Modules sombres sur blanc (scannable) ; blanc de
    quiet-zone autour par le SVG lui-même. Monochrome, jamais l'accent. */
@@ -384,7 +352,6 @@ body{background:#dadad7;padding:0}
 .installbanner .ib-x{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;color:var(--ink-soft);flex:none}
 .installbanner .ib-x:active{background:var(--panel)}
 @media (max-width:420px){.installbanner .ib-body small{display:none}}
-@media (min-width:1040px){.installbanner{left:calc(64px + (100% - 64px) / 2)}}
 /* SWITCHER-OVERLAP (mobile) — sur écran étroit, le sélecteur centré (70px) et la rangée
    de catégories à gauche (x12→232) se recouvrent dans la bande y50→64. La pastille de rôle
    fait 52px (cible tactile 44px, mandat RSP-1) et occupe donc y14→66 : la légende et les
@@ -633,12 +600,12 @@ body{background:#dadad7;padding:0}
   .room-footer{padding-bottom:calc(88px + var(--safe-bottom, 0px))}
 }
 @media (min-width:1040px){
-  .omni-v13-stage .sheet.room-sheet[data-sheet="room"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);padding:0!important;z-index:19}
+  .omni-v13-stage .sheet.room-sheet[data-sheet="room"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);padding:0!important;z-index:22;background:var(--bg)}
   .omni-v13-stage .sheet.room-sheet .room-header{padding:16px 20px 14px}
   .omni-v13-stage .sheet.room-sheet .room-scroll{padding:16px 20px}
   .omni-v13-stage .sheet.room-sheet .room-footer{padding:12px 20px 18px}
   .omni-v13-stage .sheet.auth-sheet[data-sheet="auth"],
-  .omni-v13-stage .sheet.welcome-sheet[data-sheet="welcome"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);padding:20px 24px 28px;z-index:19}
+  .omni-v13-stage .sheet.welcome-sheet[data-sheet="welcome"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);padding:20px 24px 28px;z-index:22;background:var(--bg)}
   .omni-v13-stage .sheet.flow-sheet[data-sheet="flow"]{width:400px;padding:18px 20px 26px}
   .omni-v13-stage[data-sheet="flow"] .mapbase{left:464px}
 }
@@ -734,21 +701,21 @@ body{background:#dadad7;padding:0}
 .offer-list-modern{display:grid;gap:8px}
 .offer-card-modern{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:11px;width:100%;padding:12px;border-radius:14px;border:1px solid var(--line);background:#fff;text-align:left;cursor:pointer;transition:border-color .15s var(--ease),box-shadow .15s var(--ease);min-width:0}
 .offer-card-modern:hover{border-color:var(--ink);box-shadow:var(--sh-sm)}
-.offer-card-thumb{width:52px;height:52px;border-radius:11px;object-fit:cover;flex:none;border:1px solid var(--line);background:var(--panel)}
+.offer-card-thumb,.offer-card-modern>img.pthumb{width:52px;height:52px;border-radius:11px;object-fit:cover;flex:none;border:1px solid var(--line);background:var(--panel);display:block}
 .offer-card-thumb.placeholder{display:grid;place-items:center;color:var(--ink-soft)}
 .offer-card-body{display:grid;gap:4px;min-width:0}
 .offer-card-title{font-size:13px;font-weight:800;color:var(--ink);line-height:1.25;overflow-wrap:anywhere}
 .offer-card-badges{display:flex;flex-wrap:wrap;align-items:center;gap:5px 6px}
 .offer-card-spec{font-size:11px;color:var(--ink-soft);overflow-wrap:anywhere}
-.offer-card-price{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;font-variant-numeric:tabular-nums;min-width:0}
+.offer-card-price{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right;font-variant-numeric:tabular-nums;min-width:0;max-width:128px}
 .offer-card-price strong{font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap}
 .offer-card-old{font-size:10.5px;color:var(--ink-soft);text-decoration:line-through;white-space:nowrap}
-.offer-card-promo{display:inline-flex;align-items:center;font-size:9.5px;font-weight:800;color:#fff;background:var(--accent);padding:2px 6px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.offer-card-promo{display:inline-flex;align-items:center;justify-content:center;max-width:100%;font-size:clamp(9px,2.4vw,10px);line-height:1.2;font-weight:800;color:#fff;background:var(--accent);padding:2px 7px;border-radius:999px;white-space:normal;text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .offer-card-chevron{color:var(--ink-soft);flex:none;opacity:.7}
 @media (max-width:440px){
   .offer-card-modern{grid-template-columns:48px minmax(0,1fr);align-items:start}
-  .offer-card-thumb{width:48px;height:48px}
-  .offer-card-price{grid-column:1 / -1;flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;text-align:left;gap:4px 8px;padding-top:8px;border-top:1px solid var(--line)}
+  .offer-card-thumb,.offer-card-modern>img.pthumb{width:48px;height:48px}
+  .offer-card-price{grid-column:1 / -1;max-width:100%;flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;text-align:left;gap:4px 8px;padding-top:8px;border-top:1px solid var(--line)}
   .offer-card-chevron{display:none}
 }
 
@@ -777,9 +744,8 @@ body{background:#dadad7;padding:0}
 .legal-pilot-banner svg{color:var(--ink);flex:none;margin-top:2px}
 .legal-pilot-banner p{margin:0;font-size:11.5px;line-height:1.42;color:var(--ink-soft)}
 .legal-pilot-banner b{color:var(--ink)}
-.legal-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-top:12px;padding-bottom:2px}
-.legal-tabs::-webkit-scrollbar{display:none}
-.legal-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink-soft);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;transition:border-color .15s var(--ease),background .15s var(--ease),color .15s var(--ease)}
+.legal-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.legal-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;min-height:34px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink-soft);font-size:11.5px;font-weight:700;white-space:nowrap;cursor:pointer;transition:border-color .15s var(--ease),background .15s var(--ease),color .15s var(--ease)}
 .legal-tab:hover{border-color:var(--ink);color:var(--ink)}
 .legal-tab.active{background:var(--ink);border-color:var(--ink);color:#fff}
 .legal-card{display:grid;gap:10px;padding:14px;border-radius:16px;border:1px solid var(--line);background:#fff;margin-top:10px}
@@ -984,7 +950,41 @@ body{background:#dadad7;padding:0}
   .omni-v13-stage .sheet[data-sheet="menu"]{
     left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;
     border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);
-    padding:18px 22px 26px;transform:none!important;z-index:18;overflow-y:auto
+    padding:18px 22px 26px;transform:none!important;z-index:22;background:var(--bg);opacity:1;overflow-y:auto
   }
 }
+
+.search-media-btn.active{background:var(--ink);color:#fff}
+.search-media-banner{margin:6px 0 0;padding:7px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:11.5px;color:var(--ink)}
+.shared-asset-card{padding:12px 13px;border-radius:14px;border:1px solid var(--line);background:var(--panel);display:grid;gap:8px}
+.shared-asset-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+.rbac-strip button{cursor:pointer;border:1px solid var(--line);transition:border-color .15s var(--ease),background .15s var(--ease)}
+.geofence-banner{padding:12px 13px;border-radius:14px;border:1px solid rgba(154,103,0,.28);background:var(--warn-soft)}
+.express-finder-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.express-finder-row .fld{flex:1 1 150px;min-height:36px}
+.ledger-table{width:100%;min-width:340px;border-collapse:collapse;font-size:11.5px}
+.ledger-table th,.ledger-table td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.ledger-table thead th{background:var(--panel);font-size:10.5px;font-weight:800;color:var(--ink)}
+.omni-pin-preview-sub{display:block;font-size:10.5px;color:var(--ink-soft);margin:1px 0 3px}
+.map-proj-toggle,.map-reset-control{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;color:var(--ink);transition:background .15s var(--ease),color .15s var(--ease)}
+.map-proj-toggle:hover,.map-reset-control:hover{background:var(--panel)}
+.omni-error-fallback{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:var(--panel);color:var(--ink)}
+.omni-error-card{width:100%;max-width:380px;display:grid;gap:12px;padding:22px;border-radius:20px;border:1px solid var(--line);background:#fff;box-shadow:var(--sh-lg);text-align:center}
+
+/* Squelettes de chargement — la forme du contenu, pas un mot.
+   Monochrome (--panel), jamais l'accent #2E8B6F (réservé à la confiance).
+   Le shimmer s'éteint sous prefers-reduced-motion (ADN comportemental obligatoire). */
+.skeleton{background:var(--panel);border-radius:6px;overflow:hidden;position:relative}
+.skeleton.sk-line{height:9px}
+.skeleton.sk-block{height:64px;border-radius:11px}
+.skeleton.sk-thumb{width:34px;height:28px;border-radius:7px}
+.skeleton.sk-hcard{flex:0 0 128px;height:96px;border-radius:13px}
+.skeleton.sk-pitem{height:42px;border-radius:11px}
+.skeleton.sk-kv{height:8px;border-radius:4px;margin:6px 0}
+.skeleton.sk-stat{height:54px;border-radius:13px}
+.sk-stack{display:flex;flex-direction:column;gap:8px}
+.sk-rail{display:flex;gap:9px;overflow:hidden}
+.sk-shimmer::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(15,15,15,.045),transparent);transform:translateX(-100%);animation:skShimmer 1.3s var(--ease) infinite}
+@keyframes skShimmer{100%{transform:translateX(100%)}}
+@media (prefers-reduced-motion: reduce){.sk-shimmer::after{animation:none;display:none}}
 

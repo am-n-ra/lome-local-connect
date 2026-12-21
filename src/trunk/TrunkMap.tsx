@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Crosshair, Minus, Plus, Square, Volume2, X } from 'lucide-react';
+import { ArrowRight, Crosshair, Globe2, Map as MapIcon, Minus, Plus, RotateCcw, Square, Volume2, X } from 'lucide-react';
 import { Map, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type MapLayerMouseEvent, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // Load the self-contained MapLibre web worker bundled from the SAME installed
@@ -156,7 +156,7 @@ function applyCanopyPalette(map: MapEngine) {
   const paints: Array<[string, string, unknown]> = [
     ['background', 'background-color', '#ffffff'],
     ['background', 'background-opacity', 0],
-    ['water', 'fill-color', '#2d3335'],
+    ['water', 'fill-color', '#e7ecef'],
     ['park', 'fill-color', '#fafafa'],
     ['park_outline', 'line-color', '#d2d2d2'],
     ['landuse_residential', 'fill-color', '#ffffff'],
@@ -270,6 +270,8 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
   const rotationResumeTimer = useRef<number | null>(null);
   const revealToken = useRef(0);
   const revealRunningRef = useRef(false);
+  const arrivalInProgressRef = useRef(false);
+  const finishArrivalRef = useRef<() => void>(() => {});
   const lastRevealKey = useRef<string | null>(null);
   const pointerInside = useRef(false);
   const initialStyleReady = useRef(false);
@@ -283,6 +285,7 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
   const [revealLabel, setRevealLabel] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1.25);
   const [projection, setProjection] = useState<'globe' | 'mercator'>('globe');
+  const projectionPreferenceRef = useRef<'auto' | 'globe' | 'mercator'>('auto');
   const [bearing, setBearing] = useState(0);
   const [centerLongitude, setCenterLongitude] = useState(10);
   const [centerLatitude, setCenterLatitude] = useState(8);
@@ -383,9 +386,10 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
   }, [dimMode, facilities, revealRunning]);
 
   const cancelActiveReveal = () => {
-    if (!revealRunningRef.current) return;
+    if (!revealRunningRef.current && !arrivalInProgressRef.current) return;
     revealToken.current += 1;
     revealRunningRef.current = false;
+    arrivalInProgressRef.current = false;
     setRevealRunning(false);
     setRevealLabel(null);
     cameraMode.current = 'manual_navigation';
@@ -489,6 +493,42 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     const next = Math.max(0, map.getZoom() - 1);
     if (!isFiniteCameraZoom(next)) return;
     safeEaseTo(map, { zoom: next, duration: 0, essential: true });
+  };
+
+  const toggleProjection = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    pauseMotion();
+    const nextProj: 'globe' | 'mercator' = projection === 'globe' ? 'mercator' : 'globe';
+    projectionPreferenceRef.current = nextProj;
+    setProjection(nextProj);
+    if (map instanceof Map) {
+      try {
+        map.setProjection({ type: nextProj });
+      } catch {
+        /* fallback engine ignores setProjection */
+        return;
+      }
+      if (nextProj === 'globe' && map.getZoom() > 4.5) {
+        safeEaseTo(map, { zoom: 2.2, pitch: 0, bearing: 0, duration: 700, essential: true });
+      } else if (nextProj === 'mercator' && map.getZoom() < 4.5) {
+        const target = userPositionRef.current
+          ? [userPositionRef.current.longitude, userPositionRef.current.latitude] as [number, number]
+          : DEFAULT_ARRIVAL_TARGET;
+        safeEaseTo(map, { center: target, zoom: 12.2, pitch: 0, bearing: 0, duration: 700, essential: true });
+      }
+    }
+  };
+
+  const resetMapView = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    pauseMotion();
+    projectionPreferenceRef.current = 'auto';
+    const target = userPositionRef.current
+      ? [userPositionRef.current.longitude, userPositionRef.current.latitude] as [number, number]
+      : DEFAULT_ARRIVAL_TARGET;
+    safeEaseTo(map, { center: target, zoom: 12.2, pitch: 0, bearing: 0, duration: 650, essential: true });
   };
 
   useEffect(() => {
@@ -905,14 +945,20 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       if (map.getZoom() < GLOBE_TO_MERCATOR_ZOOM) scheduleSettledResume();
     });
     const syncProjection = () => {
-      if (map.isMoving()) return;
+      if (arrivalInProgressRef.current || map.isMoving()) return;
       if (!cameraIsReadable(centerOf(map), map.getZoom())) return;
+      if (projectionPreferenceRef.current !== 'auto') return;
       const wantsGlobe = projectionForZoom(map.getZoom()) === 'globe';
       if (wantsGlobe !== globeProjection) {
         applyProjection(wantsGlobe);
         map.triggerRepaint();
       }
     };
+    const finishArrival = () => {
+      arrivalInProgressRef.current = false;
+      syncProjection();
+    };
+    finishArrivalRef.current = finishArrival;
     map.on('moveend', syncProjection);
     if (!isFallback) map.on('styledata', debouncedConfigureStyle);
     map.on('load', () => {
@@ -921,11 +967,11 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       configureStyle();
       try {
         (map as Map).setSky({
-          'sky-color': '#1a2124',
-          'horizon-color': '#3d4a4f',
-          'fog-color': '#262f32',
+          'sky-color': '#f4f5f6',
+          'horizon-color': '#e6eaee',
+          'fog-color': '#eef2f4',
           'sky-horizon-blend': 0.55,
-          'horizon-fog-blend': 0.65,
+          'horizon-fog-blend': 0.6,
           'fog-ground-blend': 0.35,
           'atmosphere-blend': 0.85,
         });
@@ -1147,6 +1193,7 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     const token = revealToken.current + 1;
     revealToken.current = token;
     revealRunningRef.current = true;
+    arrivalInProgressRef.current = true;
     onRevealStateChange?.(true);
     setRevealRunning(true);
     rotating.current = false;
@@ -1201,6 +1248,7 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       setRevealLabel(null);
       cameraMode.current = 'manual_navigation';
       setCameraModeState('manual_navigation');
+      finishArrivalRef.current();
     };
 
     const revealPinsStaggered = () => {
@@ -1581,6 +1629,9 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
             </span>
           </span>
           <strong>{hoveredPin.facility.name}</strong>
+          <span className="omni-pin-preview-sub">
+            {hoveredPin.facility.productCount} offre{hoveredPin.facility.productCount > 1 ? 's' : ''} · {hoveredPin.facility.availabilityState === 'en_stock' ? 'Confirmé maintenant' : hoveredPin.facility.trust === 'confirmed' ? 'Entité vérifiée' : 'À confirmer'}
+          </span>
           <span className="omni-pin-preview-cta">Ouvrir <ArrowRight size={11} /></span>
         </button>
       )}
@@ -1594,6 +1645,10 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       {mapStatus === 'error' && <div className="map-provider-error" role="alert"><span>La carte vectorielle est temporairement indisponible.</span><button type="button" onClick={() => { setMapStatus('loading'); setMapRetryKey((key) => key + 1); }}>Réessayer</button></div>}
       {locationState !== 'idle' && <div className="location-status-sr" role="status" aria-live="polite">{locationCopy.title}. {locationCopy.detail}</div>}
       <div className="map-controls" aria-label="Contrôles de carte">
+        <button className="map-proj-toggle" type="button" aria-label={projection === 'globe' ? 'Basculer en carte plate 2D' : 'Basculer en globe 3D'} title={projection === 'globe' ? 'Carte 2D' : 'Globe 3D'} onClick={toggleProjection}>
+          {projection === 'globe' ? <MapIcon size={15} /> : <Globe2 size={15} />}
+        </button>
+        <button className="map-reset-control" type="button" aria-label="Recentrer sur la ville" title="Recentrer" onClick={resetMapView}><RotateCcw size={15} /></button>
         <button className="zoom-out-control" type="button" aria-label="Zoom arrière" onClick={zoomOut}><Minus size={16} /></button>
         <button className="zoom-in-control" type="button" aria-label="Zoom avant" onClick={zoomIn}><Plus size={17} /></button>
         <button className="location-control" type="button" aria-label="Utiliser ma localisation" onClick={() => requestLocation()}><Crosshair size={16} /></button>

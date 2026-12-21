@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck, UserX, RefreshCw, CheckCircle2, Archive } from 'lucide-react';
 import { getAuthToken } from '../auth';
-import { getAdminConsole, getReviewQueue, getDemandSignals, listOfferReports, decideOfferReport, listAcquisitionObjectives, createAcquisitionObjective, setAcquisitionObjectiveState, createFieldVisit, getRoleManagementAccounts, listTeams, createTeam, inviteTeamMember, revokeTeamInvite, setTeamMemberStatus, listAdminAuditEvents, reconcileRecharges, reviewFacilityClaim, setFacilityOperationalState, setManagedStaffRole, getAdminSellerActivationQueue, adminActivateSellerAccount, assignFacilityZone } from './api';
+import { getAdminConsole, getAdminDataLedger, getReviewQueue, getDemandSignals, listOfferReports, decideOfferReport, listAcquisitionObjectives, createAcquisitionObjective, setAcquisitionObjectiveState, createFieldVisit, getRoleManagementAccounts, listTeams, createTeam, inviteTeamMember, revokeTeamInvite, setTeamMemberStatus, listAdminAuditEvents, reconcileRecharges, reviewFacilityClaim, setFacilityOperationalState, setManagedStaffRole, getAdminSellerActivationQueue, adminActivateSellerAccount, assignFacilityZone } from './api';
 import { Skeleton } from './Skeleton';
 import { AdminImportConsole } from './AdminImportConsole';
 import { OmniLogo } from './OmniLogo';
-import type { AdminConsoleResult, DemandSignal, OfferReportOutcome, OfferReportQueueItem, AcquisitionObjective, ReviewOutcome, ReviewQueueItem, RoleManagementAccount, Team, TeamInvite, TeamMember } from './types';
+import type { AdminConsoleResult, AdminDataLedgerResult, DemandSignal, OfferReportOutcome, OfferReportQueueItem, AcquisitionObjective, ReviewOutcome, ReviewQueueItem, RoleManagementAccount, Team, TeamInvite, TeamMember } from './types';
+
+type RbacPerspective = 'super_admin' | 'kyc' | 'moderation' | 'terrain' | 'support';
 
 type AdminV13Props = {
   onClose: () => void;
@@ -46,6 +48,8 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
   const [teamBusy, setTeamBusy] = useState<string | null>(null);
   const [zoneDrafts, setZoneDrafts] = useState<Record<string, string>>({});
   const [zoneBusy, setZoneBusy] = useState<string | null>(null);
+  const [rbacRole, setRbacRole] = useState<RbacPerspective>('super_admin');
+  const [dataGraph, setDataGraph] = useState<AdminDataLedgerResult | null>(null);
 
   const load = useCallback(async () => {
     setState('loading');
@@ -53,7 +57,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     try {
       const token = await getAuthToken();
       if (!token) { setState('unauthorized'); return; }
-      const [consoleResult, queueResult, auditResult, roleResult, sellerActivationResult, teamResult, demandResult, reportResult, objectiveResult] = await Promise.all([
+      const [consoleResult, queueResult, auditResult, roleResult, sellerActivationResult, teamResult, demandResult, reportResult, objectiveResult, graphResult] = await Promise.all([
         getAdminConsole({ token }),
         getReviewQueue({ token }),
         listAdminAuditEvents({ token, limit: 12 }),
@@ -63,7 +67,9 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
         getDemandSignals({ token }),
         listOfferReports({ token }),
         listAcquisitionObjectives({ token }),
+        getAdminDataLedger({ token }).catch(() => null),
       ]);
+      if (graphResult?.ok && graphResult.data) setDataGraph(graphResult.data);
       if (!consoleResult.ok || !consoleResult.data) {
         setState('unauthorized');
         setError(consoleResult.error?.message ?? 'Accès équipe non ouvert.');
@@ -439,13 +445,29 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
         </div>
         <span className="status ink">Admin</span>
       </div>
-      <div className="rbac-strip" aria-label="Rôles équipe">
-        <span className="status ink">Super Admin</span>
-        <span className="status gray">KYC</span>
-        <span className="status gray">Modération</span>
-        <span className="status gray">Terrain</span>
-        <span className="status gray">Support</span>
+      <div className="rbac-strip" role="tablist" aria-label="Rôles équipe">
+        {([
+          ['super_admin', 'Super Admin'],
+          ['kyc', 'KYC'],
+          ['moderation', 'Modération'],
+          ['terrain', 'Terrain'],
+          ['support', 'Support'],
+        ] as Array<[RbacPerspective, string]>).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={rbacRole === key}
+            className={`status ${rbacRole === key ? 'ink' : 'gray'}`}
+            onClick={() => setRbacRole(key)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
+      {rbacRole === 'support' && (
+        <p className="sheet-notice" role="status">Mode consultation Support : lecture seule et suivi des incidents.</p>
+      )}
       {state === 'loading' && <Skeleton variant="pitem" count={4} />}
       {state === 'unauthorized' && <p className="sub" role="alert">{error || 'Accès équipe non ouvert pour cette session.'}</p>}
       {state === 'error' && (
@@ -462,10 +484,45 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
             <div className="tile"><small>Signalements</small><strong className="tabular">{consoleData.pendingReports}</strong></div>
             <div className="tile"><small>Audit aujourd’hui</small><strong className="tabular">{consoleData.auditEventsToday}</strong></div>
           </div>
+          {dataGraph && dataGraph.rows.length > 0 && (
+            <div className="cardbox mt-8">
+              <div className="inline-row-between">
+                <div>
+                  <div className="eyebrow">Graphe du commerce (k-anonymat ≥ {dataGraph.kThreshold})</div>
+                  <b className="tiny">Qui · Quoi · Quand · Où · Combien</b>
+                </div>
+                <span className="status ok tabular">{dataGraph.rows.length} cohortes</span>
+              </div>
+              <div className="compare-scroll mt-6">
+                <table className="ledger-table" aria-label="Graphe anonymisé">
+                  <thead>
+                    <tr>
+                      <th>Qui</th>
+                      <th>Quoi</th>
+                      <th>Quand</th>
+                      <th>Où</th>
+                      <th>Combien</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dataGraph.rows.slice(0, 6).map((row, idx) => (
+                      <tr key={`${row.qui}-${row.quoi}-${idx}`}>
+                        <td>{row.qui}</td>
+                        <td>{row.quoi}</td>
+                        <td>{row.quand}</td>
+                        <td>{row.ou}</td>
+                        <td className="tabular">{row.combien}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           <div className="cardbox mt-8">
             <div className="inline-row-between">
               <div><b>Recharges portefeuille</b><br /><span className="tiny muted">Re-vérifier les recharges en attente</span></div>
-              <button className="btn sm btn-auto" type="button" disabled={reconciling} onClick={() => void reconcile()}><RefreshCw size={14} /> {reconciling ? 'Vérification…' : 'Re-vérifier'}</button>
+              <button className="btn sm btn-auto" type="button" disabled={reconciling || rbacRole === 'support'} onClick={() => void reconcile()}><RefreshCw size={14} /> {reconciling ? 'Vérification…' : 'Re-vérifier'}</button>
             </div>
           </div>
           {roleAccounts.length > 0 && (
@@ -631,9 +688,10 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
                 <button className="btn ghost sm btn-auto" type="button" disabled={zoneBusy === item.facilityId} onClick={() => void assignZone(item.facilityId, item.facilityName)}>{zoneBusy === item.facilityId ? '…' : 'Zone'}</button>
               </div>
               <div className="btnrow mt-8">
-                <button className="btn sm" disabled={actingId === item.requestId} onClick={() => void review(item.requestId, 'certified', item.facilityName)}><CheckCircle2 size={14} /> Valider</button>
-                <button className="btn ghost sm" disabled={actingId === item.requestId} onClick={() => void review(item.requestId, 'needs_more_evidence', item.facilityName)}><Archive size={14} /> Preuve</button>
-                <button className="btn ghost sm" type="button" disabled={tourBusy === item.requestId} onClick={() => void enqueueTour(item.requestId, item.state === 'claim' ? 'claim' : 'verification', item.facilityId, item.facilityName)}>{tourBusy === item.requestId ? '…' : 'Mettre en tournée'}</button>
+                <button className="btn sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'certified', item.facilityName)}><CheckCircle2 size={14} /> Valider palier</button>
+                <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'needs_more_evidence', item.facilityName)}><Archive size={14} /> Preuve</button>
+                <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'rejected', item.facilityName)}>Rétrograder</button>
+                <button className="btn ghost sm" type="button" disabled={tourBusy === item.requestId || rbacRole === 'support'} onClick={() => void enqueueTour(item.requestId, item.state === 'claim' ? 'claim' : 'verification', item.facilityId, item.facilityName)}>{tourBusy === item.requestId ? '…' : 'Mettre en tournée'}</button>
               </div>
             </div>
           ))}

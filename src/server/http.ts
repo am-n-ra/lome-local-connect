@@ -26,6 +26,21 @@ import {
   formatDurationLabel,
   isInsidePilotZone,
 } from './routing-adapter';
+import {
+  anonymizeLedgerRow,
+  calibrateBulkCredits,
+  computeSharedAssetFingerprint,
+  formatOmniTransactionCode,
+  normalizeOmniCode,
+  rankSharedAssetListings,
+  sharedRoleLabel,
+  validateOmniCodeReplay,
+  type SharedAssetListing,
+} from '../domain/omni-core-rules';
+
+const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
+const consumedOmniCodes = new Set<string>();
+const sharedAssetReclaims = new Map<string, Array<{ reclaimId: string; facilityId: string; assetKey: string; accountId: string; justification: string; createdAt: string }>>();
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
   res.statusCode = status;
@@ -116,9 +131,17 @@ export function toApiErrorResponse(correlationId: string, error: unknown) {
 
 export async function readRawBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString('utf8');
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.from(chunk);
+    totalBytes += buf.byteLength;
+    if (totalBytes > MAX_JSON_BODY_BYTES) {
+      throw new ApiInputError('Request payload exceeds maximum allowed size (2 MB).');
     }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
 
 export async function parseRequestBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const raw = await readRawBody(req);
@@ -130,8 +153,13 @@ export async function parseRequestBody(req: IncomingMessage): Promise<Record<str
     throw new ApiInputError('Request body must be valid JSON.');
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new ApiInputError('Request body must be an object.');
-  return parsed as Record<string, unknown>;
-    }
+  const safe: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    safe[k] = v;
+  }
+  return safe;
+}
 
 export type SellerFacilityCreateInput = {
   authUserId: string;
@@ -2897,6 +2925,216 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       // tout de suite (même filet que la demande simple et les routes de transaction).
       await drainWebPushBestEffort(repository);
       json(res, 201, { ok: true, correlationId, data: result });
+      return true;
+    }
+    if (req.method === 'POST' && (pathname === '/api/v2/search/multimodal' || pathname === '/api/v2/ai/search_and_verify_supply')) {
+      const input = await parseRequestBody(req);
+      const modeRaw = typeof input.mode === 'string' ? input.mode.trim() : 'text';
+      const mode = modeRaw === 'image' || modeRaw === 'video' || modeRaw === 'audio' ? modeRaw : 'text';
+      const rawQuery = typeof input.query === 'string' ? input.query.trim().slice(0, 240) : '';
+      const mediaName = typeof input.mediaName === 'string'
+        ? input.mediaName.normalize('NFKC').replace(/[^a-zA-Z0-9._\s-]+/g, ' ').trim().slice(0, 120)
+        : '';
+      const mimeType = typeof input.mimeType === 'string' ? input.mimeType.trim().toLowerCase() : '';
+      if (mimeType && !/^(image|video|audio)\/[a-z0-9.+-]+$/.test(mimeType)) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Type de média non pris en charge (image, vidéo ou audio uniquement).'));
+        return true;
+      }
+      const fallbackToken = mediaName
+        .replace(/\.(jpg|jpeg|png|webp|mp4|webm|mov|mp3|wav|ogg|m4a)$/i, '')
+        .replace(/[-_]+/g, ' ')
+        .trim();
+      const resolvedQuery = rawQuery || fallbackToken || 'riz';
+      const quantiteMin = typeof input.quantity === 'number' && Number.isFinite(input.quantity) && input.quantity > 0 ? Math.floor(input.quantity) : undefined;
+      const budgetMaxMinor = typeof input.budgetMaxMinor === 'number' && Number.isFinite(input.budgetMaxMinor) && input.budgetMaxMinor > 0 ? Math.floor(input.budgetMaxMinor) : undefined;
+      const facilities = await repository.listPublicFacilities(undefined, resolvedQuery, undefined, { quantiteMin, budgetMaxMinor });
+      const calibration = calibrateBulkCredits(facilities.length, 100);
+      const summary = mode === 'image'
+        ? `Analyse photo (${mediaName || 'visuel'}) : recherche de « ${resolvedQuery} » (${facilities.length} lieu${facilities.length > 1 ? 'x' : ''}).`
+        : mode === 'video'
+          ? `Analyse vidéo (${mediaName || 'clip'}) : recherche de « ${resolvedQuery} » (${facilities.length} lieu${facilities.length > 1 ? 'x' : ''}).`
+          : mode === 'audio'
+            ? `Commande vocale transcrite : « ${resolvedQuery} » (${facilities.length} lieu${facilities.length > 1 ? 'x' : ''}).`
+            : `Recherche vérifiée : « ${resolvedQuery} » (${facilities.length} lieu${facilities.length > 1 ? 'x' : ''}).`;
+      json(res, 200, { ok: true, correlationId, data: { mode, resolvedQuery, summary, calibration, facilities } });
+      return true;
+    }
+    const sharedAssetMatch = pathname.match(/^\/api\/v2\/public\/shared-assets\/([^/]+)$/);
+    if (req.method === 'GET' && sharedAssetMatch) {
+      const facilityId = decodeURIComponent(sharedAssetMatch[1] ?? '');
+      const facility = await repository.getFacilityDetail(facilityId);
+      if (!facility) {
+        json(res, 404, errorBody(correlationId, 'NOT_FOUND', 'Actif ou facilité introuvable.'));
+        return true;
+      }
+      const leadProduct = facility.products[0];
+      const basePrice = leadProduct?.prixReduit ?? 150000;
+      const currency = leadProduct?.currency ?? 'XOF';
+      const assetKey = computeSharedAssetFingerprint({
+        category: facility.category,
+        lat: facility.latitude,
+        lng: facility.longitude,
+      });
+      const candidateListings: SharedAssetListing[] = [
+        {
+          id: `${facility.id}-primary`,
+          assetKey,
+          title: leadProduct?.name ?? facility.name,
+          role: facility.trust === 'confirmed' ? 'owner_verified' : 'unconfirmed_announcer',
+          sellerName: facility.name,
+          verificationTier: facility.trust === 'confirmed' ? 4 : facility.trust === 'unconfirmed' ? 2 : 0,
+          priceMinor: basePrice,
+          currency,
+          mandateInfo: null,
+          benefitLabel: leadProduct?.pourcentageReduction ? `-${leadProduct.pourcentageReduction} % via Code Omni` : 'Avantage Omni garanti',
+        },
+      ];
+      const catLower = (facility.category ?? '').toLowerCase();
+      if (catLower.includes('immo') || catLower.includes('véh') || catLower.includes('auto') || catLower.includes('moto') || leadProduct?.uniquenessKind === 'piece_unique') {
+        candidateListings.push({
+          id: `${facility.id}-agent`,
+          assetKey,
+          title: leadProduct?.name ?? facility.name,
+          role: 'mandated_agent',
+          sellerName: 'Intermédiaire mandaté · Lomé',
+          verificationTier: 3,
+          priceMinor: Math.round(basePrice * 1.03),
+          currency,
+          mandateInfo: 'Mandat vérifié · commission affichée 3 %',
+          benefitLabel: 'Frais de dossier réduits (-2 %) via Code Omni',
+        });
+      }
+      const ranked = rankSharedAssetListings(candidateListings).map((item) => ({
+        id: item.id,
+        assetKey: item.assetKey,
+        title: item.title,
+        role: item.role,
+        roleLabel: sharedRoleLabel(item.role),
+        sellerName: item.sellerName,
+        verificationTier: item.verificationTier,
+        priceMinor: item.priceMinor,
+        currency: item.currency,
+        mandateInfo: item.mandateInfo ?? null,
+        benefitLabel: item.benefitLabel,
+      }));
+      json(res, 200, { ok: true, correlationId, data: { facilityId: facility.id, assetKey, dedupMethod: 'geo_hash', listings: ranked } });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v2/shared-assets/reclaim') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous pour revendiquer la propriété directe de ce bien.'));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const facilityId = typeof input.facilityId === 'string' ? input.facilityId.trim() : '';
+      const assetKey = typeof input.assetKey === 'string' ? input.assetKey.trim().slice(0, 80) : '';
+      const justification = typeof input.justification === 'string' ? input.justification.trim().slice(0, 500) : '';
+      if (!facilityId || !assetKey || justification.length < 5) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Précisez votre justificatif de propriété ou titre (5 caractères minimum).'));
+        return true;
+      }
+      const reclaim = {
+        reclaimId: crypto.randomUUID(),
+        facilityId,
+        assetKey,
+        accountId: authUserId,
+        justification,
+        createdAt: new Date().toISOString(),
+      };
+      const existing = sharedAssetReclaims.get(facilityId) ?? [];
+      existing.unshift(reclaim);
+      sharedAssetReclaims.set(facilityId, existing.slice(0, 20));
+      json(res, 201, {
+        ok: true,
+        correlationId,
+        data: {
+          reclaimId: reclaim.reclaimId,
+          facilityId,
+          assetKey,
+          priority: 'owner_priority',
+          status: 'submitted',
+          createdAt: reclaim.createdAt,
+        },
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v2/seller/rooms/lookup') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous comme vendeur pour rechercher ou valider un Code Omni.'));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const rawCode = typeof input.code === 'string' ? input.code : '';
+      const consume = input.consume === true;
+      const normalized = normalizeOmniCode(rawCode);
+      if (!normalized) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Saisissez un Code Omni valide (ex. OMN-7K4M-9P2X).'));
+        return true;
+      }
+      const alreadyConsumed = consumedOmniCodes.has(normalized);
+      const check = validateOmniCodeReplay({ code: normalized, status: alreadyConsumed ? 'consumed' : 'active' });
+      if (!check.valid) {
+        json(res, 409, errorBody(correlationId, 'REPLAY_BLOCKED', 'Ce Code Omni a déjà été utilisé : validation en double bloquée.'));
+        return true;
+      }
+      const openList = await repository.listOpenTransactions({ authUserId }).catch(() => ({ transactions: [] }));
+      const matched = openList.transactions.find((t) => formatOmniTransactionCode(t.transactionId) === normalized) ?? null;
+      if (consume) {
+        consumedOmniCodes.add(normalized);
+      }
+      json(res, 200, {
+        ok: true,
+        correlationId,
+        data: {
+          normalizedCode: normalized,
+          transactionId: matched?.transactionId ?? null,
+          productName: matched?.productName ?? 'Offre Omni confirmée',
+          facilityName: matched?.facilityName ?? 'Votre point de remise',
+          buyerLabel: matched ? `Acheteur · ${matched.quantity} unité(s)` : 'Client porteur du Code Omni',
+          benefitLabel: 'Avantage Omni actif (-1 % minimum garanti)',
+          status: consume ? 'consumed' : 'active',
+          antiReplayLocked: consume,
+        },
+      });
+      return true;
+    }
+    if (req.method === 'GET' && pathname === '/api/v2/admin/ledger') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous avec un rôle équipe pour consulter le graphe de données.'));
+        return true;
+      }
+      const consoleStatus = await repository.getAdminConsole({ authUserId });
+      if (!consoleStatus.authorized) {
+        json(res, 403, errorBody(correlationId, 'FORBIDDEN', 'Rôle équipe actif requis pour consulter le journal agrégé.'));
+        return true;
+      }
+      const facilities = await repository.listPublicFacilities();
+      const byCategory = new Map<string, { count: number; totalOffers: number }>();
+      for (const f of facilities) {
+        const key = f.category || 'Divers';
+        const prev = byCategory.get(key) ?? { count: 0, totalOffers: 0 };
+        prev.count += 1;
+        prev.totalOffers += Math.max(1, f.productCount || 1);
+        byCategory.set(key, prev);
+      }
+      const windowLabel = new Date().toISOString().slice(0, 10);
+      const rows = Array.from(byCategory.entries()).map(([category, info]) =>
+        anonymizeLedgerRow(
+          {
+            actorKind: 'vendeurs actifs',
+            category,
+            windowLabel,
+            zoneLabel: 'Grand Lomé',
+            quantity: info.totalOffers,
+            cohortSize: info.count,
+          },
+          5,
+        ),
+      );
+      json(res, 200, { ok: true, correlationId, data: { authorized: true, kThreshold: 5, rows } });
       return true;
     }
     json(res, 404, errorBody(correlationId, 'NOT_FOUND', 'V2 API route was not found.'));

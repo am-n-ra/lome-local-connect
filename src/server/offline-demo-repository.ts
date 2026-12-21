@@ -1,4 +1,5 @@
 import { foldAccents } from '../domain/text-fold';
+import { BULK_PACKS } from '../domain/pricing';
 
 type DemoProduct = {
   id: string;
@@ -65,8 +66,8 @@ const DEMO_FACILITIES: DemoFacility[] = [
     trust: 'confirmed',
     plan: 'pro_active',
     productCount: 2,
-    minPriceMinor: 1800,
-    minPriceOriginalMinor: 2000,
+    minPriceMinor: 180000,
+    minPriceOriginalMinor: 200000,
     priceCurrency: 'XOF',
     maxDiscountPercent: 10,
     entityId: '22222222-2222-4222-8222-222222222201',
@@ -89,8 +90,8 @@ const DEMO_FACILITIES: DemoFacility[] = [
         couponLabel: '-10%',
         currency: 'XOF',
         stockLoueOmni: 12,
-        prixOriginal: 2500,
-        prixReduit: 2250,
+        prixOriginal: 250000,
+        prixReduit: 225000,
         pourcentageReduction: 10,
         positionKind: 'fixe',
         uniquenessKind: 'renouvelable',
@@ -114,8 +115,8 @@ const DEMO_FACILITIES: DemoFacility[] = [
         couponLabel: '-10%',
         currency: 'XOF',
         stockLoueOmni: 24,
-        prixOriginal: 2000,
-        prixReduit: 1800,
+        prixOriginal: 200000,
+        prixReduit: 180000,
         pourcentageReduction: 10,
         positionKind: 'fixe',
         uniquenessKind: 'renouvelable',
@@ -141,8 +142,8 @@ const DEMO_FACILITIES: DemoFacility[] = [
     trust: 'confirmed',
     plan: 'free',
     productCount: 1,
-    minPriceMinor: 3500,
-    minPriceOriginalMinor: 3500,
+    minPriceMinor: 350000,
+    minPriceOriginalMinor: 350000,
     priceCurrency: 'XOF',
     maxDiscountPercent: 0,
     entityId: '22222222-2222-4222-8222-222222222202',
@@ -165,8 +166,8 @@ const DEMO_FACILITIES: DemoFacility[] = [
         couponLabel: null,
         currency: 'XOF',
         stockLoueOmni: 1,
-        prixOriginal: 3500,
-        prixReduit: 3500,
+        prixOriginal: 350000,
+        prixReduit: 350000,
         pourcentageReduction: 0,
         positionKind: 'fixe',
         uniquenessKind: 'piece_unique',
@@ -192,8 +193,8 @@ const DEMO_FACILITIES: DemoFacility[] = [
     trust: 'unconfirmed',
     plan: 'pro_active',
     productCount: 1,
-    minPriceMinor: 3000,
-    minPriceOriginalMinor: 3000,
+    minPriceMinor: 300000,
+    minPriceOriginalMinor: 300000,
     priceCurrency: 'XOF',
     maxDiscountPercent: 0,
     entityId: '22222222-2222-4222-8222-222222222203',
@@ -216,8 +217,8 @@ const DEMO_FACILITIES: DemoFacility[] = [
         couponLabel: null,
         currency: 'XOF',
         stockLoueOmni: 8,
-        prixOriginal: 3000,
-        prixReduit: 3000,
+        prixOriginal: 300000,
+        prixReduit: 300000,
         pourcentageReduction: 0,
         positionKind: 'mobile',
         uniquenessKind: 'renouvelable',
@@ -443,12 +444,45 @@ export function createOfflineDemoRepository() {
       return [];
     },
 
-    async getBuyerCreditSummary() {
-      return { plan: 'free', monthlyQuota: 3, creditsUsed: 0, extraCredits: 0, creditsRemaining: 3 };
+    async getBuyerCreditSummary(input?: { authUserId?: string }) {
+      const month = new Date().toISOString().slice(0, 7);
+      return {
+        accountId: input?.authUserId ? `demo-${input.authUserId}` : 'demo-buyer',
+        plan: 'free' as const,
+        monthlyQuota: 3,
+        creditsUsed: 0,
+        extraCredits: 0,
+        creditsRemaining: 3,
+        periodMonth: month,
+      };
     },
 
-    async getBuyerProStatus() {
-      return { active: false, expiresAt: null, renewalOptIn: false };
+    async getBuyerProStatus(input?: { authUserId?: string }) {
+      return {
+        accountId: input?.authUserId ? `demo-${input.authUserId}` : 'demo-buyer',
+        plan: 'free' as const,
+        entitlementId: null,
+        startsAt: null,
+        endsAt: null,
+        renewalOptIn: false,
+        daysLeft: 0,
+        proPriceMinor: 300000,
+        billingCurrency: 'XOF',
+        baseProPriceUsdMinor: 500,
+        baseBillingCurrency: 'USD',
+        walletBalanceMinor: 0,
+        sufficientFunds: false,
+        compareQuota: 3,
+      };
+    },
+
+    async getBulkPacks() {
+      return BULK_PACKS.map((p) => ({
+        id: p.id,
+        credits: p.credits,
+        priceMinor: p.priceMinor,
+        billingCurrency: p.billingCurrency,
+      }));
     },
 
     async listOpenTransactions() {
@@ -463,8 +497,40 @@ export function createOfflineDemoRepository() {
       return [];
     },
 
-    async getWalletOverview() {
-      return { balanceMinor: 0, bonusBalanceMinor: 0, currency: 'XOF', entries: [] };
+    async getWalletOverview(input?: { authUserId?: string }) {
+      return {
+        walletId: input?.authUserId ? `demo-wallet-${input.authUserId}` : 'demo-wallet',
+        currency: 'XOF',
+        balanceMinor: 0,
+        bonusBalanceMinor: 0,
+        facilities: [],
+        entries: [],
+      };
+    },
+
+    async getSellerCatalogue() {
+      return { authorized: true, catalogReady: true, facilities: [], products: [] };
+    },
+
+    async getSellerAvailabilityQueue() {
+      return { authorized: true, requests: [] };
+    },
+
+    async getSellerSlots() {
+      return {
+        standing: {
+          freeTotal: 1,
+          freeUsed: 0,
+          freeAvailable: 1,
+          paidTotal: 0,
+          paidUsed: 0,
+          paidAvailable: 0,
+          canCreate: true,
+          needsPaidSlot: false,
+        },
+        slotPriceMinor: 300000,
+        billingCurrency: 'XOF',
+      };
     },
 
     async listPendingPushDeliveries() {
@@ -473,6 +539,10 @@ export function createOfflineDemoRepository() {
 
     async hasLivePurchaseIntent() {
       return false;
+    },
+
+    async getAdminConsole() {
+      return { authorized: false, pendingActivations: 0, pendingClaims: 0, pendingReports: 0, auditEventsToday: 0 };
     },
   };
 

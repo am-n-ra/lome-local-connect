@@ -51,7 +51,7 @@ export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: 
   const proKey = role === 'buyer' ? 'buyerPro' : 'sellerPro';
   return (
     <div className="cardbox mt-10">
-      <div className="plans-head" aria-hidden="true"><span /><span>Gratuit</span><span className="tabular">Pro · {planPriceLabel(proKey, currency)}/mois</span></div>
+      <div className="plans-head" aria-hidden="true"><span /><span>Gratuit</span><span className="tabular">Pro · {planPriceLabel(proKey, currency)}</span></div>
       {rows.map((row) => (
         <div className="plans-item" key={row.label}>
           <div className="plans-row">

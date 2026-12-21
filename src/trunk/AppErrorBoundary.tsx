@@ -5,15 +5,15 @@ interface Props {
 }
 
 interface State {
-  hasError: boolean;
+  crashed: boolean;
   message: string;
 }
 
 export class AppErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false, message: '' };
+  state: State = { crashed: false, message: '' };
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, message: error?.message || 'Erreur inattendue.' };
+    return { crashed: true, message: error?.message || 'Erreur inattendue.' };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -21,24 +21,33 @@ export class AppErrorBoundary extends Component<Props, State> {
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <main className="omni-error-fallback" role="alert">
-          <div className="omni-error-card">
-            <span className="section-kicker">Omni</span>
-            <h1>Impossible d’afficher l’interface</h1>
-            <p className="muted">{this.state.message}</p>
+    if (!this.state.crashed) return this.props.children;
+    return (
+      <main className="omni-error-fallback" role="alert">
+        <div className="omni-error-card">
+          <div className="eyebrow">Un imprévu</div>
+          <h1>L’application s’est arrêtée</h1>
+          <p className="sub">
+            Rien n’est perdu : votre session, votre panier et vos transactions en cours sont conservés en sécurité.
+          </p>
+          <div className="btnrow mt-10">
             <button
               type="button"
-              className="btn primary-button"
+              className="btn"
               onClick={() => window.location.reload()}
             >
               Recharger
             </button>
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => this.setState({ crashed: false, message: '' })}
+            >
+              Réessayer
+            </button>
           </div>
-        </main>
-      );
-    }
-    return this.props.children;
+        </div>
+      </main>
+    );
   }
 }

@@ -3,13 +3,13 @@
   "name": "Omni - Globe",
   "projection": { "type": "globe" },
   "sky": {
-    "sky-color": "#1a2124",
-    "horizon-color": "#3d4a4f",
-    "fog-color": "#262f32",
-    "sky-horizon-blend": 0.55,
-    "horizon-fog-blend": 0.65,
-    "fog-ground-blend": 0.35,
-    "atmosphere-blend": 0.85
+    "sky-color": "#f8fafb",
+    "horizon-color": "#e9eef2",
+    "fog-color": "#eef2f4",
+    "sky-horizon-blend": 0.5,
+    "horizon-fog-blend": 0.55,
+    "fog-ground-blend": 0.3,
+    "atmosphere-blend": 0.72
   },
   "sources": {
     "africa": {
@@ -25,15 +25,15 @@
     {
       "id": "background",
       "type": "background",
-      "paint": { "background-color": "#1d2427" }
+      "paint": { "background-color": "#e7ecef" }
     },
     {
       "id": "africa-land",
       "type": "fill",
       "source": "africa",
       "paint": {
-        "fill-color": "#f6f6f3",
-        "fill-opacity": 0.96
+        "fill-color": "#ffffff",
+        "fill-opacity": 1
       }
     },
     {
@@ -42,7 +42,7 @@
       "source": "africa",
       "filter": ["==", ["get", "ISO_A3"], "TGO"],
       "paint": {
-        "fill-color": "#ffffff",
+        "fill-color": "#f3faf7",
         "fill-opacity": 1
       }
     },
@@ -55,9 +55,9 @@
         "line-cap": "round"
       },
       "paint": {
-        "line-color": "#cfd4d2",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.5, 5, 1, 10, 1.5],
-        "line-opacity": 0.85
+        "line-color": "#c6cdd2",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.7, 5, 1.1, 10, 1.5],
+        "line-opacity": 0.9
       }
     },
     {
@@ -71,8 +71,8 @@
       },
       "paint": {
         "line-color": "#2e8b6f",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.9, 6, 1.8, 10, 2.2],
-        "line-opacity": 0.72
+        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.1, 6, 1.8, 10, 2.2],
+        "line-opacity": 0.85
       }
     },
     {

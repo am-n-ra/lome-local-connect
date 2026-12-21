@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Compass, Globe2, QrCode, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
+import { ArrowRight, Check, Compass, QrCode, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
 import { getPublicStats } from './api';
 import { FREE_OFFER_LIMIT, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO } from '../domain/invariants';
 import { trapDrawerFocus } from './ui-helpers';
@@ -100,7 +100,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
                 <span className="wm-pin p1" />
                 <span className="wm-pin p2" />
                 <span className="wm-pin p3" />
-                <div className="wm-center"><Globe2 size={18} /></div>
+                <div className="wm-center"><OmniLogo size={28} animated /></div>
               </div>
               <div className="wm-ticker">
                 <span className="wm-pill live"><i /> En stock · Lomé</span>
