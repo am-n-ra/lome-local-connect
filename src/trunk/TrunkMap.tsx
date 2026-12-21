@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Crosshair, Minus, Plus, Square, Volume2, X } from 'lucide-react';
-import { Map, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type MapLayerMouseEvent } from 'maplibre-gl';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowRight, Crosshair, Minus, Plus, Square, Volume2, X } from 'lucide-react';
+import { Map, setWorkerUrl, type GeoJSONSource, type MapGeoJSONFeature, type MapLayerMouseEvent, type StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // Bundle the MapLibre web worker from the SAME installed maplibre-gl package as the
 // main thread. Pointing setWorkerUrl at the package worker (instead of a pinned,
@@ -15,15 +15,15 @@ import type { PinDimMode } from './map-pins';
 import { createFallbackMapSurface, type FallbackMapSurface, type FallbackSurfaceFacility } from './fallback-map-surface';
 import { bottomPaddingFor, cameraIsReadable, globeContextLabelsVisibleForZoom, GLOBE_TO_MERCATOR_ZOOM, isFiniteCameraCenter, isFiniteCameraZoom, projectionForZoom, safeEaseTo, safeFlyTo } from './map-camera';
 import { isTransformMatrixError } from './map-transform-error';
-import { arrivalTargetFor, boundsOfPoints, computeSearchFlight, DEFAULT_ARRIVAL_TARGET, labelForZoom, pointsForResultFraming, type RevealPoint } from './map-reveal';
+import { boundsOfPoints, computeSearchFlight, DEFAULT_ARRIVAL_TARGET, labelForZoom, pointsForResultFraming, type RevealPoint } from './map-reveal';
 import { isUsableViewportBounds } from './viewport-bounds';
 import { pickFrenchVoice, speakRoute, stopRouteVoice, voiceCapability } from './route-voice';
 import type { TileTapPoint } from './tile-place-resolve';
 import { pinFeatureCollection, pinIdSetForMode, pinRadiusPx, pinRingWidthPx, PIN_CORE_COLOR, PIN_DIM_OPACITY, PIN_RING_OWNED_COLOR, PIN_RING_THIRD_PARTY_COLOR } from './map-pins';
 import { bearingForGlobeAxisDrag, centerForGlobeAxisDrag } from './globe-axis';
 import { loadBoundariesForZoom, highlightBoundaryAtTarget, clearHighlight } from '../lib/boundaries/loader';
-import { createGlyphTransformRequest, hideIrrelevantShieldLayers } from '../lib/maplibre';
-import { type MapBasemap, RASTER_STYLE_URL, shouldFallbackToRaster, styleChoiceFor, STYLE_WATCHDOG_MS, VECTOR_STYLE_URL } from './map-style-fallback';
+import { createGlyphTransformRequest, hideIrrelevantShieldLayers, loadGlobeStyleWithFallback } from '../lib/maplibre';
+import { LOCAL_GLOBE_STYLE_URL, styleChoiceFor } from './map-style-fallback';
 
 type LocationState = 'idle' | 'requesting' | 'exact' | 'approximate' | 'denied' | 'unavailable' | 'timeout' | 'cancelled';
 
@@ -80,10 +80,7 @@ type Props = {
   dimMode?: { mode: PinDimMode | null; active: boolean } | null;
 };
 
-// Primary vector basemap: self-hosted monochrome globe style.
-// No remote tile provider — the map loads instantly from the local GeoJSON.
-const LOCAL_STYLE = VECTOR_STYLE_URL;
-const RASTER_STYLE = RASTER_STYLE_URL;
+// Primary vector basemap: OpenFreeMap positron rendered directly as a 3D globe.
 const RESULT_LOCAL_ZOOM = 12.8;
 const RESULT_MAX_ZOOM = 14.5;
 // R-03b (founder 2026-09-10):amener une facilite en avant = fin de
@@ -224,6 +221,29 @@ function measureSheetBottomPadding(stage: Element | null | undefined): number {
   return bottomPaddingFor(sheetHeight, viewportHeight);
 }
 
+const PinA11yList = memo(function PinA11yList({
+  facilities,
+  onFocusFacility,
+}: {
+  facilities: PublicFacility[];
+  onFocusFacility: (facility: PublicFacility) => void;
+}) {
+  return (
+    <div className="map-pin-a11y" aria-label="Lieux publics sur la carte">
+      {facilities.map((facility) => (
+        <button
+          key={facility.id}
+          type="button"
+          aria-label={`Ouvrir ${facility.name}`}
+          onClick={() => onFocusFacility(facility)}
+        >
+          {facility.name}
+        </button>
+      ))}
+    </div>
+  );
+});
+
 export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onTileTap, onRevealStateChange, revealKey = null, routeTarget = null, onRouteClose, authToken = null, focusTarget = null, followTarget = null, ownedFacilityIds = null, dimMode = null }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapEngine | null>(null);
@@ -245,52 +265,37 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
   const facilitiesRef = useRef(facilities);
   const facilitiesKeyRef = useRef('');
   const rotating = useRef(true);
-  const cameraMode = useRef<CameraMode>('manual_navigation');
-  // True while a programmatic easeTo/flyTo is in flight. MapLibre fires the SAME
-  // zoomstart/zoomend/dragend events for a programmatic camera command as for a user
-  // gesture, so the interaction handlers below would otherwise treat Omni's own
-  // selected-facility recenter as a manual gesture and clobber `cameraMode` back to
-  // `manual_navigation` mid-flight. That intermittently dropped the recenter (the pin
-  // ended behind the sheet / at the search zoom instead of the focused pin), which read
-  // as "clicking a card did not highlight its pin". Cleared on the next `moveend`.
+  const cameraMode = useRef<CameraMode>('resting_globe');
   const programmaticMoveRef = useRef(false);
-  // Last bottom padding actually applied to the map. Shared between the padding-sync
-  // effect and the selected-facility recenter: MapLibre's `setPadding` recomputes the
-  // transform, and issuing it while a programmatic easeTo is in flight ABORTS that
-  // animation. The recenter applies the sheet padding itself just before its easeTo, so
-  // the sync effect must see that value as already-applied — otherwise the sheet-open
-  // MutationObserver re-issues setPadding in the same tick and kills the zoom (the map
-  // snapped back to the search zoom, pin no longer framed). See R-03a / TT recenter.
   const lastPaddingRef = useRef(-1);
   const rotationFrame = useRef<number | null>(null);
   const rotationResumeTimer = useRef<number | null>(null);
   const revealToken = useRef(0);
   const revealRunningRef = useRef(false);
   const lastRevealKey = useRef<string | null>(null);
-  const arrivalPlayedRef = useRef(false);
-  const arrivalInProgressRef = useRef(false);
-  const arrivalTokenRef = useRef(0);
   const pointerInside = useRef(false);
   const initialStyleReady = useRef(false);
-    const vectorLoadedRef = useRef(false);
-    const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-    const [basemap, setBasemap] = useState<MapBasemap>('local');
-    const [mapRetryKey, setMapRetryKey] = useState(0);
-    const lastBoundsKey = useRef<string | null>(null);
+  const vectorLoadedRef = useRef(false);
+  const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [mapRetryKey, setMapRetryKey] = useState(0);
+  const lastBoundsKey = useRef<string | null>(null);
   const [rotationState, setRotationState] = useState<'idle' | 'rotating' | 'paused' | 'reduced'>('idle');
-  const [cameraModeState, setCameraModeState] = useState<CameraMode>('manual_navigation');
+  const [cameraModeState, setCameraModeState] = useState<CameraMode>('resting_globe');
   const [revealRunning, setRevealRunning] = useState(false);
   const [revealLabel, setRevealLabel] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(11.5);
-  const [projection, setProjection] = useState<'globe' | 'mercator'>('mercator');
+  const [zoom, setZoom] = useState(1.25);
+  const [projection, setProjection] = useState<'globe' | 'mercator'>('globe');
   const [bearing, setBearing] = useState(0);
-  const [centerLongitude, setCenterLongitude] = useState(1.22);
-  const [centerLatitude, setCenterLatitude] = useState(6.13);
+  const [centerLongitude, setCenterLongitude] = useState(10);
+  const [centerLatitude, setCenterLatitude] = useState(8);
   const [padBottom, setPadBottom] = useState(0);
   const [locationState, setLocationState] = useState<LocationState>('idle');
   const [userPosition, setUserPosition] = useState<RevealPoint | null>(null);
   const userPositionRef = useRef<RevealPoint | null>(null);
   const [screenUserPosition, setScreenUserPosition] = useState<{ left: number; top: number } | null>(null);
+  const [hoveredPin, setHoveredPin] = useState<{ facility: PublicFacility; left: number; top: number } | null>(null);
+  const hoveredPinIdRef = useRef<string | null>(null);
+  const hoverCloseTimerRef = useRef<number | null>(null);
   const userPositionFrame = useRef<number | null>(null);
   const locationRequest = useRef<number | null>(null);
   const geolocationResolvedRef = useRef(false);
@@ -325,18 +330,36 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
   const updateScreenUserPosition = useCallback(() => {
     const map = mapRef.current;
     const currentUser = userPositionRef.current;
-    if (!map || !currentUser || !Number.isFinite(currentUser.longitude) || !Number.isFinite(currentUser.latitude)) {
+    if (map && currentUser && Number.isFinite(currentUser.longitude) && Number.isFinite(currentUser.latitude)) {
+      const { width, height } = map.getContainer().getBoundingClientRect();
+      const userPoint = map.project([currentUser.longitude, currentUser.latitude]);
+      setScreenUserPosition(Number.isFinite(userPoint.x) && Number.isFinite(userPoint.y) && userPoint.x >= -40 && userPoint.x <= width + 40 && userPoint.y >= -40 && userPoint.y <= height + 40
+        ? { left: userPoint.x, top: userPoint.y }
+        : null);
+    } else if (screenUserPosition !== null) {
       setScreenUserPosition(null);
-      return;
     }
-    const { width, height } = map.getContainer().getBoundingClientRect();
-    const userPoint = map.project([currentUser.longitude, currentUser.latitude]);
-    setScreenUserPosition(Number.isFinite(userPoint.x) && Number.isFinite(userPoint.y) && userPoint.x >= -40 && userPoint.x <= width + 40 && userPoint.y >= -40 && userPoint.y <= height + 40
-      ? { left: userPoint.x, top: userPoint.y }
-      : null);
-  }, []);
+
+    if (map && hoveredPinIdRef.current) {
+      const hovered = facilitiesRef.current.find((f) => f.id === hoveredPinIdRef.current);
+      if (hovered && Number.isFinite(hovered.longitude) && Number.isFinite(hovered.latitude)) {
+        const pt = map.project([hovered.longitude, hovered.latitude]);
+        const { width, height } = map.getContainer().getBoundingClientRect();
+        if (Number.isFinite(pt.x) && Number.isFinite(pt.y) && pt.x >= 16 && pt.x <= width - 16 && pt.y >= 48 && pt.y <= height - 48) {
+          setHoveredPin({ facility: hovered, left: pt.x, top: pt.y });
+        } else {
+          hoveredPinIdRef.current = null;
+          setHoveredPin(null);
+        }
+      } else {
+        hoveredPinIdRef.current = null;
+        setHoveredPin(null);
+      }
+    }
+  }, [screenUserPosition]);
 
   const scheduleUserPosition = useCallback(() => {
+    if (!userPositionRef.current && !hoveredPinIdRef.current) return;
     if (userPositionFrame.current !== null) window.cancelAnimationFrame(userPositionFrame.current);
     userPositionFrame.current = window.requestAnimationFrame(() => {
       userPositionFrame.current = null;
@@ -472,7 +495,6 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
 
   useEffect(() => {
     let active = true;
-    const arrivalAttemptKey = 'omni.canopy.v4.1.location-attempted';
     const attemptArrivalLocation = async () => {
       if (!navigator.geolocation) {
         geolocationResolvedRef.current = true;
@@ -499,49 +521,51 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
 
   useEffect(() => {
     if (!container.current || mapRef.current) return;
+    let unmounted = false;
+    let disposeEngine: (() => void) | null = null;
     initialStyleReady.current = false;
     vectorLoadedRef.current = false;
     setMapStatus('loading');
-    const initialBasemap: MapBasemap = basemap === 'raster' ? 'raster' : 'local';
-    let engine: MapEngine;
-    let isFallback = false;
-    try {
-      engine = new Map({
-      container: container.current,
-      style: styleChoiceFor(initialBasemap, mapRetryKey > 0).url,
-      transformRequest: createGlyphTransformRequest(),
-      center: [10, 8],
-      zoom:  1.25,
-      minZoom:  1,
-      maxZoom:  18,
-      attributionControl: false,
-      cooperativeGestures: false,
-      dragPan: true,
-      dragRotate: true,
-      touchZoomRotate: true,
-    });
-    } catch (err) {
-      // P0-A: MapLibre init échoue ( worker/GL indispo., style morte( → basculer
-      // vers le fallback DOM animé avec les VRAIES facilités. La cinématique de
-      // recherche ( computeSearchFlight + stagger + paliers( continu de s'exécuter
-      // dessus grâce à la surface adaptatrice MapLibre-compatible.
 
-      console.error('MapLibre init failed, switching to fallback map:', err);
-      engine = createFallbackMapSurface({
-        container: container.current,
-        facilities: toFallbackFacilities(facilitiesRef.current),
-        userLL: userPositionRef.current ? [userPositionRef.current.longitude, userPositionRef.current.latitude] : null,
-        onSelect: (facility) => {
-          const full = facilitiesRef.current.find((item) => item.id === facility.id);
-          if (full) onSelectRef.current(full);
-        },
-      });
-      isFallback = true;
-      vectorLoadedRef.current = true;
-      setMapStatus('ready');
-    }
-    mapRef.current = engine;
-    const map = engine;
+    void (async () => {
+      const styleChoice = styleChoiceFor('local');
+      const preloadedStyle = await loadGlobeStyleWithFallback(styleChoice.url, LOCAL_GLOBE_STYLE_URL);
+      if (unmounted || !container.current) return;
+
+      let engine: MapEngine;
+      let isFallback = false;
+      try {
+        engine = new Map({
+          container: container.current,
+          style: preloadedStyle as string | StyleSpecification,
+          transformRequest: createGlyphTransformRequest(),
+          center: [10, 8],
+          zoom: 1.25,
+          minZoom: 1,
+          maxZoom: 18,
+          attributionControl: false,
+          cooperativeGestures: false,
+          dragPan: true,
+          dragRotate: true,
+          touchZoomRotate: true,
+        });
+      } catch (err) {
+        console.error('MapLibre init failed, switching to fallback map:', err);
+        engine = createFallbackMapSurface({
+          container: container.current,
+          facilities: toFallbackFacilities(facilitiesRef.current),
+          userLL: userPositionRef.current ? [userPositionRef.current.longitude, userPositionRef.current.latitude] : null,
+          onSelect: (facility) => {
+            const full = facilitiesRef.current.find((item) => item.id === facility.id);
+            if (full) onSelectRef.current(full);
+          },
+        });
+        isFallback = true;
+        vectorLoadedRef.current = true;
+        setMapStatus('ready');
+      }
+      mapRef.current = engine;
+      const map = engine;
 
     // Transform heal. A poisoned (degenerate/NaN) transform makes every later
     // _calcMatrices / unproject / resize throw `null[0]` or `Invalid LngLat (NaN, NaN)`.
@@ -557,18 +581,9 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       return true;
     };
 
-    const fallbackTimer: number | null = initialBasemap === 'raster' ? null : window.setTimeout(() => {
-      if (shouldFallbackToRaster(basemap, vectorLoadedRef.current, false, true)) {
-        setBasemap('raster');
-      }
-    }, STYLE_WATCHDOG_MS);
     map.on('error', () => {
-      // A transform error (degenerate globe matrix) is not a style failure — heal the
-      // camera instead of falling back to raster, so the vector map keeps rendering.
-      if (healTransform()) return;
-      if (shouldFallbackToRaster(basemap, vectorLoadedRef.current, true, false)) {
-        setBasemap('raster');
-      }
+      // Heal degenerate globe transform matrices without replacing the vector globe.
+      healTransform();
     });
     // MapLibre's OWN frames (`_calcMatrices` render, `unprojectScreenPoint` pointer) throw
     // SYNCHRONOUSLY on a degenerate transform — not from our guarded handlers — and rethrow
@@ -606,11 +621,10 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     };
     syncCameraPadding();
 
-    // GLOBE-START — apply a projection change only once the style is ready. MapLibre's
-    // setProjection throws ("Style is not done loading.") before that; setting the
-    // intent flag before the throwing call poisoned it, so every later guard saw
-    // "already globe" and skipped the real application — the map rested on mercator.
-    // The flag moves only after a successful call, so an early throw can never lie.
+    let globeProjection = !isFallback
+      ? ((map as Map).getProjection()?.type === 'globe' || projectionForZoom(map.getZoom()) === 'globe')
+      : map.getZoom() < GLOBE_TO_MERCATOR_ZOOM;
+
     const applyProjection = (wantsGlobe: boolean) => {
       if (isFallback) return;
       const typed = map as Map;
@@ -688,157 +702,6 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
         setRotationState('paused');
       }
     };
-    const waitForRenderFrames = (frameCount = 2): Promise<void> =>
-      new Promise((resolve) => {
-        let remaining = frameCount;
-        const tick = () => {
-          if (--remaining <= 0) { resolve(); return; }
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      });
-    const waitForMapSettle = (mapInstance: any, timeout = 2600): Promise<void> =>
-      new Promise((resolve) => {
-        let settled = false;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timeoutId);
-          void waitForRenderFrames(2).then(resolve);
-        };
-        const timeoutId = window.setTimeout(done, timeout);
-        mapInstance.once('moveend', done);
-      });
-    const waitForDuration = (ms: number): Promise<void> =>
-      new Promise((resolve) => window.setTimeout(resolve, ms));
-    const beginArrival = () => {
-      const firstArrival = !arrivalPlayedRef.current;
-      if (arrivalPlayedRef.current) return;
-      if (!firstArrival && cameraMode.current !== 'resting_globe') return;
-
-      if (!geolocationResolvedRef.current) {
-        const waitInterval = window.setInterval(() => {
-          if (geolocationResolvedRef.current) {
-            window.clearInterval(waitInterval);
-            if (!arrivalPlayedRef.current) beginArrival();
-          }
-        }, 100);
-        return;
-      }
-
-      arrivalPlayedRef.current = true;
-      const arrivalReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-      const FLIGHT_DURATION = arrivalReduced ? 280 : 520;
-      const FIRST_FLIGHT_DURATION = arrivalReduced ? 200 : 300;
-      const PAUSE_DURATION = arrivalReduced ? 150 : 350;
-
-      type ArrivalStop = { center: [number, number]; zoom: number; label: string; pause: number; flightDuration?: number };
-
-      const buildStops = (lng: number, lat: number): ArrivalStop[] => {
-        if (arrivalReduced) {
-          return [
-            { center: [lng, lat], zoom: 6, label: 'Pays', pause: PAUSE_DURATION },
-            { center: [lng, lat], zoom: 12, label: 'Votre position', pause: 0 },
-          ];
-        }
-        return [
-          { center: [lng, lat], zoom: 3, label: 'Continent', pause: PAUSE_DURATION, flightDuration: FIRST_FLIGHT_DURATION },
-          { center: [lng, lat], zoom: 6, label: 'Pays', pause: PAUSE_DURATION },
-          { center: [lng, lat], zoom: 9, label: 'Région', pause: PAUSE_DURATION },
-          { center: [lng, lat], zoom: 12, label: 'Ville', pause: PAUSE_DURATION },
-          { center: [lng, lat], zoom: 14.2, label: 'Votre position', pause: 0 },
-        ];
-      };
-
-      let token = 0;
-      const cancelIfStale = () => token !== arrivalTokenRef.current;
-      const cancel = () => {
-        arrivalTokenRef.current += 1;
-        arrivalInProgressRef.current = false;
-        map.stop();
-        setRevealLabel(null);
-        setRevealRunning(false);
-        cameraMode.current = 'manual_navigation';
-        setCameraModeState('manual_navigation');
-      };
-
-      const runStep = async (index: number, stops: ArrivalStop[], target: { lat: number; lng: number }) => {
-        if (cancelIfStale()) return;
-        const step = stops[index];
-        if (!step) { finishArrival(); return; }
-
-        setRevealLabel(step.label);
-        const dur = step.flightDuration ?? FLIGHT_DURATION;
-        safeFlyTo(map, {
-          center: step.center,
-          zoom: step.zoom,
-          duration: dur,
-          speed: 0.7,
-          curve: 1.1,
-          essential: true,
-        });
-        await waitForMapSettle(map, dur + 400);
-        if (cancelIfStale()) return;
-        await loadBoundariesForZoom(map, step.zoom);
-        await waitForRenderFrames(2);
-        if (cancelIfStale()) return;
-        highlightBoundaryAtTarget(map, step.zoom, target);
-        if (step.pause) await waitForDuration(step.pause);
-        if (cancelIfStale()) return;
-        if (index === stops.length - 1) {
-          setRevealLabel(null);
-          await waitForRenderFrames(2);
-          finishArrival();
-          return;
-        }
-        await runStep(index + 1, stops, target);
-      };
-
-      const finishArrival = () => {
-        arrivalInProgressRef.current = false;
-        setRevealRunning(false);
-        cameraMode.current = 'manual_navigation';
-        setCameraModeState('manual_navigation');
-        if (firstArrival) {
-          map.dragPan.enable();
-          map.keyboard.enable();
-          map.scrollZoom.enable();
-          map.boxZoom.enable();
-          map.doubleClickZoom.enable();
-          if ('enable' in map.touchZoomRotate) map.touchZoomRotate.enable();
-        }
-        // Charger les pins APRÈS l'arrival pour ne pas ralentir l'animation
-        addLayers(map);
-        const source = map.getSource(SOURCE) as GeoJSONSource | undefined;
-        source?.setData(pinFeatureCollection(facilitiesRef.current, ownedFacilityIdsRef.current));
-        lastEmphasizedIdRef.current = applyPinEmphasis(map, selectedIdRef.current, lastEmphasizedIdRef.current);
-        // L'arrival atterrit au zoom rue (14.2) après avoir décollé depuis le globe, et aucun
-        // `moveend` ne suit la fin de l'animation : la projection restait donc sur `globe` à
-        // zoom 14.2 (matrice dégénérée → `null[0]`, pins non projetés). On applique explicitement
-        // la projection du zoom atterri.
-        syncProjection();
-        scheduleUserPosition();
-      };
-
-      token = ++arrivalTokenRef.current;
-      arrivalInProgressRef.current = true;
-      setRevealRunning(true);
-      if (firstArrival) {
-        map.dragPan.disable();
-        map.keyboard.disable();
-        map.scrollZoom.disable();
-        map.boxZoom.disable();
-        map.doubleClickZoom.disable();
-        if ('disable' in map.touchZoomRotate) map.touchZoomRotate.disable();
-      }
-
-      const arrivalTarget = arrivalTargetFor(userPositionRef.current);
-      const lng = arrivalTarget.center[0];
-      const lat = arrivalTarget.center[1];
-      const stops = buildStops(lng, lat);
-      void runStep(0, stops, { lat, lng });
-    };
     const scheduleSettledResume = () => {
       if (rotationResumeTimer.current !== null) window.clearTimeout(rotationResumeTimer.current);
       rotationResumeTimer.current = window.setTimeout(() => {
@@ -856,36 +719,16 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       initialStyleReady.current = true;
       vectorLoadedRef.current = true;
       setMapStatus('ready');
-      // T-2: Déclencher l'arrival animation quand la carte est IDLE (pas seulement style-loaded),
-      // pour garantir que le rendu est complet avant de bouger la caméra.
-      if (!arrivalPlayedRef.current) {
-        map.once('idle', () => {
-          if (!arrivalPlayedRef.current) beginArrival();
-        });
-      }
-      // T-5: Pendant l'arrival, ne pas perturber la caméra easeTo.
-      // Ne PAS ajouter de layers ni de pins tant que l'animation n'est pas terminée.
-      if (arrivalInProgressRef.current) {
-        return;
-      }
-      // styledata fires repeatedly while tiles stream in. Re-issuing setProjection +
-      // resize on each one churns the transform mid-flight (the null-matrix crash).
-      // Layers still re-attach every time; the projection only changes when settled
-      // and actually different.
-      const initialGlobe = initialBasemap !== 'raster' && projectionForZoom(map.getZoom()) === 'globe';
+      const initialGlobe = projectionForZoom(map.getZoom()) === 'globe';
       if (!map.isMoving() && initialGlobe !== globeProjection) {
         applyProjection(initialGlobe);
-        try { map.resize(); } catch { /* transform mid-rebuild — moveend re-runs */ }
       }
       applyCanopyPalette(map);
       hideIrrelevantShieldLayers(map);
-      map.triggerRepaint();
       syncCameraPadding();
       addLayers(map);
       const source = map.getSource(SOURCE) as GeoJSONSource | undefined;
       source?.setData(pinFeatureCollection(facilitiesRef.current, ownedFacilityIdsRef.current));
-      // A re-added source loses per-feature state: restore the selected-pin
-      // emphasis so a style fallback never drops the rule 7 highlight.
       lastEmphasizedIdRef.current = applyPinEmphasis(map, selectedIdRef.current, lastEmphasizedIdRef.current);
       setZoom(map.getZoom());
       setBearing(map.getBearing());
@@ -1030,11 +873,12 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     map.on('dragstart', () => pauseMotion('interaction', false));
     map.on('rotatestart', () => pauseMotion('interaction', false));
     map.on('zoomstart', () => { if (programmaticMoveRef.current) return; if (cameraMode.current !== 'search_reveal' && cameraMode.current !== 'result_framing') pauseMotion('interaction', false); });
-    map.on('move', () => { setBearing(map.getBearing()); scheduleUserPosition(); });
+    map.on('move', () => { scheduleUserPosition(); });
     map.on('moveend', () => {
       if (healTransform()) return;
       setCenterLongitude(centerOf(map)[0]);
       setCenterLatitude(centerOf(map)[1]);
+      setBearing(map.getBearing());
       if (!rotating.current) emitBounds();
       scheduleUserPosition();
       if (cameraMode.current === 'resting_globe') scheduleSettledResume();
@@ -1062,63 +906,32 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       scheduleUserPosition();
       if (map.getZoom() < GLOBE_TO_MERCATOR_ZOOM) scheduleSettledResume();
     });
-    // LOCAL_STYLE is used directly — no remote fallback needed.
-    // A style with no `projection` field makes MapLibre default to mercator, so the
-    // globe only exists once `setProjection` has run. Seed the intent from the map's
-    // ACTUAL projection: assuming `true` made the "already correct" guard skip the
-    // very first globe application, and the map rested on mercator at world zoom.
-    let globeProjection: boolean;
-    if (!isFallback) {
-      const active = (map as Map).getProjection();
-      globeProjection = active?.type === 'globe';
-    } else {
-      globeProjection = map.getZoom() < GLOBE_TO_MERCATOR_ZOOM;
-    }
     const syncProjection = () => {
-      if (arrivalInProgressRef.current) return;
-      // Never swap the projection mid-gesture/mid-flight. Changing it while the camera
-      // is easing makes MapLibre invert a singular globe matrix (invert -> null), and the
-      // very next frame throws on transformMat4(c, c, null). Apply on `moveend` instead:
-      // the `zoom` event fires throughout a flyTo, `moveend` only once the camera settles.
       if (map.isMoving()) return;
       if (!cameraIsReadable(centerOf(map), map.getZoom())) return;
-      const wantsGlobe = basemap !== 'raster' && projectionForZoom(map.getZoom()) === 'globe';
+      const wantsGlobe = projectionForZoom(map.getZoom()) === 'globe';
       if (wantsGlobe !== globeProjection) {
-        // No map.resize() here: the ResizeObserver owns container sizing, and
-        // resizing mid-gesture is what left the globe transform matrix null on
-        // maplibre < 6.9 (fixed upstream in #8374/#8351).
         applyProjection(wantsGlobe);
         map.triggerRepaint();
       }
     };
-    // `moveend` only — the projection must change once the camera is settled.
-    // `zoom` fires throughout a flyTo, so binding it here re-issued setProjection
-    // mid-flight and produced the singular-matrix crash (see MAP-TRANSFORM test).
     map.on('moveend', syncProjection);
     if (!isFallback) map.on('styledata', debouncedConfigureStyle);
-    map.on('load', () => { if (isFallback) return; // map status set by P0-A fallback path
+    map.on('load', () => {
+      if (isFallback) return;
       setMapStatus('ready');
       configureStyle();
-      // The style is now loaded, so setProjection is legal: apply the globe for the
-      // resting world view. Guarded so a style that already declares globe is untouched.
-      const wantsGlobe = initialBasemap !== 'raster' && projectionForZoom(map.getZoom()) === 'globe';
+      const wantsGlobe = projectionForZoom(map.getZoom()) === 'globe';
       if (wantsGlobe !== globeProjection) applyProjection(wantsGlobe);
       resume();
-      beginArrival();
     });
-    // P0-A: en fallback Martin MapLibre n'émet jamais `load`/`style.load` — on
-    // déclenche donc la chorégraphie d'arrivée nous-mêmes une fois l'effet prêt.
 
     if (isFallback) {
       requestAnimationFrame(() => {
-        if (!arrivalPlayedRef.current) beginArrival();
+        resume();
       });
     }
 
-    // Resize churn: `map.resize()` recomputes the transform; while a globe flyTo/easeTo is
-    // in flight (or the transform is unreadable) that rebuilds a singular matrix and throws
-    // `null[0]` on the next frame. Coalesce bursts to one rAF and skip mid-flight resizes —
-    // the settled `moveend` re-runs resize once the camera is finite again.
     let resizeFrame: number | null = null;
     const scheduleResize = () => {
       if (resizeFrame !== null) return;
@@ -1126,7 +939,7 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
         resizeFrame = null;
         if (map.isMoving()) return;
         if (!cameraIsReadable(centerOf(map), map.getZoom())) return;
-        try { map.resize(); } catch { /* transform mid-rebuild — moveend re-runs */ }
+        try { map.resize(); } catch { /* transform mid-rebuild */ }
         syncCameraPadding();
       });
     };
@@ -1137,12 +950,13 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     if (stageRoot) surfaceObserver.observe(stageRoot, { childList: true }); else surfaceObserver.observe(container.current, { childList: true, subtree: false });
     const handleWindowResize = () => { scheduleResize(); syncCameraPadding(); scheduleUserPosition(); };
     window.addEventListener('resize', handleWindowResize);
-    return () => {
+
+    disposeEngine = () => {
       if (rotationFrame.current !== null) window.cancelAnimationFrame(rotationFrame.current);
       if (rotationResumeTimer.current !== null) window.clearTimeout(rotationResumeTimer.current);
       if (userPositionFrame.current !== null) window.cancelAnimationFrame(userPositionFrame.current);
+      if (hoverCloseTimerRef.current !== null) window.clearTimeout(hoverCloseTimerRef.current);
       if (styleTimer !== null) clearTimeout(styleTimer);
-      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
       if (resizeFrame !== null) window.cancelAnimationFrame(resizeFrame);
       observer.disconnect();
       surfaceObserver.disconnect();
@@ -1240,10 +1054,30 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
           onTileTapRef.current?.({ longitude: event.lngLat.lng, latitude: event.lngLat.lat, hintName, hintClass });
         } catch { /* a tap must never throw uncaught, loaded style or not */ }
       });
-      for (const layer of ['omni-clusters', 'omni-pins']) {
-        (target as Map).on('mouseenter', layer, () => { target.getCanvas().style.cursor = 'pointer'; });
-        (target as Map).on('mouseleave', layer, () => { target.getCanvas().style.cursor = ''; });
-      }
+      (target as Map).on('mouseenter', 'omni-pins', (event: MapLayerMouseEvent) => {
+        target.getCanvas().style.cursor = 'pointer';
+        if (hoverCloseTimerRef.current !== null) {
+          window.clearTimeout(hoverCloseTimerRef.current);
+          hoverCloseTimerRef.current = null;
+        }
+        const id = String(event.features?.[0]?.properties?.id ?? '');
+        const facility = facilitiesRef.current.find((item) => item.id === id);
+        if (!facility) return;
+        hoveredPinIdRef.current = facility.id;
+        const pt = target.project([facility.longitude, facility.latitude]);
+        setHoveredPin({ facility, left: pt.x, top: pt.y });
+      });
+      (target as Map).on('mouseleave', 'omni-pins', () => {
+        target.getCanvas().style.cursor = '';
+        if (hoverCloseTimerRef.current !== null) window.clearTimeout(hoverCloseTimerRef.current);
+        hoverCloseTimerRef.current = window.setTimeout(() => {
+          hoverCloseTimerRef.current = null;
+          hoveredPinIdRef.current = null;
+          setHoveredPin(null);
+        }, 160);
+      });
+      (target as Map).on('mouseenter', 'omni-clusters', () => { target.getCanvas().style.cursor = 'pointer'; });
+      (target as Map).on('mouseleave', 'omni-clusters', () => { target.getCanvas().style.cursor = ''; });
       // Evergreen route trace source + dashed line layers (itinéraire in-app).
       // Added through the same guarded pattern as the facility source: once per
       // style load, before the pin layers, never a remount.
@@ -1258,9 +1092,15 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
         target.addLayer({ id: 'omni-route-line', type: 'line', source: ROUTE_SOURCE, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROUTE_COLOR, 'line-width': 3.5, 'line-dasharray': [1.4, 1], 'line-opacity': 0.92 } }, 'omni-cluster-rings');
       }
     }
+    })();
+
+    return () => {
+      unmounted = true;
+      disposeEngine?.();
+    };
     // Recreate ONLY on the explicit retry signal. Parent re-renders (bounds updates,
     // facility load, etc.) must never tear the map down — callbacks are read from refs.
-  }, [mapRetryKey, basemap]);
+  }, [mapRetryKey]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1650,6 +1490,14 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     if (!handle) setVoiceNote('Lecture impossible pour le moment.');
   }, [voiceSpeaking, roadRoute, routeTarget]);
 
+  const handleFocusA11yFacility = useCallback((facility: PublicFacility) => {
+    const map = mapRef.current;
+    if (!map) return;
+    pauseMotion('interaction', false);
+    onSelectRef.current(facility);
+    safeEaseTo(map, { center: [facility.longitude, facility.latitude], zoom: FACILITY_FOCUS_ZOOM, duration: 650, essential: true });
+  }, []);
+
   const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const locationCopy = locationState === 'requesting'
     ? { title: 'Localisation en cours…', detail: 'La carte reste sur votre vue pendant la demande.' }
@@ -1666,23 +1514,50 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
               : { title: 'Localisation indisponible', detail: 'Vous pouvez continuer à explorer la carte publique.' };
 
       return (
-    <div className="map-stage omni-stage-viewport" data-motion={prefersReducedMotion ? 'reduced' : 'full'} data-map-status={mapStatus} data-basemap={basemap} data-projection={projection} data-camera-mode={cameraModeState} data-reveal-stage={revealLabel ?? 'idle'} data-zoom-enabled="true" data-zoom={zoom.toFixed(2)} data-bearing={bearing.toFixed(2)} data-center-lng={centerLongitude.toFixed(4)} data-center-lat={centerLatitude.toFixed(4)} data-pad-bottom={String(padBottom)} data-rotation={rotationState} data-location={locationState} data-user-position={userPosition ? 'visible' : 'hidden'} data-route={routeTarget ? 'active' : 'idle'} data-rotation-owner="map-only">
+    <div className="map-stage omni-stage-viewport" data-motion={prefersReducedMotion ? 'reduced' : 'full'} data-map-status={mapStatus} data-basemap="local" data-projection={projection} data-camera-mode={cameraModeState} data-reveal-stage={revealLabel ?? 'idle'} data-zoom-enabled="true" data-zoom={zoom.toFixed(2)} data-bearing={bearing.toFixed(2)} data-center-lng={centerLongitude.toFixed(4)} data-center-lat={centerLatitude.toFixed(4)} data-pad-bottom={String(padBottom)} data-rotation={rotationState} data-location={locationState} data-user-position={userPosition ? 'visible' : 'hidden'} data-route={routeTarget ? 'active' : 'idle'} data-rotation-owner="map-only">
       <div ref={container} className="map-canvas" aria-label="Carte de découverte Omni" />
       {mapStatus === 'ready' && screenUserPosition && <div className="user-position-overlay" style={{ left: screenUserPosition.left, top: screenUserPosition.top }} role="img" aria-label={locationState === 'approximate' ? 'Votre zone approximative sur la carte' : 'Votre position sur la carte'}><span className="user-position-marker omni-user-marker-ring" /></div>}
-      {/* Le « countmark » (bulle du nombre de résultats) a été retiré sur ordre fondateur
-          (2026-10-07) : « une bulle s'affiche à côté de la carte avec le nombre de résultats,
-          ce n'est pas nécessaire ». Le nombre de résultats se lit dans la feuille résultats. */}
+      {mapStatus === 'ready' && hoveredPin && (
+        <button
+          type="button"
+          className="omni-pin-preview"
+          style={{ left: hoveredPin.left, top: hoveredPin.top }}
+          onMouseEnter={() => {
+            if (hoverCloseTimerRef.current !== null) {
+              window.clearTimeout(hoverCloseTimerRef.current);
+              hoverCloseTimerRef.current = null;
+            }
+          }}
+          onMouseLeave={() => {
+            hoveredPinIdRef.current = null;
+            setHoveredPin(null);
+          }}
+          onClick={() => handleFocusA11yFacility(hoveredPin.facility)}
+        >
+          <span className="omni-pin-preview-meta">
+            <span className={`omni-pin-dot${hoveredPin.facility.trust === 'confirmed' ? ' ok' : hoveredPin.facility.facilityType === 'mobile' ? ' mobile' : ''}`} />
+            <span>
+              {hoveredPin.facility.facilityType === 'mobile'
+                ? 'Ambulant'
+                : hoveredPin.facility.entityKind === 'individu'
+                  ? 'Particulier'
+                  : hoveredPin.facility.trust === 'confirmed'
+                    ? 'Vérifié'
+                    : 'Non revendiqué'}
+            </span>
+          </span>
+          <strong>{hoveredPin.facility.name}</strong>
+          <span className="omni-pin-preview-cta">Ouvrir <ArrowRight size={11} /></span>
+        </button>
+      )}
       {revealRunning && revealLabel && <div className="map-reveal-status" role="status" aria-live="polite"><span className="sr-only">{revealLabel}</span><div className="omni-progress-track" aria-hidden="true"><span /></div></div>}
       {routeTarget && <div className="route-status-chip" role="status" aria-live="polite" data-state={routeStatus?.startsWith('Position indisponible') || routeStatus?.includes('tracé direct') ? 'unavailable' : 'active'}><span>{routeStatus ?? `Itinéraire vers ${routeTarget.name}`}</span>{roadRoute && roadRoute.steps.length > 0 && <button type="button" onClick={toggleRouteVoice} aria-label={voiceSpeaking ? 'Arrêter la lecture' : 'Écouter l’itinéraire'} title={voiceSpeaking ? 'Arrêter la lecture' : 'Écouter l’itinéraire'}>{voiceSpeaking ? <Square size={14} /> : <Volume2 size={14} />}</button>}<button type="button" onClick={() => onRouteClose?.()} aria-label="Fermer l’itinéraire"><X size={14} /></button></div>}
       {voiceNote && routeTarget && <div className="map-legend" role="status"><span>{voiceNote}</span></div>}
-      <div className="map-pin-a11y" aria-label="Lieux publics sur la carte">
-        {facilities.map((facility) => <button key={facility.id} type="button" aria-label={`Ouvrir ${facility.name}`} onClick={() => { const map = mapRef.current; if (!map) return; pauseMotion('interaction', false); onSelect(facility); safeEaseTo(map, { center: [facility.longitude, facility.latitude], zoom: FACILITY_FOCUS_ZOOM, duration: 650, essential: true }); }}>{facility.name}</button>)}
-      </div>
+      <PinA11yList facilities={facilities} onFocusFacility={handleFocusA11yFacility} />
       <div className="map-texture" aria-hidden="true" />
       <div className="map-attribution">© OpenStreetMap contributors</div>
-      <div className="map-status" aria-live="polite">{mapStatus === 'loading' ? 'Chargement de la carte' : mapStatus === 'error' ? 'Carte indisponible' : basemap === 'raster' ? 'Cartographie de secours' : 'Carte active'}</div>
-      {mapStatus === 'error' && <div className="map-provider-error" role="alert"><span>La carte vectorielle est temporairement indisponible.</span><button type="button" onClick={() => { setBasemap('local'); setMapStatus('loading'); setMapRetryKey((key) => key + 1); }}>Réessayer</button></div>}
-      {mapStatus === 'ready' && basemap === 'raster' && <div className="map-provider-error" role="status"><span>Cartographie de secours:la carte vectorielle n'a pas pu se charger.</span><button type="button" onClick={() => { setBasemap('local'); setMapStatus('loading'); setMapRetryKey((key) => key + 1); }}>Revenir à la carte vectorielle</button></div>}
+      <div className="map-status" aria-live="polite">{mapStatus === 'loading' ? 'Chargement de la carte' : mapStatus === 'error' ? 'Carte indisponible' : 'Carte active'}</div>
+      {mapStatus === 'error' && <div className="map-provider-error" role="alert"><span>La carte vectorielle est temporairement indisponible.</span><button type="button" onClick={() => { setMapStatus('loading'); setMapRetryKey((key) => key + 1); }}>Réessayer</button></div>}
       {locationState !== 'idle' && <div className="location-status-sr" role="status" aria-live="polite">{locationCopy.title}. {locationCopy.detail}</div>}
       <div className="map-controls" aria-label="Contrôles de carte">
         <button className="zoom-out-control" type="button" aria-label="Zoom arrière" onClick={zoomOut}><Minus size={16} /></button>

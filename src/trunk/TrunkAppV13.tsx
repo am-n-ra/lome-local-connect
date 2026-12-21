@@ -1,4 +1,4 @@
-import { FormEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, CheckCircle2, ChevronRight, Clock3,
   Compass, Download, History, Home, Inbox, LogOut, MapPin, Menu, Navigation, PackageSearch, Plus, QrCode, RefreshCw, ScanLine, Search, Share, ShieldCheck,
@@ -45,10 +45,7 @@ import { createPushSubscription, pushSupportFor, type PushSupport } from './push
 import { shouldAutoPromptPush, type PushTriggerAction } from './push-prompt';
 import { useViewportInsets } from '../hooks/use-viewport-insets';
 import { TrunkMap } from './TrunkMap';
-import { AdminV13 } from './AdminV13';
 import { BuyerFlowV13 } from './BuyerFlowV13';
-import { PublicQrScannerSheet } from '../components/ui/PublicQrScannerSheet';
-import { SellerQrScannerSheet } from './SellerQrScannerSheet';
 import { SellerV13 } from './SellerV13';
 import { SellerReplyV13 } from './SellerReplyV13';
 import { SellerFreshnessV13 } from './SellerFreshnessV13';
@@ -57,8 +54,12 @@ import { OperatorEntitySideV13 } from './OperatorEntitySideV13';
 import { ProductCatalogueV13 } from './ProductCatalogueV13';
 import { StockEventLedgerV13 } from './StockEventLedgerV13';
 import { CompanyV13 } from './CompanyV13';
-import { LegalSheetV13, type LegalSectionId } from './LegalSheetV13';
+import type { LegalSectionId } from './LegalSheetV13';
 import { AuthSheetV13 } from './AuthSheetV13';
+const AdminV13 = lazy(() => import('./AdminV13').then((m) => ({ default: m.AdminV13 })));
+const PublicQrScannerSheet = lazy(() => import('../components/ui/PublicQrScannerSheet').then((m) => ({ default: m.PublicQrScannerSheet })));
+const SellerQrScannerSheet = lazy(() => import('./SellerQrScannerSheet').then((m) => ({ default: m.SellerQrScannerSheet })));
+const LegalSheetV13 = lazy(() => import('./LegalSheetV13').then((m) => ({ default: m.LegalSheetV13 })));
 import { WelcomeV13 } from './WelcomeV13';
 import { HowItWorksBody } from './HowItWorksV13';
 import { MapSpotlightV13, MAP_SPOTLIGHT_STORAGE_KEY } from './MapSpotlightV13';
@@ -295,19 +296,23 @@ export function TrunkAppV13() {
     try { localStorage.setItem('omni-install-dismissed', '1'); } catch { /* stockage indisponible */ }
   }, []);
 
-  // GUIDE-1b (surface B) — déclenche le spotlight UNE fois, quand la carte est au repos.
-  // Il ne se substitue à aucun geste : il attend `sheet === 'none'` (carte nue) et la
-  // disponibilité des ancres réelles. On n'attend PAS `mapState === 'ready'` : les
-  // éléments cœur (rôle, filtres, dock) existent aussi quand les tuiles échouent
-  // (repli carte) — le guide doit rester utile en dégradé. On évite seulement le
-  // `loading` (la carte n'est pas encore posée). Refus mémorisé (`omni-map-guide-seen`).
+  // GUIDE-1b (surface B) — spotlight de première fois sur la carte, affiché UNE seule fois
+  // lorsque la carte est posée et qu'aucune feuille n'est ouverte ; marqué vu dès son
+  // apparition pour ne plus réapparaître à tout moment au rafraîchissement.
+  useEffect(() => {
+    if (spotlightOpen && sheet !== 'none') {
+      setSpotlightOpen(false);
+    }
+  }, [spotlightOpen, sheet]);
+
   useEffect(() => {
     if (spotlightCheckedRef.current || typeof window === 'undefined') return;
     if (sheet !== 'none' || mapState === 'loading') return;
     let seen = false;
     try { seen = localStorage.getItem(MAP_SPOTLIGHT_STORAGE_KEY) === '1'; } catch { /* stockage indisponible */ }
-    if (seen) { spotlightCheckedRef.current = true; return; }
     spotlightCheckedRef.current = true;
+    if (seen) return;
+    try { localStorage.setItem(MAP_SPOTLIGHT_STORAGE_KEY, '1'); } catch { /* stockage indisponible */ }
     setSpotlightOpen(true);
   }, [sheet, mapState]);
 
@@ -2646,8 +2651,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <span>{`Aucun ${MAP_FILTERS.find((f) => f.id === mapFilter)?.label.toLowerCase() ?? ''} dans cette zone. Élargissez ou revenez à « Tout ».`}</span>
         </div>
       )}
-      <div className="topstack" data-spot="rolepill">
-      <div className="rolepill" role="tablist" aria-label="Changer de rôle">
+      <div className="topstack">
+      <div className="rolepill" role="tablist" aria-label="Changer de rôle" data-spot="rolepill">
         <div className="roleswitch" ref={rolesRef}>
           <span className="ind" ref={rolesIndRef} />
           {(switchRoles.length ? switchRoles : ['buyer'] as Role[]).map((r: Role) => (
@@ -2655,10 +2660,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           ))}
         </div>
       </div>
-      {/* Proactif : tant qu'Omni est ouvert dans un navigateur, on propose l'installation
-          (préalable honnête du Web Push, surtout sur iOS). Le prompt réel ne peut venir
-          que de `beforeinstallprompt` capturé, donc d'un geste : le bandeau OU le menu. */}
-      {shouldShowInstallBanner(installState, installBannerDismissed) && (
+      {shouldShowInstallBanner(installState, installBannerDismissed) && !spotlightOpen && (
         <div className="installbanner" role="region" aria-label="Installer Omni">
           <span className="ib-icon" aria-hidden="true"><Download size={16} /></span>
           <div className="ib-body">
@@ -3052,7 +3054,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           {qrError && <p className="sub" role="alert" style={{ marginTop: 8 }}>{qrError}</p>}
-          <PublicQrScannerSheet key={`${qrTarget}-${qrScanKey}`} target={qrTarget} onDetected={(id: string) => void (qrTarget === 'entity' ? handleEntityQrDetected(id) : handleQrDetected(id))} onClose={() => setSheet('menu')} />
+          <Suspense fallback={<SkeletonDetail />}>
+            <PublicQrScannerSheet key={`${qrTarget}-${qrScanKey}`} target={qrTarget} onDetected={(id: string) => void (qrTarget === 'entity' ? handleEntityQrDetected(id) : handleQrDetected(id))} onClose={() => setSheet('menu')} />
+          </Suspense>
           <label className="tiny muted" style={{ display: 'block', marginTop: 10 }}>Caméra indisponible ? Saisissez le code</label>
           <div className="row" style={{ gap: 6, marginTop: 4 }}>
             <input className="input" type="text" value={qrManualCode} maxLength={200} onChange={(event) => setQrManualCode(event.currentTarget.value)} placeholder="Code du QR" aria-label="Code du QR" style={{ flex: 1 }} />
@@ -3288,7 +3292,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <OperatorEntitySideV13 visitId={opSideVisitId} onBack={() => { setOpSideVisitId(null); setSheet('tour'); }} />
       )}
       {sheet === 'seller-qr' && (
-        <SellerQrScannerSheet onClose={() => setSheet('seller')} onVerified={(accepted: boolean) => { if (accepted) maybePromptPush('seller-qr'); }} onScanned={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'seller' }); }} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <SellerQrScannerSheet onClose={() => setSheet('seller')} onVerified={(accepted: boolean) => { if (accepted) maybePromptPush('seller-qr'); }} onScanned={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'seller' }); }} />
+        </Suspense>
       )}
       {sheet === 'products' && (
         <ProductCatalogueV13 onClose={() => setSheet('seller')} onStockEvent={(id) => { setStockEventProductId(id); setSheet('stockevent'); }} onEngagement={maybePromptPush} />
@@ -3303,7 +3309,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <BuyerFlowV13 facility={flowFacility} product={flowProduct} onClose={() => { setPendingResumeRequestId(null); setSheet('facility'); }} resumeRequestId={pendingResumeRequestId} onEngagement={maybePromptPush} onGate={gateRequest} onRoom={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'buyer' }); }} walletBalanceMinor={wallet?.balanceMinor ?? null} />
       )}
       {sheet === 'admin' && adminTools && (
-        <AdminV13 onClose={() => setSheet('menu')} onFocusFacility={(latitude: number, longitude: number, key: string) => { setFocusTarget({ latitude, longitude, key }); setSheet('none'); }} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <AdminV13 onClose={() => setSheet('menu')} onFocusFacility={(latitude: number, longitude: number, key: string) => { setFocusTarget({ latitude, longitude, key }); setSheet('none'); }} />
+        </Suspense>
       )}
       {sheet === 'menu' && (
         <section className="sheet h-mid" data-sheet="menu" key={role} role="dialog" aria-modal="false" aria-label="Espace" onKeyDown={trapDrawerFocus}>
@@ -3326,6 +3334,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             {/* GUIDE-1b — « Comment ça marche » : récupérable à tout moment, sans compte.
                 Le guide explique, il ne bloque jamais (S-31). */}
             <button className="menuitem" type="button" onClick={() => setSheet('how-it-works')}><span className="mi"><Compass size={15} /></span><span><b>Comment ça marche</b><small>les 3 temps & l’échelle 0→4</small></span></button>
+            <button className="menuitem" type="button" onClick={() => { setRole('buyer'); setSheet('none'); setSpotlightOpen(true); }}><span className="mi"><MapPin size={15} /></span><span><b>Visite guidée du globe</b><small>rôle, filtres & actions</small></span></button>
             {sessionUser && (
               <>
                 {role === 'buyer' && (
@@ -4199,7 +4208,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'legal' && (
-        <LegalSheetV13 initialSection={legalSection} onClose={() => setSheet('menu')} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <LegalSheetV13 initialSection={legalSection} onClose={() => setSheet('menu')} />
+        </Suspense>
       )}
       {sheet === 'welcome' && (
         <WelcomeV13
@@ -4221,14 +4232,22 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         />
       )}
       {sheet === 'how-it-works' && (
-        <section className="sheet h-mid" data-sheet="how-it-works" role="dialog" aria-modal="false" aria-label="Comment ça marche" onKeyDown={trapDrawerFocus}>
+        <section className="sheet h-mid howitworks-sheet" data-sheet="how-it-works" role="dialog" aria-modal="false" aria-label="Comment ça marche" onKeyDown={trapDrawerFocus}>
           <div className="handle" />
           <div className="sheet-head">
             <div><div className="eyebrow">Aide</div><h1>Comment ça marche</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           <HowItWorksBody />
-          <p className="tiny muted" style={{ marginTop: 10 }}>Rien n’est imposé : la carte reste disponible, et vous pouvez revoir ce guide depuis le menu à tout moment.</p>
+          <button
+            className="btn ghost"
+            type="button"
+            style={{ marginTop: 12 }}
+            onClick={() => { setRole('buyer'); setSheet('none'); setSpotlightOpen(true); }}
+          >
+            Lancer la visite rapide sur le globe
+          </button>
+          <p className="guide-note" style={{ marginTop: 8 }}>Rien n’est imposé : la carte reste disponible, et vous pouvez revoir ce guide depuis le menu à tout moment.</p>
         </section>
       )}
       {sheet === 'auth' && (

@@ -1,16 +1,27 @@
 {
   "version": 8,
-  "name": "Omni · Positron",
-  "projection": {"type": "mercator"},
+  "name": "Omni - Globe",
+  "projection": { "type": "globe" },
   "sources": {
-    "basemap": {
-      "type": "raster",
-      "tiles": ["https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png"],
-      "tileSize": 256,
-      "attribution": "© OpenStreetMap contributors © CARTO"
+    "africa": {
+      "type": "geojson",
+      "data": "/boundaries/africa.geojson"
     }
   },
   "layers": [
-    {"id": "basemap", "type": "raster", "source": "basemap"}
+    {
+      "id": "background",
+      "type": "background",
+      "paint": { "background-color": "#2d3335" }
+    },
+    {
+      "id": "africa-land",
+      "type": "fill",
+      "source": "africa",
+      "paint": {
+        "fill-color": "#ffffff",
+        "fill-outline-color": "#d8d8d6"
+      }
+    }
   ]
 }

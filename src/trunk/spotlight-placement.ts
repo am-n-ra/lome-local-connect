@@ -15,6 +15,8 @@
 export interface PlacementInput {
   /** Rectangle de l'anneau, en coordonnées fenêtre. */
   ring: { top: number; left: number; width: number; height: number };
+  /** Largeur estimée de la bulle (px). */
+  cardWidth?: number;
   /** Hauteur estimée de la bulle (px). */
   cardHeight: number;
   /** Dimensions de la fenêtre (px). */
@@ -34,9 +36,9 @@ export interface Placement {
 
 /**
  * Calcule la position de la bulle : sous l'anneau si possible, sinon au-dessus, sinon
- * ancrée en bas. Toujours bornée à la fenêtre (jamais hors écran).
+ * ancrée en bas. Toujours bornée à la fenêtre (jamais hors écran, ni en X ni en Y).
  */
-export function placeSpotlightCard({ ring, cardHeight, viewport, gap = 10, margin = 12 }: PlacementInput): Placement {
+export function placeSpotlightCard({ ring, cardWidth = 300, cardHeight, viewport, gap = 10, margin = 12 }: PlacementInput): Placement {
   const maxTop = Math.max(margin, viewport.height - cardHeight - margin);
   const belowTop = ring.top + ring.height + gap;
   const aboveTop = ring.top - gap - cardHeight;
@@ -55,10 +57,12 @@ export function placeSpotlightCard({ ring, cardHeight, viewport, gap = 10, margi
     placement = 'anchor-bottom';
   }
 
-  // Jamais au-dessus de la marge haute, jamais au-delà de la marge basse.
   top = Math.min(Math.max(top, margin), maxTop);
 
-  const left = Math.min(Math.max(ring.left, margin), Math.max(margin, viewport.width - margin));
+  const effectiveWidth = Math.min(cardWidth, Math.max(180, viewport.width - margin * 2));
+  const maxLeft = Math.max(margin, viewport.width - effectiveWidth - margin);
+  const centeredLeft = ring.left + (ring.width - effectiveWidth) / 2;
+  const left = Math.min(Math.max(centeredLeft, margin), maxLeft);
 
   return { top, left, placement };
 }

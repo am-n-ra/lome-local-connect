@@ -1,34 +1,10 @@
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { ArrowRight, Compass, Globe2, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
 import { getPublicStats } from './api';
-import type { PublicStats } from './types';
 import { FREE_OFFER_LIMIT, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO } from '../domain/invariants';
 import { trapDrawerFocus } from './ui-helpers';
 import { HowItWorksBody } from './HowItWorksV13';
 
-/**
- * BRANCHES — parcours d'accueil après CRÉATION de compte (fondateur 2026-10-07 :
- * l'onboarding précédent « n'est pas assez immersif et est trop court »,
- * puis : présenter les plans augmente la conversion).
- *
- * Quatre moments, tous RÉELS (aucune étape simulée, jamais de faux succès) :
- *  1. Bienvenue : ce qu'est Omni + compteur RÉEL de lieux (comme avant).
- *  2. Rôle : « vous êtes plutôt acheteur ou vendeur ? » → `onChooseRole`
- *     (vrai `setRole` + vrai routage, pas une préférence décorative).
- *  3. Comment ça marche (GUIDE-1b) : les éléments cœur — les 3 temps + l'échelle 0→4
- *     (mots verrouillés S-06). Purement explicatif : « passer » reste possible (S-31).
- *  4. Premier geste : acheteur → exemples qui lancent une VRAIE recherche
- *     (résultats réels, y compris vides honnêtes) ; vendeur → entrée espace
- *     vendeur (revendiquer/créer, chemins réels existants).
- *  5. Plans : carte info Free vs Pro + lien vers la sheet Plans + partage.
- *     Présenter n'est PAS gater : aucun choix imposé, tout reste accessible
- *     sans compte Pro (décision fondateur 2026-10-07).
- *
- * Invariants (gardés par tests) :
- * - montré SEULEMENT après création (`created`), jamais à la connexion ;
- * - jamais quand une action gardée est en reprise (`pendingAction` prioritaire) ;
- * - le partage n'envoie que l'URL + le nom (zéro PII).
- */
 type WelcomeStep = 1 | 2 | 3 | 4 | 5;
 export type WelcomeRole = 'buyer' | 'seller';
 
@@ -37,11 +13,11 @@ type WelcomeV13Props = {
   firstName?: string | null;
   /** Étape 2 : l'utilisateur choisit son rôle (vrai routage côté app). */
   onChooseRole: (role: WelcomeRole) => void;
-  /** Étape 3 (acheteur) : lance une VRAIE recherche avec l'exemple choisi. */
+  /** Étape 4 (acheteur) : lance une VRAIE recherche avec l'exemple choisi. */
   onTrySearch: (query: string) => void;
-  /** Étape 4 : ouvre la sheet Plans (comparatif complet). */
+  /** Étape 5 : ouvre la sheet Plans (comparatif complet). */
   onOpenPlans: () => void;
-  /** Étape 4 : partage Omni (URL + nom, zéro PII) ; renvoie le message à afficher. */
+  /** Étape 5 : partage Omni (URL + nom, zéro PII) ; renvoie le message à afficher. */
   onShare: () => Promise<string | null>;
   /** « Explorer la carte » : ferme l'accueil et laisse la carte. */
   onExplore: () => void;
@@ -61,13 +37,6 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
   const [sharing, setSharing] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
 
-  // Nombre de lieux RÉEL : mesuré depuis la carte, jamais une constante décorative.
-  // BRANCHES-GUIDE-1a — on lit le TOTAL public (`getPublicStats`), jamais la longueur
-  // de `listPublicFacilities` : celle-ci est plafonnée PAR FENÊTRE (D-MAP-1, 2 000),
-  // donc elle montrerait un plafond comme s'il était un total. Le chiffre peut changer
-  // demain : il est TOUJOURS dérivé de la base au moment de l'affichage.
-  // Silence honnête : en échec (hors-ligne, sandbox de test), on ne montre
-  // rien plutôt qu'un zéro mensonger — et on ne laisse pas de rejet non géré.
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -75,7 +44,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
         const result = await getPublicStats();
         if (live && result.ok && result.data) setCount(result.data.facilities);
       } catch {
-        /* hors-ligne : le compteur reste absent, pas zéro */
+        /* hors-ligne : le compteur reste discret */
       }
     })();
     return () => { live = false; };
@@ -86,7 +55,6 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
   const chooseRole = (next: WelcomeRole) => {
     setRole(next);
     onChooseRole(next);
-    // Après le rôle, on montre « comment ça marche » (GUIDE-1b) AVANT le premier geste.
     setStep(3);
   };
 
@@ -103,7 +71,8 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
   };
 
   return (
-    <section className="sheet h-mid" data-sheet="welcome" role="dialog" aria-modal="false" aria-label="Bienvenue" onKeyDown={trapDrawerFocus}>
+    <section className="sheet h-mid welcome-sheet" data-sheet="welcome" role="dialog" aria-modal="false" aria-label="Bienvenue" onKeyDown={trapDrawerFocus}>
+      <div className="handle" />
       <div className="sheet-head">
         <div>
           <div className="eyebrow">Bienvenue · étape {step} sur 5</div>
@@ -118,80 +87,134 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
       </div>
 
       {step === 1 && (
-        <>
-          <div className="cardbox" style={{ marginTop: 10 }}>
-            <p className="sub">Trouvez où quelque chose existe près de vous, confirmez qu’il peut satisfaire votre demande maintenant, puis transformez-le en transaction tracée.</p>
-            <div className="kv" style={{ marginTop: 8 }}>
+        <div className="welcome-body">
+          <div className="welcome-hero">
+            <div className="welcome-hero-icon" aria-hidden="true"><Globe2 size={20} /></div>
+            <p className="welcome-lead">
+              Trouvez ce qui existe autour de vous sur le globe, vérifiez si l’offre répond à votre besoin maintenant, puis validez sur place par QR tracé.
+            </p>
+            <div className="welcome-stat-row">
               <span>Lieux connus d’Omni</span>
-              <b className="status ink">{count === null ? 'Chargement…' : count}</b>
+              <strong className="status ink">{count === null ? 'Chargement…' : count}</strong>
             </div>
-            <p className="tiny muted" style={{ marginTop: 6 }}>Des lieux réels existent déjà. Peu sont encore revendiqués : c’est vous qui les rendez transactables.</p>
+            <p className="guide-note">
+              Des milliers de lieux réels sont déjà cartographiés. Chacun peut les revendiquer ou publier une offre réelle.
+            </p>
           </div>
-          <button className="btn ok" type="button" style={{ marginTop: 12 }} onClick={() => setStep(2)}>Continuer</button>
-          <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>Vous pouvez passer : la carte reste disponible.</p>
-        </>
+          <div className="welcome-actions">
+            <button className="btn" type="button" onClick={() => setStep(2)}>
+              Continuer <ArrowRight size={15} />
+            </button>
+            <p className="welcome-skip">Vous pouvez passer : la carte reste disponible.</p>
+          </div>
+        </div>
       )}
 
       {step === 2 && (
-        <>
-          <div className="cardbox" style={{ marginTop: 10 }}>
-            <p className="sub">Omni sert deux gestes. Le vôtre décide de la suite, pas d'un décor.</p>
+        <div className="welcome-body">
+          <p className="welcome-lead">Comment souhaitez-vous démarrer aujourd’hui ? Vous pourrez basculer de rôle à tout moment en haut de la carte.</p>
+          <div className="welcome-role-grid">
+            <button className="welcome-role-card" type="button" onClick={() => chooseRole('buyer')}>
+              <span className="welcome-role-icon" aria-hidden="true"><Search size={18} /></span>
+              <span className="welcome-role-copy">
+                <strong>Je cherche autour de moi</strong>
+                <small>Explorer le globe, filtrer commerces, particuliers ou ambulants et vérifier la dispo.</small>
+              </span>
+              <ArrowRight size={16} />
+            </button>
+            <button className="welcome-role-card" type="button" onClick={() => chooseRole('seller')}>
+              <span className="welcome-role-icon" aria-hidden="true"><Store size={18} /></span>
+              <span className="welcome-role-copy">
+                <strong>Je propose quelque chose</strong>
+                <small>Revendiquer un lieu ou publier un produit, service ou objet d’occasion.</small>
+              </span>
+              <ArrowRight size={16} />
+            </button>
           </div>
-          <button className="btn ok" type="button" style={{ marginTop: 12 }} onClick={() => chooseRole('buyer')}>Je cherche autour de moi</button>
-          <button className="btn" type="button" style={{ marginTop: 8 }} onClick={() => chooseRole('seller')}>Je propose quelque chose</button>
-        </>
+        </div>
       )}
 
       {step === 3 && (
-        <>
+        <div className="welcome-body">
           <HowItWorksBody />
-          <button className="btn ok" type="button" style={{ marginTop: 12 }} onClick={() => setStep(4)}>Continuer</button>
-          <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>Vous pouvez passer : la carte reste disponible.</p>
-        </>
+          <div className="welcome-actions">
+            <button className="btn" type="button" onClick={() => setStep(4)}>
+              Continuer <ArrowRight size={15} />
+            </button>
+            <p className="welcome-skip">Vous pouvez passer : la carte reste disponible.</p>
+          </div>
+        </div>
       )}
 
       {step === 4 && role === 'buyer' && (
-        <>
-          <div className="cardbox" style={{ marginTop: 10 }}>
-            <p className="sub">Touchez un exemple : c’est une vraie recherche, sur les vrais lieux ci-dessus.</p>
+        <div className="welcome-body">
+          <div className="guide-card">
+            <div className="eyebrow">Premier essai sur le globe</div>
+            <p className="guide-copy">
+              Touchez un mot-clé pour lancer une recherche en direct autour de votre position ou sur la carte :
+            </p>
+            <div className="welcome-examples">
+              {WELCOME_SEARCH_EXAMPLES.map((example) => (
+                <span
+                  key={example}
+                  className="chip"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onTrySearch(example)}
+                  onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onTrySearch(example); }}
+                >
+                  <span className="dot" />{example}
+                </span>
+              ))}
+            </div>
           </div>
-          <div className="chiprow" style={{ marginTop: 9 }}>
-            {WELCOME_SEARCH_EXAMPLES.map((example) => (
-              <span key={example} className="chip" role="button" tabIndex={0} onClick={() => onTrySearch(example)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onTrySearch(example); }}><span className="dot" />{example}</span>
-            ))}
+          <div className="welcome-actions">
+            <button className="btn" type="button" onClick={onExplore}>
+              <Compass size={15} /> Plutôt explorer librement
+            </button>
+            <button className="btn ghost" type="button" onClick={() => setStep(5)}>Voir les plans</button>
           </div>
-          <button className="btn ghost" type="button" style={{ marginTop: 10 }} onClick={onExplore}>Plutôt explorer librement</button>
-        </>
+        </div>
       )}
 
       {step === 4 && role === 'seller' && (
-        <>
-          <button className="btn ok" type="button" style={{ marginTop: 12 }} onClick={onExplore}>Explorer la carte</button>
-          <button className="btn" type="button" style={{ marginTop: 8 }} onClick={onPublish}>Publier ce que je vends</button>
-          <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>Vous pouvez faire les deux plus tard. Publier est libre : la confiance se gagne ensuite.</p>
-          <button className="btn ghost" type="button" style={{ marginTop: 8 }} onClick={() => setStep(5)}>Voir les plans</button>
-        </>
-      )}
-
-      {step === 4 && role === 'buyer' && (
-        <button className="btn ghost" type="button" style={{ marginTop: 10 }} onClick={() => setStep(5)}>Voir les plans</button>
+        <div className="welcome-body">
+          <div className="guide-card">
+            <div className="eyebrow">Passer à l’action</div>
+            <p className="guide-copy">
+              Publiez vos premières offres gratuitement. La confiance et la disponibilité en direct suivent dès que vos clients confirment par QR.
+            </p>
+          </div>
+          <div className="welcome-actions">
+            <button className="btn" type="button" onClick={onPublish}>
+              <Store size={15} /> Publier ce que je vends
+            </button>
+            <button className="btn ghost" type="button" onClick={onExplore}>Explorer la carte</button>
+            <button className="btn ghost" type="button" onClick={() => setStep(5)}>Voir les plans</button>
+          </div>
+        </div>
       )}
 
       {step === 5 && (
-        <>
-          <div className="cardbox" style={{ marginTop: 10 }}>
-            <p className="sub">
+        <div className="welcome-body">
+          <div className="guide-card">
+            <div className="eyebrow"><ShieldCheck size={12} /> Gratuit pour commencer · Pro évolutif</div>
+            <p className="guide-copy">
               {role === 'seller'
                 ? `Gratuit pour commencer : ${FREE_OFFER_LIMIT} offres, vérifications manuelles. Pro : offres illimitées, dispo en direct, campagnes.`
                 : `Gratuit pour commencer : recherche, favoris, ${COMPARE_QUOTA_FREE} comparaisons. Pro : ${COMPARE_QUOTA_PRO} comparaisons, 100 demandes bulk par mois.`}
             </p>
           </div>
-          <button className="btn ok" type="button" style={{ marginTop: 12 }} onClick={onOpenPlans}>Comparer les plans</button>
-          <button className="btn ghost" type="button" style={{ marginTop: 8 }} disabled={sharing} onClick={() => void share()}>{sharing ? 'Partage…' : 'Partager Omni'}</button>
-          {shareNotice && <p className="sub" role="status" style={{ marginTop: 8 }}>{shareNotice}</p>}
-          <button className="btn ghost" type="button" style={{ marginTop: 8 }} onClick={onClose}>Terminer</button>
-          <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>Rien n’est imposé : tout reste accessible sans Pro.</p>
-        </>
+          <div className="welcome-actions">
+            <button className="btn" type="button" onClick={onOpenPlans}>Comparer les plans</button>
+            <button className="btn ghost" type="button" disabled={sharing} onClick={() => void share()}>
+              <Share2 size={14} /> {sharing ? 'Partage…' : 'Partager Omni'}
+            </button>
+            {shareNotice && <p className="guide-note" role="status">{shareNotice}</p>}
+            <button className="btn ghost" type="button" onClick={onClose}>Terminer</button>
+            <p className="welcome-skip">Rien n’est imposé : tout reste accessible sans Pro.</p>
+          </div>
+        </div>
       )}
     </section>
   );

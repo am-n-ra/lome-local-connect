@@ -198,10 +198,14 @@ export function hideIrrelevantShieldLayers(map: ShieldLayerHost): string[] {
 export function createGlyphTransformRequest() {
   return (url: string, resourceType?: string) => {
     // MapLibre passes ResourceType.Glyphs === "Glyphs" (capital G).
-    if (resourceType?.toLowerCase() !== "glyphs" || !CARTO_GLYPH_HOST_PATTERN.test(url)) {
+    if (resourceType?.toLowerCase() !== "glyphs") {
       return undefined;
     }
-    return { url: url.replace(CARTO_GLYPH_HOST_PATTERN, GLYPH_HOST_WITH_BOLD) };
+    const baseUrl = CARTO_GLYPH_HOST_PATTERN.test(url)
+      ? url.replace(CARTO_GLYPH_HOST_PATTERN, GLYPH_HOST_WITH_BOLD)
+      : url;
+    const rewritten = rewriteOpenFreeMapGlyphUrl(baseUrl);
+    return rewritten !== url ? { url: rewritten } : undefined;
   };
 }
 
@@ -258,21 +262,42 @@ export function applyPastelPalette(map: MapInstance) {
 type StyleSpecLayer = {
   id: string;
   type: string;
+  layout?: Record<string, unknown>;
   paint?: Record<string, unknown>;
 };
-type StyleSpec = { layers?: StyleSpecLayer[]; glyphs?: string; [key: string]: unknown };
+type StyleSpec = {
+  projection?: { type: string };
+  layers?: StyleSpecLayer[];
+  glyphs?: string;
+  [key: string]: unknown;
+};
 
 /**
- * Repaints the raw vector style JSON *before* MapLibre renders it, so the map
- * never flashes the upstream blue-ocean palette while waiting for the
- * post-load repaint pass.
+ * Repaints and configures the raw vector style JSON *before* MapLibre renders it:
+ * sets globe projection on frame 1 (preventing any flat Mercator flash),
+ * applies the monochrome Omni palette, hides irrelevant US highway shields,
+ * and suppresses world-scale country/ocean clutter until zoomed in.
  */
-export function paintStyleSpec(style: StyleSpec): StyleSpec {
+export function paintStyleSpec(style: StyleSpec, initialZoom = 1.25): StyleSpec {
+  const isGlobe = initialZoom < 2.4;
+  style.projection = { type: isGlobe ? "globe" : "mercator" };
+
   for (const layer of style.layers ?? []) {
     const id = layer.id.toLowerCase();
     const paint = (layer.paint ??= {});
+
+    if (shouldHideIrrelevantShieldLayer(layer.id)) {
+      (layer.layout ??= {}).visibility = "none";
+      continue;
+    }
+
+    if (isGlobe && layer.type === "symbol" && !id.startsWith("omni-") && GLOBE_LABEL_PATTERN.test(id)) {
+      (layer.layout ??= {}).visibility = "none";
+    }
+
     if (layer.type === "background") {
-      paint["background-color"] = PASTEL.background;
+      paint["background-color"] = "#ffffff";
+      paint["background-opacity"] = 0;
     } else if (layer.type === "fill" && /water|ocean|sea|river/.test(id)) {
       paint["fill-color"] = PASTEL.water;
     } else if (layer.type === "line" && /water|river|stream/.test(id)) {
@@ -281,10 +306,14 @@ export function paintStyleSpec(style: StyleSpec): StyleSpec {
       layer.type === "fill" &&
       /park|wood|grass|forest|garden|pitch|golf|landcover|vegetation|cemetery/.test(id)
     ) {
-      paint["fill-color"] = PASTEL.green;
+      paint["fill-color"] = id.includes("wood") ? "#f5f5f5" : PASTEL.green;
     } else if (layer.type === "fill" && /building/.test(id)) {
       paint["fill-color"] = PASTEL.building;
       paint["fill-outline-color"] = PASTEL.building;
+    } else if (id === "boundary_2") {
+      paint["line-color"] = "#2b2b2b";
+    } else if (id === "boundary_3" || id === "boundary_disputed") {
+      paint["line-color"] = "#6d6d6d";
     }
   }
   if (typeof style.glyphs === "string") style.glyphs = rewriteOpenFreeMapGlyphUrl(style.glyphs);
@@ -293,18 +322,55 @@ export function paintStyleSpec(style: StyleSpec): StyleSpec {
 
 let pastelStylePromise: Promise<StyleSpec> | null = null;
 
-/** Fetches the base vector style once per session and returns it pre-painted. */
-export function loadPastelStyle(): Promise<StyleSpec> {
-  pastelStylePromise ??= fetch(PASTEL_STYLE_URL)
+/** Fetches the base vector style once per session and returns it pre-painted as a 3D globe. */
+export function loadPastelStyle(styleUrl: string = PASTEL_STYLE_URL): Promise<StyleSpec> {
+  pastelStylePromise ??= fetch(styleUrl)
     .then((response) => {
       if (!response.ok) throw new Error(`style ${response.status}`);
       return response.json() as Promise<StyleSpec>;
     })
-    .then(paintStyleSpec)
+    .then((style) => paintStyleSpec(style, 1.25))
     .catch((error: unknown) => {
       pastelStylePromise = null;
       throw error;
     });
   return pastelStylePromise;
+}
+
+/** Pre-warms the monochrome globe style fetch in the background without blocking startup. */
+if (typeof window !== "undefined") {
+  void loadPastelStyle().catch(() => undefined);
+}
+
+/**
+ * Resolves the vector globe style quickly (with timeout guard) and falls back to the
+ * self-hosted monochrome GeoJSON globe (`/omni-local-style.json`) if remote fetch stalls.
+ */
+export async function loadGlobeStyleWithFallback(
+  styleUrl: string = PASTEL_STYLE_URL,
+  localFallbackUrl: string = "/omni-local-style.json",
+  timeoutMs = 2600,
+): Promise<StyleSpec | string> {
+  try {
+    const remote = await Promise.race([
+      loadPastelStyle(styleUrl),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(() => reject(new Error("Vector style timeout")), timeoutMs),
+      ),
+    ]);
+    return remote;
+  } catch {
+    try {
+      const localRes = await fetch(localFallbackUrl);
+      if (localRes.ok) {
+        const localJson = (await localRes.json()) as StyleSpec;
+        localJson.projection = { type: "globe" };
+        return localJson;
+      }
+    } catch {
+      /* fallback to URL string below */
+    }
+    return localFallbackUrl;
+  }
 }
 

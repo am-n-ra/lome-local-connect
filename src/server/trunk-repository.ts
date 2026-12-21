@@ -16,6 +16,7 @@ import { proposedPriceRejection } from '../trunk/offer-price';
 import { decideAutoResponse } from '../trunk/auto-response';
 import { normalizeTogoPhone } from '../domain/phone';
 import { isInsidePilotZone } from './routing-adapter';
+import { createOfflineDemoRepository } from './offline-demo-repository';
 
 export interface DatabaseClient {
   query(strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]>;
@@ -774,7 +775,7 @@ function listedPriceMinor(row: Record<string, unknown>): number {
   return priceMinor;
 }
 
-export function createTrunkRepository(sql: ReturnType<typeof neon> = database()) {
+function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
   return {
     async getAccountContext(input: { authUserId: string }): Promise<AccountContextResult | null> {
       // S-31 — self-heal a stale onboarding cache. Holding an ASSIGNED slot IS the seller
@@ -9028,4 +9029,11 @@ export function createTrunkRepository(sql: ReturnType<typeof neon> = database())
       };
     },
   };
+}
+
+export function createTrunkRepository(sql?: ReturnType<typeof neon>): ReturnType<typeof createLiveTrunkRepository> {
+  if (!sql && !(process.env.V2_DATABASE_URL ?? process.env.DATABASE_URL)) {
+    return createOfflineDemoRepository() as unknown as ReturnType<typeof createLiveTrunkRepository>;
+  }
+  return createLiveTrunkRepository(sql ?? database());
 }

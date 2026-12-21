@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import { placeSpotlightCard } from './spotlight-placement';
 
 /**
  * GUIDE-1b — spotlight de première fois sur la CARTE (surface B).
  *
- * Le fondateur (2026-10-14) veut, à la première fois, « montrer les éléments core ».
- * Ici on met en évidence les vrais éléments de la carte — le changement de rôle, la
- * recherche, le dock — un par un, avec une phrase courte.
- *
- * Non négociable (S-31) : ce n'est JAMAIS un mur. « Passer » est toujours visible, et
- * fermer = ne plus jamais montrer (mémorisé). Aucune position figée : la bulle suit
- * l'élément RÉEL (`getBoundingClientRect`), donc elle survit au responsive.
+ * Montre les 3 repères essentiels de la carte (changement de rôle, filtres
+ * Commerces / Particuliers / Ambulants, dock d’actions) sans jamais bloquer la carte.
  */
 
 export interface SpotlightStep {
@@ -24,22 +20,17 @@ export const MAP_SPOTLIGHT_STORAGE_KEY = 'omni-map-guide-seen';
 
 /** Les éléments core de la carte, dans l'ordre de lecture (tous présents au repos). */
 export const MAP_SPOTLIGHT_STEPS: readonly SpotlightStep[] = [
-  { spot: 'rolepill', title: 'Vous êtes ici', text: 'Basculez entre Acheteur et Vendeur : Omni sert les deux, avec la même identité.' },
-  { spot: 'filterrail', title: 'Filtrez la carte', text: 'Commerces, particuliers, transport… la carte ne montre que ce que vous choisissez.' },
-  { spot: 'dock', title: 'Toujours à portée', text: 'Recherche, scan QR et menu restent au même endroit, quel que soit l’écran.' },
+  { spot: 'rolepill', title: 'Acheteur & Vendeur', text: 'Basculez entre vos deux rôles avec le même compte, sans perdre votre vue sur le globe.' },
+  { spot: 'filterrail', title: 'Filtrez les offres locales', text: 'Affichez Tout, Commerces, Particuliers ou vendeurs Ambulants en un geste.' },
+  { spot: 'dock', title: 'Chercher, scanner, gérer', text: 'Recherche guidée, scan QR en boutique et menu restent toujours à portée de pouce.' },
 ];
 
 interface Rect { top: number; left: number; width: number; height: number }
 
-/**
- * Un spotlight honnête : il EXPLIQUE, il ne BLOQUE pas. Il n'empêche aucun geste
- * (pas de capture du pointeur), il se ferme sur « Passer » ou Échap, et il ne
- * réapparaît plus une fois vu (ou dès que l'utilisateur navigue ailleurs).
- */
 export function MapSpotlightV13({ stage, onDone }: { stage: HTMLElement | null; onDone: () => void }) {
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
-  const [cardHeight, setCardHeight] = useState(0);
+  const [cardSize, setCardSize] = useState<{ width: number; height: number }>({ width: 300, height: 148 });
   const raf = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -53,10 +44,13 @@ export function MapSpotlightV13({ stage, onDone }: { stage: HTMLElement | null; 
     setRect({ top: box.top - stageBox.top, left: box.left - stageBox.left, width: box.width, height: box.height });
   }, [stage, index]);
 
-  // La bulle a une hauteur réelle variable (titre + texte + boutons). On la mesure pour
-  // pouvoir la garder DANS la fenêtre — sinon elle tombe sous le dock (bug 2026-10-15).
   useLayoutEffect(() => {
-    if (cardRef.current) setCardHeight(cardRef.current.getBoundingClientRect().height);
+    if (cardRef.current) {
+      const box = cardRef.current.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) {
+        setCardSize({ width: box.width, height: box.height });
+      }
+    }
   }, [index, rect]);
 
   useLayoutEffect(() => {
@@ -88,14 +82,15 @@ export function MapSpotlightV13({ stage, onDone }: { stage: HTMLElement | null; 
   const step = MAP_SPOTLIGHT_STEPS[index];
   const last = index === MAP_SPOTLIGHT_STEPS.length - 1;
 
-  // La bulle reste TOUJOURS dans la fenêtre : sous l'anneau si ça tient, sinon au-dessus,
-  // sinon ancrée en bas. Le dock est collé au bas → sans ce calcul la bulle disparaît
-  // (bug mesuré 2026-10-15 : 4 px visibles sur 128, boutons inaccessibles).
+  const viewportWidth = stage ? stage.clientWidth || window.innerWidth : window.innerWidth;
+  const viewportHeight = stage ? stage.clientHeight || window.innerHeight : window.innerHeight;
+
   const placement = rect
     ? placeSpotlightCard({
         ring: rect,
-        cardHeight: cardHeight || 128,
-        viewport: { width: window.innerWidth, height: window.innerHeight },
+        cardWidth: cardSize.width,
+        cardHeight: cardSize.height,
+        viewport: { width: viewportWidth, height: viewportHeight },
       })
     : null;
 
@@ -105,21 +100,31 @@ export function MapSpotlightV13({ stage, onDone }: { stage: HTMLElement | null; 
         <span
           className="spotlight-ring"
           aria-hidden="true"
-          style={{ top: rect.top - 6, left: rect.left - 6, width: rect.width + 12, height: rect.height + 12 }}
+          style={{ top: rect.top - 5, left: rect.left - 5, width: rect.width + 10, height: rect.height + 10 }}
         />
       )}
       <div
         ref={cardRef}
         className="spotlight-card"
         data-placement={placement?.placement ?? 'below'}
-        style={{ top: placement ? placement.top : 120, left: placement ? placement.left : 12 }}
+        style={{ top: placement ? placement.top : 112, left: placement ? placement.left : 12 }}
       >
-        <div className="eyebrow">Comment ça marche · {index + 1} / {MAP_SPOTLIGHT_STEPS.length}</div>
+        <div className="spotlight-top">
+          <span className="eyebrow">Guide rapide · {index + 1} / {MAP_SPOTLIGHT_STEPS.length}</span>
+          <button type="button" className="spotlight-x" aria-label="Fermer le guide" onClick={finish}>
+            <X size={14} />
+          </button>
+        </div>
         <b>{step.title}</b>
-        <p className="tiny muted" style={{ marginTop: 4 }}>{step.text}</p>
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <button className="btn ok sm" type="button" onClick={() => (last ? finish() : setIndex((i) => i + 1))}>{last ? 'Terminer' : 'Suivant'}</button>
+        <p className="spotlight-copy">{step.text}</p>
+        <div className="spotlight-dots" aria-hidden="true">
+          {MAP_SPOTLIGHT_STEPS.map((item, i) => (
+            <span key={item.spot} className={i === index ? 'on' : i < index ? 'done' : ''} />
+          ))}
+        </div>
+        <div className="spotlight-actions">
           <button className="btn ghost sm" type="button" onClick={finish}>Passer</button>
+          <button className="btn sm" type="button" onClick={() => (last ? finish() : setIndex((i) => i + 1))}>{last ? 'Terminer' : 'Suivant'}</button>
         </div>
       </div>
     </div>
