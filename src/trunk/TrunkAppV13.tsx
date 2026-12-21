@@ -81,6 +81,7 @@ import { resolveUserCurrency, formatMoney, type ResolvedCurrency } from '../doma
 import { planPriceLabel, localPlanPriceLabel } from '../domain/plan-labels';
 import { normalizeTogoPhone, phoneDeclarationLabel, whatsappDeclareLink } from '../domain/phone';
 import { shouldRenderAdSlot } from '../domain/ads';
+import { calibrateBulkCredits } from '../domain/omni-core-rules';
 import { isNativeApp } from '../platform/capacitor-bridge';
 import { OmniLogo } from './OmniLogo';
 import { AdSlotCard } from './AdSlotCard';
@@ -2928,7 +2929,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {searchLevel === 'entity' && (
             <>
               <div className="sheet-head">
-                <div><div className="eyebrow">Entités · offreurs par identité</div><h1>Entités trouvées</h1></div>
+                <div><div className="eyebrow">Vendeurs inscrits</div><h1>Entités trouvées</h1></div>
                 <span className="status gray">{entityResults.length}</span>
               </div>
               <p className="lead" style={{ marginTop: 4 }}>Recherche par nom de commerce ou de vendeur.</p>
@@ -3051,7 +3052,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {bulkOrigin === 'fiche' && bulkResults && (
             <p className="tiny muted">Gratuit : chaque produit fait l'objet d'une vérification manuelle auprès de cette facilité.</p>
           )}
-          <p className="tiny muted">La demande part vers chaque facilité sélectionnée (2 minimum). Coût : <b>1 crédit par besoin</b>, quel que soit le nombre de facilités. La vérification d'une seule facilité reste gratuite.</p>
+          <p className="tiny muted">Sélectionnez au moins 2 établissements. <b>1 crédit Bulk couvre jusqu’à 100 entités</b> interrogées en parallèle. La demande vers un seul lieu reste gratuite.</p>
+          {!bulkLoading && !bulkResults && bulkCost.count > 0 && (() => {
+            const calib = calibrateBulkCredits((bulkFacilities ?? []).length, bulkCost.count);
+            return (
+              <div className="bulk-calib-bar" role="status">
+                <span>Portée calibrée : <b>{calib.entitiesTargeted}</b> entité{calib.entitiesTargeted > 1 ? 's' : ''}</span>
+                <span className="status ok">{calib.creditsRequired.toFixed(2).replace('.', ',')} crédit (1 = 100 max)</span>
+              </div>
+            );
+          })()}
           {!bulkLoading && !bulkResults && bulkCreditSummary && (
             <div className={`cardbox ${bulkCost.cost > (bulkCreditSummary?.creditsRemaining ?? 0) ? 'dash' : ''}`} style={{ marginTop: 8 }}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -3356,17 +3366,20 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-full" data-sheet="entity" role="region" aria-label="Entité">
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Entité · page publique</div><h1>{selectedEntity.name}</h1></div>
-            <span className="status gray">{selectedEntity.offerCount}</span>
+            <div className="menu-head-brand">
+              <OmniLogo size={28} />
+              <div><div className="eyebrow">Fiche vendeur</div><h1>{selectedEntity.name}</h1></div>
+            </div>
+            <span className="status gray">{selectedEntity.offerCount} offre{selectedEntity.offerCount > 1 ? 's' : ''}</span>
           </div>
           <div className="cardbox">
-            <div className="kv"><span>Badge</span><b className={selectedEntity.trust === 'confirmed' ? 'status ok' : 'status gray'}>{selectedEntity.trust === 'confirmed' ? 'Confirmée' : selectedEntity.trust === 'unconfirmed' ? 'Non confirmée' : 'Non revendiquée'}</b></div>
-            <div className="kv"><span>Nature</span><b>{selectedEntity.kind === 'individu' ? 'Personne seule' : 'Commerce / organisation'} · même objet qu’un lieu</b></div>
+            <div className="kv"><span>Vérification</span><b className={selectedEntity.trust === 'confirmed' ? 'status ok' : 'status gray'}>{selectedEntity.trust === 'confirmed' ? 'Confirmée' : selectedEntity.trust === 'unconfirmed' ? 'À confirmer' : 'Non revendiquée'}</b></div>
+            <div className="kv"><span>Profil</span><b>{selectedEntity.kind === 'individu' ? 'Particulier' : 'Commerce / organisation'}</b></div>
             {selectedEntity.address && <div className="kv"><span>Adresse</span><b>{selectedEntity.address}</b></div>}
             {selectedEntity.category && <div className="kv"><span>Catégorie</span><b>{selectedEntity.category}</b></div>}
             <div className="kv"><span>Offres publiées</span><b>{selectedEntity.offerCount}</b></div>
           </div>
-          <p className="lead">Le contact du vendeur <b>et</b> l’itinéraire routier apparaissent <b>après</b> une intention d’achat, jamais avant.</p>
+          <p className="tiny muted" style={{ marginTop: 8 }}>Le contact direct et l’itinéraire s’affichent dès confirmation de votre commande.</p>
           {(() => {
             // S1b (S-21) — « Vos avantages Omni ici » : la remise réelle (Seed S-19). On se tait si
             // l'entité n'a aucun avantage — jamais un faux « −15 % ».

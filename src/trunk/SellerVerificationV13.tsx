@@ -4,6 +4,8 @@ import { getAuthToken } from '../auth';
 import { getSellerCatalogue, getSellerVerification } from './api';
 import { Skeleton } from './Skeleton';
 import { sellerVerificationBadge, sellerVerificationStep, verificationBadgeLabel, verificationStepLabel } from './verification-status';
+import { VERIFICATION_TIERS } from '../domain/omni-core-rules';
+import { OmniLogo } from './OmniLogo';
 import type { SellerVerification } from './types';
 
 /**
@@ -43,7 +45,10 @@ export function SellerVerificationV13({ onClose }: Props) {
     <section className="sheet h-mid" data-sheet="verification" role="region" aria-label="Vérification de l’entité">
       <div className="handle" />
       <div className="sheet-head">
-        <div><div className="eyebrow">Vérification de l’entité</div><h1>État de votre vérification</h1></div>
+        <div className="menu-head-brand">
+          <OmniLogo size={26} />
+          <div><div className="eyebrow">Paliers de confiance</div><h1>État de votre vérification</h1></div>
+        </div>
         <button type="button" className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
 
@@ -67,6 +72,11 @@ export function SellerVerificationV13({ onClose }: Props) {
         const hasVisit = data.visitState === 'a_visiter' || data.visitState === 'en_cours';
         const stepLabel = verificationStepLabel(step, { qualifyingSales: data.qualifyingSales, requiredCount: data.requiredCount }, hasVisit);
         const stepTone = step === 'badge_settled' ? 'ok' : step === 'not_requested' ? 'gray' : 'warn';
+        const currentTier = badge === 'confirmed'
+          ? (data.qualifyingSales >= data.requiredCount ? 4 : 3)
+          : badge === 'unconfirmed'
+            ? (data.requestState ? 2 : 1)
+            : 0;
         return (
           <>
             <div className="cardbox">
@@ -74,14 +84,31 @@ export function SellerVerificationV13({ onClose }: Props) {
               <div className="kv"><span>Badge actuel</span><b className={`status ${badge === 'confirmed' ? 'ok' : badge === 'unconfirmed' ? 'warn' : 'dash'}`}>{verificationBadgeLabel(badge)}</b></div>
               <div className="kv"><span>Étape</span><b className={`status ${stepTone}`}>{stepLabel}</b></div>
               {hasVisit && (
-                <div className="kv"><span>Opérateur assigné</span><b>{data.visitZone ? `Zone ${data.visitZone}` : 'Zone à préciser'}{data.visitDate ? ` · ${new Date(data.visitDate).toLocaleDateString('fr-FR')}` : ''}</b></div>
+                <div className="kv"><span>Visite terrain</span><b>{data.visitZone ? `Zone ${data.visitZone}` : 'Zone à préciser'}{data.visitDate ? ` · ${new Date(data.visitDate).toLocaleDateString('fr-FR')}` : ''}</b></div>
               )}
               <div className="kv"><span>Preuves exigées</span><b>{data.requiredCount > 1 ? `${data.requiredCount} ventes (commerce)` : '1 vente (particulier)'}</b></div>
+              <div className="kv"><span>Ventes qualifiantes</span><b>{data.requiredCount > 1 ? `${data.qualifyingSales}/${data.requiredCount}` : data.qualifyingSales > 0 ? 'Acquise' : 'En attente'}</b></div>
             </div>
-            <p className="lead">Vous <b>publiez déjà</b> ; la vérification est une couche gagnée. Vous voyez ici <b>où elle en est</b>. L’équipe décide du badge, jamais cette page.</p>
-            <div className="cardbox">
-              <div className="kv"><span><ShieldCheck size={13} /> Ventes qualifiantes</span><b>{data.requiredCount > 1 ? `${data.qualifyingSales}/${data.requiredCount}` : data.qualifyingSales > 0 ? 'Acquise' : 'En attente'}</b></div>
+            <div className="tier-ladder" role="list" aria-label="Paliers de vérification Omni">
+              {Object.values(VERIFICATION_TIERS).map((tier) => {
+                const reached = tier.tier <= currentTier;
+                const active = tier.tier === currentTier;
+                return (
+                  <div key={tier.tier} role="listitem" className={`tier-row${reached ? ' reached' : ''}${active ? ' active' : ''}`}>
+                    <span className="tier-num">{tier.tier}</span>
+                    <div className="tier-copy">
+                      <b>{tier.label}</b>
+                      <small>{tier.description}</small>
+                    </div>
+                    {active && <span className="status ok">Actuel</span>}
+                    {!active && reached && <ShieldCheck size={14} />}
+                  </div>
+                );
+              })}
             </div>
+            <p className="tiny muted" style={{ marginTop: 8 }}>
+              Chaque palier est gagné par des preuves réelles et reste réversible en cas de signalements confirmés.
+            </p>
           </>
         );
       })()}

@@ -4,6 +4,7 @@ import { getAuthToken } from '../auth';
 import { getAdminConsole, getReviewQueue, getDemandSignals, listOfferReports, decideOfferReport, listAcquisitionObjectives, createAcquisitionObjective, setAcquisitionObjectiveState, createFieldVisit, getRoleManagementAccounts, listTeams, createTeam, inviteTeamMember, revokeTeamInvite, setTeamMemberStatus, listAdminAuditEvents, reconcileRecharges, reviewFacilityClaim, setFacilityOperationalState, setManagedStaffRole, getAdminSellerActivationQueue, adminActivateSellerAccount, assignFacilityZone } from './api';
 import { Skeleton } from './Skeleton';
 import { AdminImportConsole } from './AdminImportConsole';
+import { OmniLogo } from './OmniLogo';
 import type { AdminConsoleResult, DemandSignal, OfferReportOutcome, OfferReportQueueItem, AcquisitionObjective, ReviewOutcome, ReviewQueueItem, RoleManagementAccount, Team, TeamInvite, TeamMember } from './types';
 
 type AdminV13Props = {
@@ -432,8 +433,18 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     <section className="sheet h-mid" data-sheet="admin" role="region" aria-label="Espace équipe">
       <div className="handle" />
       <div className="sheet-head">
-        <div><div className="eyebrow">Espace équipe</div><h1>Revue Omni</h1></div>
+        <div className="menu-head-brand">
+          <OmniLogo size={28} />
+          <div><div className="eyebrow">Back-office équipe</div><h1>Console Omni</h1></div>
+        </div>
         <span className="status ink">Admin</span>
+      </div>
+      <div className="rbac-strip" aria-label="Rôles équipe">
+        <span className="status ink">Super Admin</span>
+        <span className="status gray">KYC</span>
+        <span className="status gray">Modération</span>
+        <span className="status gray">Terrain</span>
+        <span className="status gray">Support</span>
       </div>
       {state === 'loading' && <Skeleton variant="pitem" count={4} />}
       {state === 'unauthorized' && <p className="sub" role="alert">{error || 'Accès équipe non ouvert pour cette session.'}</p>}
@@ -460,7 +471,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
           {roleAccounts.length > 0 && (
             <div className="cardbox" style={{ marginTop: 8 }}>
               <div className="eyebrow">Équipe · Rôles</div>
-              <p className="tiny muted" style={{ marginBottom: 6 }}>Octroyer ou révoquer les rôles Opérateur / Réviseur ( motif obligatoire, audité(.</p>
+              <p className="tiny muted" style={{ marginBottom: 6 }}>Octroyer ou révoquer les rôles Opérateur / Réviseur (motif obligatoire, journalisé).</p>
               {roleAccounts.map((account) => (
                 <div className="kv" key={account.accountId} style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
                   <span>

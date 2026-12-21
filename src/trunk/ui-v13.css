@@ -680,5 +680,18 @@ body{background:#dadad7;padding:0}
   .omni-v13-stage .sheet[data-sheet="menu"] .menugrid{grid-template-columns:1fr!important;gap:8px}
   .omni-v13-stage .sheet[data-sheet="menu"] .menuitem{padding:11px 13px}
 }
+.bulk-calib-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:9px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:12px;color:var(--ink)}
+.tier-ladder{display:grid;gap:7px;margin-top:10px}
+.tier-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink-soft)}
+.tier-row.reached{background:#fff;color:var(--ink)}
+.tier-row.active{border-color:var(--ink);box-shadow:var(--sh-sm)}
+.tier-num{width:24px;height:24px;border-radius:999px;background:var(--line);color:var(--ink-soft);display:grid;place-items:center;font-size:11.5px;font-weight:800;flex:none}
+.tier-row.reached .tier-num{background:var(--ink);color:#fff}
+.tier-row.active .tier-num{background:var(--accent);color:#fff}
+.tier-copy{display:grid;gap:1px;min-width:0;flex:1}
+.tier-copy b{font-size:12.5px;font-weight:800;color:var(--ink)}
+.tier-copy small{font-size:11px;line-height:1.3;color:var(--ink-soft)}
+.rbac-strip{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+
 
 

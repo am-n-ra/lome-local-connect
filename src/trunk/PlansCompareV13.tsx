@@ -30,19 +30,20 @@ interface PlanRow {
 }
 
 const BUYER_ROWS: PlanRow[] = [
-  { label: 'Recherche, favoris & alertes', free: 'Illimités', pro: 'Illimités', explain: 'Chercher, garder vos favoris et être alerté ne sont jamais payants. Le Pro ne change rien ici.' },
-  { label: 'Comparateur', free: `${COMPARE_QUOTA_FREE} établissements`, pro: `${COMPARE_QUOTA_PRO} établissements`, explain: `Vous comparez jusqu’à ${COMPARE_QUOTA_FREE} établissements à la fois. Le Pro porte la limite à ${COMPARE_QUOTA_PRO}.` },
-  { label: 'Demandes groupées (bulk) / mois', free: '3', pro: '100', explain: 'Une demande groupée interroge plusieurs établissements pour le même besoin. 1 besoin = 1 crédit.' },
+  { label: 'Recherche, favoris & alertes', free: 'Illimités', pro: 'Illimités', explain: 'Chercher, garder vos favoris et être alerté restent gratuits dans tous les plans.' },
+  { label: 'Comparateur', free: `${COMPARE_QUOTA_FREE} établissements`, pro: `${COMPARE_QUOTA_PRO} établissements`, explain: `Comparez jusqu’à ${COMPARE_QUOTA_FREE} lieux en gratuit et ${COMPARE_QUOTA_PRO} en Pro.` },
+  { label: 'Demandes groupées (crédits Bulk) / mois', free: '3', pro: '100', explain: '1 crédit Bulk permet d’interroger jusqu’à 100 entités en parallèle, calibré selon les vendeurs disponibles.' },
+  { label: 'Publicités in-app', free: 'Discrètes', pro: 'Aucune', explain: 'Les annonces sponsorisées sont toujours étiquetées et absentes du chat, des paiements et des écrans Pro.' },
 ];
 
 const SELLER_ROWS: PlanRow[] = [
-  { label: 'Offres publiées', free: `${FREE_OFFER_LIMIT} max`, pro: 'Illimitées', explain: `Vous publiez jusqu’à ${FREE_OFFER_LIMIT} offres par facilité. Le Pro lève ce plafond.` },
-  { label: 'Emplacements (facilités)', free: '1 inclus', pro: 'Additionnels (payants)', explain: 'Un emplacement est un lieu. Le premier est inclus ; les suivants s’achètent à l’unité.' },
-  { label: 'Disponibilité en direct', free: 'Manuelle', pro: 'Automatique', explain: 'Manuelle : vous confirmez chaque demande. Automatique : Omni répond depuis votre stock (voir les cas d’abstention ci-dessous).' },
-  { label: 'Vérifications manuelles', free: 'Gratuites', pro: 'Gratuites', explain: 'Demander une vérification de disponibilité à un vendeur reste gratuit, dans les deux plans.' },
-  { label: 'Analytics', free: 'Non', pro: '✓', explain: 'Le Pro montre vos demandes reçues, vos transactions, votre revenu et vos scans QR vérifiés.' },
-  { label: 'Campagnes sponsorisées', free: 'Non', pro: '✓', explain: 'Le Pro permet de mettre une facilité en avant dans la recherche, avec le badge « Sponsorisé ».' },
-  { label: 'Bonus confiance 20 $', free: '✓', pro: '✓', explain: 'Après 3 ventes à des acheteurs distincts, le bonus est crédité, quel que soit le plan.' },
+  { label: 'Offres publiées', free: `${FREE_OFFER_LIMIT} max`, pro: 'Illimitées', explain: `Publiez jusqu’à ${FREE_OFFER_LIMIT} offres par lieu en gratuit, sans plafond en Pro.` },
+  { label: 'Emplacements (lieux)', free: '1 inclus', pro: 'Additionnels', explain: 'Le premier lieu est inclus. Ajoutez d’autres succursales selon vos besoins.' },
+  { label: 'Disponibilité en direct', free: 'Manuelle', pro: 'Automatique', explain: 'Manuelle : vous confirmez chaque demande. Automatique : Omni répond depuis votre stock alloué.' },
+  { label: 'Avantage Omni par offre', free: 'Paramétrable', pro: 'Paramétrable', explain: 'Chaque offre inclut un avantage (remise, bonus ou livraison) débloqué via Code/QR Omni.' },
+  { label: 'Analytics & suivi', free: 'Essentiel', pro: 'Complet', explain: 'Demandes reçues, temps de réponse, ventes validées par Code Omni et impact de vos remises.' },
+  { label: 'Campagnes sponsorisées', free: 'Non', pro: '✓', explain: 'Mettez une offre ou un lieu en avant avec l’étiquette claire « Sponsorisé ».' },
+  { label: 'Bonus confiance 20 $', free: '✓', pro: '✓', explain: 'Crédité après 3 ventes qualifiantes auprès d’acheteurs distincts.' },
 ];
 
 export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: ResolvedCurrency }) {

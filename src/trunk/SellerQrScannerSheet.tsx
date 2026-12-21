@@ -4,6 +4,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { getAuthToken } from '../auth';
 import { verifyQrToken } from './api';
 import { cameraStatusLabel } from '../lib/camera-scanner';
+import { OmniLogo } from './OmniLogo';
 
 interface Props {
   onClose: () => void;
@@ -138,9 +139,12 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
     <section className="sheet h-mid" data-sheet="seller-qr" role="dialog" aria-modal="false" aria-label="Scanner un QR transaction">
       <div className="handle" />
       <div className="sheet-head">
-        <div>
-          <div className="eyebrow">Scanner transaction</div>
-          <h1>Vérifier le QR du client</h1>
+        <div className="menu-head-brand">
+          <OmniLogo size={26} />
+          <div>
+            <div className="eyebrow">Finder express Code / QR</div>
+            <h1>Valider le client</h1>
+          </div>
         </div>
         <button type="button" onClick={onClose} aria-label="Fermer"><X size={16} /></button>
       </div>
@@ -179,9 +183,9 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
         )}
       </div>
       <div className="cardbox" style={{ marginTop: 8 }}>
-        <label className="tiny muted" htmlFor="omni-seller-qr-manual" style={{ display: 'block', marginBottom: 4 }}>Saisir le code</label>
+        <label className="tiny muted" htmlFor="omni-seller-qr-manual" style={{ display: 'block', marginBottom: 4 }}>Finder express (code QR complet ou jeton)</label>
         <div className="row" style={{ gap: 6 }}>
-          <input id="omni-seller-qr-manual" value={manual} onChange={(event) => setManual(event.target.value)} placeholder="Collez le code affiché" aria-label="Code QR" style={{ flex: 1, minWidth: 0 }} />
+          <input id="omni-seller-qr-manual" value={manual} onChange={(event) => setManual(event.target.value)} placeholder="Collez le code client" aria-label="Code QR" style={{ flex: 1, minWidth: 0 }} />
           <button className="btn sm" type="button" disabled={busy || manual.trim().length < 8} onClick={() => void verify(manual)}><ScanLine size={14} /> Vérifier</button>
         </div>
       </div>
