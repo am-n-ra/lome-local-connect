@@ -234,7 +234,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
       </div>
 
       <div className="room-scroll">
-        {state === 'loading' && <div style={{ padding: 12 }}><Skeleton variant="kv" count={4} /></div>}
+        {state === 'loading' && <div className="p-12"><Skeleton variant="kv" count={4} /></div>}
         {state === 'error' && <div className="form-alert" role="alert">{error || 'Transaction indisponible.'}</div>}
 
         {state === 'ready' && txn && (
@@ -268,8 +268,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
               </div>
               {actorRole === 'buyer' && onRoute && txn.sellerFacilityLatitude !== null && txn.sellerFacilityLongitude !== null && (
                 <button
-                  className="btn ghost sm"
-                  style={{ marginTop: 10 }}
+                  className="btn ghost sm mt-10"
                   type="button"
                   onClick={() => { onClose(); onRoute(txn.sellerFacilityLongitude!, txn.sellerFacilityLatitude!, txn.sellerFacilityName ?? counterparty ?? ''); }}
                 >
@@ -291,7 +290,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                 <p className="tiny muted">
                   Valider verrouille la transaction comme un scan de QR et ouvre la suite du parcours avec l'acheteur.
                 </p>
-                <div className="kv" style={{ marginTop: 6 }}>
+                <div className="kv mt-6">
                   <span>Montant</span>
                   <b>
                     {formatMoney(txn.netAmountMinor, 'XOF')}
@@ -303,7 +302,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                 {listTotal !== null && listTotal > txn.netAmountMinor && (
                   <div className="kv"><span>Remise Omni</span><b className="vmark">−{formatMoney(listTotal - txn.netAmountMinor, 'XOF')}</b></div>
                 )}
-                <button className="btn" style={{ marginTop: 10 }} type="button" disabled={busy} onClick={() => void transition('qr_ready', 'qr_verified')}>
+                <button className="btn mt-10" type="button" disabled={busy} onClick={() => void transition('qr_ready', 'qr_verified')}>
                   <BadgeCheck size={15} /> Valider · ouvre le chat de transaction
                 </button>
               </div>
@@ -329,18 +328,18 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                     <div className="room-qr-box">
                       <OmniQr value={qrPayload(transactionId, qrToken)} size={152} />
                     </div>
-                    <div className="btnrow" style={{ marginTop: 10 }}>
+                    <div className="btnrow mt-10">
                       <button className="btn ghost sm" type="button" onClick={() => void copyQr()}><Copy size={14} /> {copied ? 'Copié' : 'Copier le code'}</button>
                       <button className="btn ghost sm" type="button" disabled={busy} onClick={() => void revokeQr()}>Révoquer</button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <button className="btn" style={{ marginTop: 10 }} type="button" disabled={busy} onClick={() => void issueQr()}>
+                    <button className="btn mt-10" type="button" disabled={busy} onClick={() => void issueQr()}>
                       <QrCode size={15} /> {txn?.qrState?.issued ? 'Ré-émettre mon QR' : 'Émettre mon QR'}
                     </button>
                     {txn?.qrState?.issued && (
-                      <p className="tiny muted" style={{ marginTop: 6 }}>
+                      <p className="tiny muted mt-6">
                         {txn.qrState.active
                           ? "Un QR est déjà émis et encore valable. Par sécurité, son image n'est pas rechargée : ré-émettre le remplace."
                           : 'Le QR précédent a expiré. Ré-émettre en crée un nouveau.'}
@@ -390,7 +389,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
 
       {state === 'ready' && txn && (
         <div className="room-footer">
-          {error && <p className="form-alert" role="alert" style={{ marginBottom: 8 }}>{error}</p>}
+          {error && <p className="form-alert mb-8" role="alert">{error}</p>}
 
           {!terminal && myTurn && (
             <div className="room-turn-actions">
@@ -399,7 +398,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                   ? txn.sellerPaymentMethods
                   : ['mobile_money', 'cash'];
                 return (
-                  <div className="btnrow" style={{ marginTop: 0 }}>
+                  <div className="btnrow mt-0">
                     {methods.includes('mobile_money') && (
                       <button className="btn" type="button" disabled={busy} onClick={() => void declarePayment('mobile_money')}>
                         <Smartphone size={15} /> Payer (Mobile Money)
@@ -433,7 +432,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                       </button>
                     ))}
                   </div>
-                  <button className="btn ok sm" style={{ width: 'auto' }} type="button" disabled={busy} onClick={() => void rate()}>
+                  <button className="btn ok sm btn-auto" type="button" disabled={busy} onClick={() => void rate()}>
                     Laisser un avis
                   </button>
                 </div>
@@ -485,7 +484,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
           </form>
 
           {terminal && (
-            <button className="btn ghost sm" type="button" disabled aria-disabled="true" style={{ marginTop: 8, opacity: 0.6 }}>
+            <button className="btn ghost sm mt-8 btn-muted" type="button" disabled aria-disabled="true">
               Signaler un problème · bientôt
             </button>
           )}

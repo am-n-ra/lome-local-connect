@@ -50,7 +50,7 @@ export function SkeletonDetail({ rows = 3 }: { rows?: number }) {
   return (
     <div role="status" aria-busy="true" aria-label="Chargement">
       <Skeleton variant="block" />
-      <div className="sk-stack" style={{ marginTop: 8 }}>
+      <div className="sk-stack mt-8">
         {Array.from({ length: rows }).map((_, i) => (
           <Skeleton key={i} variant="kv" width={i % 2 === 0 ? '70%' : '52%'} />
         ))}

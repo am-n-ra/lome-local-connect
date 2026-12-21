@@ -640,35 +640,35 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
       {toast && <p className="sheet-notice" role="status">{toast}</p>}
       {busy && !hasData && <SkeletonDetail rows={4} />}
       {!hasData && !busy && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
+        <div className="cardbox mt-9">
           <div className="eyebrow">Espace vendeur</div>
           <Skeleton variant="kv" count={2} />
         </div>
       )}
       {hasData && !hasFacility && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
+        <div className="cardbox mt-9">
           <div className="eyebrow">Bienvenue dans votre espace vendeur</div>
           <p className="sub">Tout compte Omni peut vendre: une facilité d'abord, puis un catalogue et des offres.</p>
           <p className="tiny muted">Revendiquez une facilité déjà sur la carte, ou créez la vôtre en 2 minutes.</p>
 
           {ws.claimable.length > 0 ? (
             <>
-              <div className="label" style={{ marginTop: 9 }}>Facilités à revendiquer près de vous</div>
-              <div style={{ display: 'grid', gap: 6, marginTop: 6 }}>
+              <div className="label mt-9">Facilités à revendiquer près de vous</div>
+              <div className="seller-list-stack">
                 {ws.claimable.slice(0, 6).map((facility) => (
-                  <button key={facility.id} type="button" className="cardbox" style={{ textAlign: 'left', width: '100%' }} onClick={() => onClaim?.(facility)}>
-                    <b className="tiny" style={{ display: 'block' }}>{facility.name}</b>
+                  <button key={facility.id} type="button" className="cardbox card-btn" onClick={() => onClaim?.(facility)}>
+                    <b className="tiny block">{facility.name}</b>
                     <span className="tiny muted">{facility.category}{facility.address ? ` · ${facility.address}` : ''} · Non revendiquée</span>
                   </button>
                 ))}
               </div>
-              <div className="btnrow" style={{ marginTop: 7 }}>
+              <div className="btnrow mt-7">
                 <button className="btn" type="button" onClick={onMap}>Voir toutes les facilités sur la carte</button>
                 <button className="btn ghost" type="button" onClick={() => { setCreateError(''); setShowCreateForm((v) => !v); }}>Créer une facilité</button>
               </div>
             </>
           ) : (
-            <div className="btnrow" style={{ marginTop: 7 }}>
+            <div className="btnrow mt-7">
               <button className="btn" type="button" onClick={onMap}>Ouvrir la carte pour revendiquer</button>
               <button className="btn ghost" type="button" onClick={() => { setCreateError(''); setShowCreateForm((v) => !v); }}>Créer une facilité</button>
             </div>
@@ -676,10 +676,10 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
           {/* BRANCHES-IDENTITY — la création recouvre un lieu existant : on nomme le lieu et on
               route vers la revendication (voie légitime), jamais un refus sec. */}
           {shadow && (
-            <div className="cardbox" style={{ marginTop: 9, borderColor: 'var(--warn)' }} role="alert">
+            <div className="cardbox mt-9 cardbox-warn" role="alert">
               <div className="eyebrow">Lieu déjà sur la carte</div>
               <p className="sub">{shadow.message}</p>
-              <div className="btnrow" style={{ marginTop: 7 }}>
+              <div className="btnrow mt-7">
                 <button className="btn" type="button" onClick={() => onClaimExisting?.(shadow.id)}>Revendiquer « {shadow.name} »</button>
                 <button className="btn ghost" type="button" onClick={() => setShadow(null)}>Changer le nom</button>
               </div>
@@ -688,17 +688,17 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
           {/* BRANCHES-SLOT (D-J) — emplacements : 1 gratuit par compte, puis payants. Le solde
               décide de la possibilité de créer, et l'achat est un débit wallet idempotent. */}
           {slots && (
-            <div className="cardbox" style={{ marginTop: 9 }}>
+            <div className="cardbox mt-9">
               <div className="eyebrow">Emplacements</div>
-              <p className="sub">
+              <p className="sub tabular">
                 {slots.standing.freeUsed} / {Math.max(slots.standing.freeTotal, 1)} emplacement gratuit utilisé
                 {slots.standing.paidTotal > 0 ? ` · ${slots.standing.paidUsed} payant${slots.standing.paidUsed > 1 ? 's' : ''}` : ''}
               </p>
               {!slots.standing.canCreate && (
                 <>
-                  <p className="tiny muted" style={{ marginTop: 4 }}>Vos emplacements sont tous occupés. Achetez un emplacement pour créer une autre facilité.</p>
+                  <p className="tiny muted mt-4">Vos emplacements sont tous occupés. Achetez un emplacement pour créer une autre facilité.</p>
                   {slotError && <p className="sub" role="alert">{slotError}</p>}
-                  <div className="btnrow" style={{ marginTop: 7 }}>
+                  <div className="btnrow mt-7">
                     <button className="btn" type="button" disabled={slotBusy} onClick={() => void buySlot()}>
                       {slotBusy ? 'Achat…' : `Acheter un emplacement · ${formatMoney(slots.slotPriceMinor, slots.billingCurrency)}`}
                     </button>
@@ -706,7 +706,7 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
                 </>
               )}
               {slots.standing.canCreate && slots.standing.paidAvailable > 0 && (
-                <p className="tiny muted" style={{ marginTop: 4 }}>Un emplacement payant est libre : il sera utilisé à la prochaine création.</p>
+                <p className="tiny muted mt-4">Un emplacement payant est libre : il sera utilisé à la prochaine création.</p>
               )}
             </div>
           )}
@@ -717,18 +717,18 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
       {/* BRANCHES-SLOT — un vendeur déjà installé voit aussi son solde d'emplacements, et peut
           en acheter un pour ouvrir une facilité supplémentaire (D-J : multi-facilités = slots payés). */}
       {hasFacility && slots && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div className="eyebrow">Emplacements</div>
-            <span className="tiny muted">{slots.standing.freeUsed + slots.standing.paidUsed} occupé{slots.standing.freeUsed + slots.standing.paidUsed > 1 ? 's' : ''}</span>
+            <span className="tiny muted tabular">{slots.standing.freeUsed + slots.standing.paidUsed} occupé{slots.standing.freeUsed + slots.standing.paidUsed > 1 ? 's' : ''}</span>
           </div>
-          <p className="sub" style={{ marginTop: 4 }}>
+          <p className="sub mt-4 tabular">
             {slots.standing.freeUsed} / {Math.max(slots.standing.freeTotal, 1)} gratuit
             {slots.standing.paidTotal > 0 ? ` · ${slots.standing.paidUsed} payant${slots.standing.paidUsed > 1 ? 's' : ''}` : ''}
             {slots.standing.canCreate ? ` · ${slots.standing.freeAvailable + slots.standing.paidAvailable} libre${slots.standing.freeAvailable + slots.standing.paidAvailable > 1 ? 's' : ''}` : ' · aucun libre'}
           </p>
           {slotError && <p className="sub" role="alert">{slotError}</p>}
-          <div className="btnrow" style={{ marginTop: 7 }}>
+          <div className="btnrow mt-7">
             <button className="btn ghost" type="button" disabled={slotBusy} onClick={() => void buySlot()}>
               {slotBusy ? 'Achat…' : `Acheter un emplacement · ${formatMoney(slots.slotPriceMinor, slots.billingCurrency)}`}
             </button>
@@ -738,39 +738,39 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div><b>{ws.selFacilityCatalogue?.name}</b><br /><span className="tiny muted">{stockSignal}</span></div>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 30 }} type="button" onClick={onCompany}>Ouvrir</button>
+            <button className="btn ghost sm btn-auto" type="button" onClick={onCompany}>Ouvrir</button>
           </div>
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox" style={{ marginTop: 9, borderColor: bonusStatus?.status === 'eligible' ? 'var(--accent)' : undefined }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className={`cardbox mt-9${bonusStatus?.status === 'eligible' ? ' cardbox-accent' : ''}`}>
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Bonus confiance</b>
+              <b className="tiny block">Bonus confiance</b>
               {bonusStatus?.status === 'granted' ? (
-                <span className="tiny" style={{ color: 'var(--accent)' }}>✓ {BONUS_LABEL} crédités dans le portefeuille. Merci pour votre confiance.</span>
+                <span className="tiny seller-accent-text">✓ {BONUS_LABEL} crédités dans le portefeuille. Merci pour votre confiance.</span>
               ) : bonusStatus?.status === 'eligible' ? (
-                <span className="tiny" style={{ color: 'var(--accent)' }}>3/3 acheteurs distincts : le bonus {BONUS_LABEL} est débloqué.</span>
+                <span className="tiny seller-accent-text">3/3 acheteurs distincts : le bonus {BONUS_LABEL} est débloqué.</span>
               ) : (
-                <span className="tiny muted">{bonusStatus?.distinctBuyerCount ?? 0}/3 acheteurs distincts · {BONUS_LABEL} verrouillé (ventes QR)</span>
+                <span className="tiny muted tabular">{bonusStatus?.distinctBuyerCount ?? 0}/3 acheteurs distincts · {BONUS_LABEL} verrouillé (ventes QR)</span>
               )}
             </div>
             {bonusStatus?.status === 'eligible' && (
-              <button className="btn sm" type="button" disabled={bonusBusy} onClick={() => void claimBonus()}>{bonusBusy ? '…' : 'Débloquer'}</button>
+              <button className="btn sm btn-auto" type="button" disabled={bonusBusy} onClick={() => void claimBonus()}>{bonusBusy ? '…' : 'Débloquer'}</button>
             )}
           </div>
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Contact vendeur</b>
+              <b className="tiny block">Contact vendeur</b>
               {activeFacility?.contactPhone || activeFacility?.contactWhatsapp ? (
-                <span className="tiny muted">
+                <span className="tiny muted tabular">
                   {activeFacility?.contactPhone && <b>{activeFacility.contactPhone}</b>}
                   {activeFacility?.contactPhone && activeFacility?.contactWhatsapp && ' · '}
                   {activeFacility?.contactWhatsapp && <b>WhatsApp {activeFacility.contactWhatsapp}</b>}
@@ -781,143 +781,159 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
               <br />
               <span className="tiny muted">Visible par les acheteurs après intention d'achat.</span>
             </div>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 30 }} type="button" onClick={() => setContactEditOpen((v) => !v)}>{contactEditOpen ? 'Fermer' : 'Modifier'}</button>
+            <button className="btn ghost sm btn-auto" type="button" onClick={() => setContactEditOpen((v) => !v)}>{contactEditOpen ? 'Fermer' : 'Modifier'}</button>
           </div>
           {contactEditOpen && (
-            <div style={{ marginTop: 8 }}>
-              <label className="tiny muted" style={{ display: 'block' }}>Téléphone</label>
-              <input className="input" type="tel" value={contactPhoneDraft} onChange={(e) => setContactPhoneDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" style={{ width: '100%' }} />
-              <label className="tiny muted" style={{ display: 'block', marginTop: 8 }}>WhatsApp</label>
-              <input className="input" type="tel" value={contactWhatsappDraft} onChange={(e) => setContactWhatsappDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" style={{ width: '100%' }} />
-              <label className="tiny muted" style={{ display: 'block', marginTop: 8 }}>Moyens de paiement acceptés au point de remise</label>
-              <div className="row" style={{ gap: 8, marginTop: 4 }}>
-                <button
-                  className={`chip ${paymentCash ? 'on' : ''}`}
-                  type="button"
-                  aria-pressed={paymentCash}
-                  onClick={() => setPaymentCash((v) => !v)}
-                >Espèces</button>
-                <button
-                  className={`chip ${paymentMobile ? 'on' : ''}`}
-                  type="button"
-                  aria-pressed={paymentMobile}
-                  onClick={() => setPaymentMobile((v) => !v)}
-                >Mobile Money</button>
+            <div className="form-stack">
+              <div className="form-field">
+                <label className="tiny muted">Téléphone</label>
+                <input className="input input-full" type="tel" value={contactPhoneDraft} onChange={(e) => setContactPhoneDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
               </div>
-              <span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>Rien de coché = non déclaré : l'acheteur verra les deux. Les deux cochés = les deux acceptés.</span>
-              <button className="btn sm" style={{ marginTop: 8 }} type="button" disabled={contactBusy} onClick={() => void saveContact()}>{contactBusy ? 'Enregistrement…' : 'Enregistrer le contact'}</button>
+              <div className="form-field">
+                <label className="tiny muted">WhatsApp</label>
+                <input className="input input-full" type="tel" value={contactWhatsappDraft} onChange={(e) => setContactWhatsappDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
+              </div>
+              <div className="form-field">
+                <label className="tiny muted">Moyens de paiement acceptés au point de remise</label>
+                <div className="inline-row-gap mt-4">
+                  <button
+                    className={`chip ${paymentCash ? 'on' : ''}`}
+                    type="button"
+                    aria-pressed={paymentCash}
+                    onClick={() => setPaymentCash((v) => !v)}
+                  >Espèces</button>
+                  <button
+                    className={`chip ${paymentMobile ? 'on' : ''}`}
+                    type="button"
+                    aria-pressed={paymentMobile}
+                    onClick={() => setPaymentMobile((v) => !v)}
+                  >Mobile Money</button>
+                </div>
+                <span className="tiny muted mt-4">Rien de coché = non déclaré : l'acheteur verra les deux. Les deux cochés = les deux acceptés.</span>
+              </div>
+              <button className="btn sm" type="button" disabled={contactBusy} onClick={() => void saveContact()}>{contactBusy ? 'Enregistrement…' : 'Enregistrer le contact'}</button>
             </div>
           )}
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && activeFacility?.facilityType !== 'digital' && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>{activeFacility?.facilityType === 'mobile' ? 'Ma position · ambulant' : 'Position du lieu'}</b>
+              <b className="tiny block">{activeFacility?.facilityType === 'mobile' ? 'Ma position · ambulant' : 'Position du lieu'}</b>
               {activeFacility?.positionDeclaredAt ? (
-                <span className="tiny muted">Déclarée · {new Date(activeFacility.positionDeclaredAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Jamais vérifiée.</span>
+                <span className="tiny muted tabular">Déclarée · {new Date(activeFacility.positionDeclaredAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Jamais vérifiée.</span>
               ) : (
                 <span className="tiny muted">{activeFacility?.facilityType === 'mobile' ? 'Vous vous déplacez : dites où vous êtes maintenant.' : 'Corrigez le point du lieu si besoin.'}</span>
               )}
             </div>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 30 }} type="button" disabled={positionBusy} onClick={declarePosition}><LocateFixed size={13} /> {positionBusy ? '…' : 'Je suis ici'}</button>
+            <button className="btn ghost sm btn-auto" type="button" disabled={positionBusy} onClick={declarePosition}><LocateFixed size={13} /> {positionBusy ? '…' : 'Je suis ici'}</button>
           </div>
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Mes offres</b>
+              <b className="tiny block">Mes offres</b>
               <span className="tiny muted">Cette offre appartient à {ws.selFacilityCatalogue?.name} · l'entité. L'emplacement reste optionnel.</span>
             </div>
             {!showOfferForm && (
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 30 }} type="button" onClick={() => setShowOfferForm(true)}>Ajouter une offre</button>
+              <button className="btn ghost sm btn-auto" type="button" onClick={() => setShowOfferForm(true)}>Ajouter une offre</button>
             )}
           </div>
           {showOfferForm && (
-            <div style={{ marginTop: 9 }}>
-              {offerError && <p className="sub" role="alert">{offerError}</p>}
-              <label className="tiny muted" style={{ display: 'block' }}>Nom de l'offre</label>
-              <input className="input" type="text" value={offerName} onChange={(e) => setOfferName(e.target.value)} maxLength={180} placeholder="Ex: Spaghetti 500 g" style={{ width: '100%' }} />
-              <div className="row" style={{ gap: 6, marginTop: 9 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <label className="tiny muted" style={{ display: 'block' }}>Prix (F)</label>
-                  <input className="input" type="number" inputMode="numeric" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="1000" style={{ width: '100%' }} />
+            <div className="form-stack mt-9">
+              {offerError && <p className="sheet-alert" role="alert">{offerError}</p>}
+              <div className="form-field">
+                <label className="tiny muted">Nom de l'offre</label>
+                <input className="input input-full" type="text" value={offerName} onChange={(e) => setOfferName(e.target.value)} maxLength={180} placeholder="Ex: Spaghetti 500 g" />
+              </div>
+              <div className="seller-form-grid-3">
+                <div className="form-field">
+                  <label className="tiny muted">Prix (F)</label>
+                  <input className="input input-full tabular" type="number" inputMode="numeric" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="1000" />
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <label className="tiny muted" style={{ display: 'block' }}>Avantage Omni (%)</label>
-                  <input className="input" type="number" inputMode="numeric" min={1} max={90} value={offerDiscount} onChange={(e) => setOfferDiscount(e.target.value)} style={{ width: '100%' }} />
+                <div className="form-field">
+                  <label className="tiny muted">Avantage Omni (%)</label>
+                  <input className="input input-full tabular" type="number" inputMode="numeric" min={1} max={90} value={offerDiscount} onChange={(e) => setOfferDiscount(e.target.value)} />
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <label className="tiny muted" style={{ display: 'block' }}>{offerUnique ? 'Présence' : 'Quantité'}</label>
+                <div className="form-field">
+                  <label className="tiny muted">{offerUnique ? 'Présence' : 'Quantité'}</label>
                   {offerUnique ? (
-                    <div className="btnrow" style={{ gap: 6 }}>
+                    <div className="seg-buttons-tight">
                       {([['1', 'Présente'], ['0', 'Retirée']] as const).map(([v, label]) => (
-                        <button key={v} type="button" className={offerQty === v ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setOfferQty(v)}>{label}</button>
+                        <button key={v} type="button" className={offerQty === v ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferQty(v)}>{label}</button>
                       ))}
                     </div>
                   ) : (
-                    <input className="input" type="number" inputMode="numeric" min={0} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} style={{ width: '100%' }} />
+                    <input className="input input-full tabular" type="number" inputMode="numeric" min={0} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} />
                   )}
                 </div>
               </div>
-              <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Unité</label>
-              <input className="input" type="text" value={offerUnit} onChange={(e) => setOfferUnit(e.target.value)} maxLength={40} placeholder="unit · sac · kg · heure" style={{ width: '100%' }} />
-              <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Position</label>
-              <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
-                {(['fixe', 'mobile', 'immaterielle'] as OfferPositionKind[]).map((k) => (
-                  <button key={k} type="button" className={offerPosition === k ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setOfferPosition(k)}>{k === 'fixe' ? 'Fixe' : k === 'mobile' ? 'Mobile' : 'Immatérielle'}</button>
-                ))}
+              <div className="form-field">
+                <label className="tiny muted">Unité</label>
+                <input className="input input-full" type="text" value={offerUnit} onChange={(e) => setOfferUnit(e.target.value)} maxLength={40} placeholder="unit · sac · kg · heure" />
               </div>
-              <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Unicité</label>
-              <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
-                {(['renouvelable', 'piece_unique'] as OfferUniquenessKind[]).map((k) => (
-                  <button key={k} type="button" className={offerUniqueness === k ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setOfferUniqueness(k)}>{k === 'renouvelable' ? 'Renouvelable' : 'Pièce unique'}</button>
-                ))}
+              <div className="form-field">
+                <label className="tiny muted">Position</label>
+                <div className="seg-buttons-tight">
+                  {(['fixe', 'mobile', 'immaterielle'] as OfferPositionKind[]).map((k) => (
+                    <button key={k} type="button" className={offerPosition === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferPosition(k)}>{k === 'fixe' ? 'Fixe' : k === 'mobile' ? 'Mobile' : 'Immatérielle'}</button>
+                  ))}
+                </div>
               </div>
-              {offerUnique && <span className="tiny muted" style={{ display: 'block', marginTop: 4 }}>Une pièce unique est une présence : elle se vend une fois, puis disparaît de la recherche.</span>}
-              <label className="tiny muted" style={{ display: 'block', marginTop: 9 }}>Remise</label>
-              <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
-                {(['retrait', 'livraison', 'immateriel'] as OfferHandoverKind[]).map((k) => (
-                  <button key={k} type="button" className={offerHandover === k ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setOfferHandover(k)}>{k === 'retrait' ? 'Retrait' : k === 'livraison' ? 'Livraison' : 'Immatériel'}</button>
-                ))}
+              <div className="form-field">
+                <label className="tiny muted">Unicité</label>
+                <div className="seg-buttons-tight">
+                  {(['renouvelable', 'piece_unique'] as OfferUniquenessKind[]).map((k) => (
+                    <button key={k} type="button" className={offerUniqueness === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferUniqueness(k)}>{k === 'renouvelable' ? 'Renouvelable' : 'Pièce unique'}</button>
+                  ))}
+                </div>
+                {offerUnique && <span className="tiny muted mt-4">Une pièce unique est une présence : elle se vend une fois, puis disparaît de la recherche.</span>}
               </div>
-              <div className="row" style={{ gap: 6, marginTop: 9 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <label className="tiny muted" style={{ display: 'block' }}>État</label>
-                  <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
+              <div className="form-field">
+                <label className="tiny muted">Remise</label>
+                <div className="seg-buttons-tight">
+                  {(['retrait', 'livraison', 'immateriel'] as OfferHandoverKind[]).map((k) => (
+                    <button key={k} type="button" className={offerHandover === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferHandover(k)}>{k === 'retrait' ? 'Retrait' : k === 'livraison' ? 'Livraison' : 'Immatériel'}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="seller-form-grid-2">
+                <div className="form-field">
+                  <label className="tiny muted">État</label>
+                  <div className="seg-buttons-tight">
                     {(['neuf', 'occasion'] as OfferConditionKind[]).map((k) => (
-                      <button key={k} type="button" className={offerCondition === k ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setOfferCondition(k)}>{k === 'neuf' ? 'Neuf' : 'Occasion'}</button>
+                      <button key={k} type="button" className={offerCondition === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferCondition(k)}>{k === 'neuf' ? 'Neuf' : 'Occasion'}</button>
                     ))}
                   </div>
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <label className="tiny muted" style={{ display: 'block' }}>Prix</label>
-                  <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
+                <div className="form-field">
+                  <label className="tiny muted">Prix</label>
+                  <div className="seg-buttons-tight">
                     {(['fixe', 'negociable'] as OfferPriceKind[]).map((k) => (
-                      <button key={k} type="button" className={offerPriceKind === k ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', flex: 1, minHeight: 30 }} onClick={() => setOfferPriceKind(k)}>{k === 'fixe' ? 'Fixe' : 'À négocier'}</button>
+                      <button key={k} type="button" className={offerPriceKind === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferPriceKind(k)}>{k === 'fixe' ? 'Fixe' : 'À négocier'}</button>
                     ))}
                   </div>
                 </div>
               </div>
-              <div className="btnrow" style={{ marginTop: 11 }}>
+              <div className="btnrow mt-11">
                 <button className="btn" type="button" disabled={offerBusy} onClick={() => void submitOffer()}>{offerBusy ? 'Publication…' : 'Publier mon offre'}</button>
                 <button className="btn ghost" type="button" disabled={offerBusy} onClick={() => setShowOfferForm(false)}>Annuler</button>
               </div>
-              <p className="tiny muted" style={{ marginTop: 6 }}>L'offre est créée en brouillon : publiez-la depuis le catalogue. Le badge de confiance reste propre à l'entité, jamais à l'offre.</p>
+              <p className="tiny muted mt-6">L'offre est créée en brouillon : publiez-la depuis le catalogue. Le badge de confiance reste propre à l'entité, jamais à l'offre.</p>
             </div>
           )}
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && renewalStatus && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Pro · renouvellement</b>
+              <b className="tiny block">Pro · renouvellement</b>
               {renewalStatus.plan === 'pro_active' ? (
-                <span className="tiny muted">Actif · reste {renewalStatus.daysLeft} j · {formatUsdSticker(renewalStatus.baseProPriceUsdMinor)}/mois ≈ {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}</span>
+                <span className="tiny muted tabular">Actif · reste {renewalStatus.daysLeft} j · {formatUsdSticker(renewalStatus.baseProPriceUsdMinor)}/mois ≈ {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}</span>
               ) : renewalStatus.plan === 'pro_expired' ? (
                 <span className="tiny muted">Expiré · renouvellement via portefeuille</span>
               ) : (
@@ -925,122 +941,122 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
               )}
             </div>
             {renewalStatus.plan !== 'free' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="inline-row-gap">
                 <span className="tiny muted">{renewalStatus.renewalOptIn ? 'Auto ON' : 'Auto OFF'}</span>
-                <button className={`btn sm ${renewalStatus.renewalOptIn ? '' : 'ghost'}`} type="button" disabled={renewalBusy || !ws.selFacilityId} onClick={() => void toggleRenewalOptIn()}>{renewalBusy ? '…' : renewalStatus.renewalOptIn ? 'Désactiver' : 'Activer'}</button>
+                <button className={`btn sm btn-auto ${renewalStatus.renewalOptIn ? '' : 'ghost'}`} type="button" disabled={renewalBusy || !ws.selFacilityId} onClick={() => void toggleRenewalOptIn()}>{renewalBusy ? '…' : renewalStatus.renewalOptIn ? 'Désactiver' : 'Activer'}</button>
               </div>
             )}
           </div>
           {renewalStatus.plan === 'pro_expired' && renewalStatus.renewalOptIn && !renewalStatus.sufficientFunds && (
-            <p className="tiny" style={{ marginTop: 6, color: 'var(--warn)' }}>Solde insuffisant pour le renouvellement auto ({formatMoney(renewalStatus.walletBalanceMinor, renewalStatus.billingCurrency)} sur {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}). Rechargez votre portefeuille.</p>
+            <p className="tiny mt-6 seller-warn-text tabular">Solde insuffisant pour le renouvellement auto ({formatMoney(renewalStatus.walletBalanceMinor, renewalStatus.billingCurrency)} sur {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}). Rechargez votre portefeuille.</p>
           )}
           {renewalStatus.plan === 'pro_expired' && (
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginTop: 6 }} type="button" disabled={renewalBusy} onClick={() => void runRenewNow()}>{renewalBusy ? '…' : 'Renouveler Pro maintenant'}</button>
+            <button className="btn ghost sm btn-xs-auto mt-6" type="button" disabled={renewalBusy} onClick={() => void runRenewNow()}>{renewalBusy ? '…' : 'Renouveler Pro maintenant'}</button>
           )}
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Automatisation · disponibilité (Pro)</b>
+              <b className="tiny block">Automatisation · disponibilité (Pro)</b>
               <span className="tiny muted">Le badge suit votre stock alloué, jamais l'acheteur à sa place.</span>
             </div>
           </div>
           {!autoEligible ? (
-            <p className="tiny muted" style={{ marginTop: 6 }}>Réservé aux facilités Pro actives. « Bientôt » reste toujours manuel.</p>
+            <p className="tiny muted mt-6">Réservé aux facilités Pro actives. « Bientôt » reste toujours manuel.</p>
           ) : facilityProducts.length === 0 ? (
-            <p className="tiny muted" style={{ marginTop: 6 }}>Aucune offre publiée sur cette facilité.</p>
+            <p className="tiny muted mt-6">Aucune offre publiée sur cette facilité.</p>
           ) : (
-            <div style={{ marginTop: 6 }}>
+            <div className="mt-6">
               {facilityProducts.map((p) => {
                 const autoOn = autoOverride[p.id] ?? p.autoAvailability;
                 return (
-                <div key={p.id} className="row" style={{ justifyContent: 'space-between', gap: 8, padding: '4px 0' }}>
-                  <span className="tiny" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name} · {availabilityLabel(String(p.availabilityState))}</span>
+                <div key={p.id} className="seller-auto-row">
+                  <span className="tiny seller-auto-name">{p.name} · {availabilityLabel(String(p.availabilityState))}</span>
                   <span className="tiny muted">{autoOn ? 'Auto ON' : 'Auto OFF'}</span>
-                  <button className={`btn sm ${autoOn ? '' : 'ghost'}`} style={{ width: 'auto', minHeight: 26 }} type="button" disabled={autoBusyId === p.id} onClick={() => void toggleAuto(p.id, !autoOn)}>{autoBusyId === p.id ? '…' : autoOn ? 'Désactiver' : 'Activer'}</button>
+                  <button className={`btn sm btn-xs-auto ${autoOn ? '' : 'ghost'}`} type="button" disabled={autoBusyId === p.id} onClick={() => void toggleAuto(p.id, !autoOn)}>{autoBusyId === p.id ? '…' : autoOn ? 'Désactiver' : 'Activer'}</button>
                   {autoOn && (
-                    <button className="btn ghost sm" style={{ width: 'auto', minHeight: 26 }} type="button" disabled={autoBusyId === p.id} onClick={() => void refreshAuto(p.id)}>Actualiser</button>
+                    <button className="btn ghost sm btn-xs-auto" type="button" disabled={autoBusyId === p.id} onClick={() => void refreshAuto(p.id)}>Actualiser</button>
                   )}
                 </div>
                 );
               })}
             </div>
           )}
-          <p className="tiny muted" style={{ marginTop: 6 }}>« À valider / En stock » dérivent du stock (alloué − réservé). « Vérifié » reste un palier de confiance, jamais automatique.</p>
+          <p className="tiny muted mt-6">« À valider / En stock » dérivent du stock (alloué − réservé). « Vérifié » reste un palier de confiance, jamais automatique.</p>
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Performance</b>
+              <b className="tiny block">Performance</b>
               <span className="tiny muted">{ws.selFacilityCatalogue.name}</span>
             </div>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" onClick={() => void loadAnalytics()}>Actualiser</button>
+            <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadAnalytics()}>Actualiser</button>
           </div>
           {!analytics ? (
-            <div style={{ marginTop: 9 }}><Skeleton variant="stat" count={2} /></div>
+            <div className="mt-9"><Skeleton variant="stat" count={2} /></div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, marginTop: 9 }}>
-              <div>
-                <small className="fs-7" style={{ display: 'block', color: 'var(--ink-soft)' }}>Demandes reçues</small>
-                <strong className="fs-17" style={{ display: 'block', marginTop: 2 }}>{analytics.requests}</strong>
+            <div className="seller-kpi-grid">
+              <div className="seller-kpi">
+                <small>Demandes reçues</small>
+                <strong className="seller-kpi-val">{analytics.requests}</strong>
               </div>
-              <div>
-                <small className="fs-7" style={{ display: 'block', color: 'var(--ink-soft)' }}>Transactions</small>
-                <strong className="fs-17" style={{ display: 'block', marginTop: 2 }}>{analytics.transactionsStarted}<small className="fs-7 muted"> · {analytics.transactionsClosed} clôturées</small></strong>
+              <div className="seller-kpi">
+                <small>Transactions</small>
+                <strong className="seller-kpi-val">{analytics.transactionsStarted}<small className="fs-7 muted"> · {analytics.transactionsClosed} clôturées</small></strong>
               </div>
-              <div>
-                <small className="fs-7" style={{ display: 'block', color: 'var(--ink-soft)' }}>Revenu</small>
-                <strong className="fs-17" style={{ display: 'block', marginTop: 2 }}>{formatMoney(analytics.grossRevenueMinor, analytics.billingCurrency)}</strong>
+              <div className="seller-kpi">
+                <small>Revenu</small>
+                <strong className="seller-kpi-val">{formatMoney(analytics.grossRevenueMinor, analytics.billingCurrency)}</strong>
               </div>
-              <div>
-                <small className="fs-7" style={{ display: 'block', color: 'var(--ink-soft)' }}>QR vérifiés</small>
-                <strong className="fs-17" style={{ display: 'block', marginTop: 2 }}>{analytics.qrScansVerified}</strong>
+              <div className="seller-kpi">
+                <small>QR vérifiés</small>
+                <strong className="seller-kpi-val">{analytics.qrScansVerified}</strong>
               </div>
             </div>
           )}
         </div>
       )}
       {hasFacility && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Transactions</b>
+              <b className="tiny block">Transactions</b>
               <span className="tiny muted">Vos ventes Omni : conversation, paiement et remise par transaction.</span>
             </div>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" onClick={() => void loadSellerTransactions()}>Actualiser</button>
+            <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadSellerTransactions()}>Actualiser</button>
           </div>
-          {sellerTxnState === 'loading' && <div style={{ marginTop: 9 }}><Skeleton variant="kv" count={2} /></div>}
-          {sellerTxnState === 'error' && <p className="tiny muted" style={{ marginTop: 6 }}>Vos transactions ne peuvent pas être chargées pour le moment.</p>}
+          {sellerTxnState === 'loading' && <div className="mt-9"><Skeleton variant="kv" count={2} /></div>}
+          {sellerTxnState === 'error' && <p className="tiny muted mt-6">Vos transactions ne peuvent pas être chargées pour le moment.</p>}
           {sellerTxnState === 'idle' && (
             <>
               {sellerTxn.open.length === 0 && sellerTxn.closed.length === 0 && (
-                <p className="tiny muted" style={{ marginTop: 6 }}>Aucune transaction pour l'instant. Elle apparaît ici dès qu'un acheteur vérifie votre QR.</p>
+                <p className="tiny muted mt-6">Aucune transaction pour l'instant. Elle apparaît ici dès qu'un acheteur vérifie votre QR.</p>
               )}
               {sellerTxn.open.map((transaction) => (
-                <div key={transaction.transactionId} style={{ marginTop: 6 }}>
-                  <button type="button" className="cardbox" style={{ textAlign: 'left', width: '100%' }} onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+                <div key={transaction.transactionId} className="mt-6">
+                  <button type="button" className="cardbox card-btn" onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
+                    <div className="inline-row-between">
+                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
                       <span className="status gray">{transactionStateLabel(transaction.state)}</span>
                     </div>
-                    <span className="tiny muted" style={{ marginTop: 4, display: 'block' }}>Ouvrir la Room · {relativeAge(transaction.lastEventAt)}</span>
+                    <span className="tiny muted mt-4 block">Ouvrir la Room · {relativeAge(transaction.lastEventAt)}</span>
                   </button>
                 </div>
               ))}
               {sellerTxn.closed.map((transaction) => {
                 const expired = transaction.state === 'expired';
                 return (
-                <div key={transaction.transactionId} style={{ marginTop: 6 }}>
-                  <button type="button" className="cardbox" style={{ textAlign: 'left', width: '100%' }} onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
-                    <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+                <div key={transaction.transactionId} className="mt-6">
+                  <button type="button" className="cardbox card-btn" onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
+                    <div className="inline-row-between">
+                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
                       <span className={`status ${expired ? 'gray' : 'ok'}`}>{expired ? 'Expirée' : 'Clôturée'}</span>
                     </div>
-                    <span className="tiny muted" style={{ marginTop: 4, display: 'block' }}>Conversation · {relativeAge(transaction.lastEventAt)}</span>
+                    <span className="tiny muted mt-4 block">Conversation · {relativeAge(transaction.lastEventAt)}</span>
                   </button>
                 </div>
                 );
@@ -1050,38 +1066,38 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
         </div>
       )}
       {hasFacility && ws.selFacilityCatalogue?.name && renewalStatus && (
-        <div className="cardbox" style={{ marginTop: 9 }}>
-          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+        <div className="cardbox mt-9">
+          <div className="inline-row-between">
             <div>
-              <b className="tiny" style={{ display: 'block' }}>Campagnes sponsorisées</b>
-              <span className="tiny muted">
+              <b className="tiny block">Campagnes sponsorisées</b>
+              <span className="tiny muted tabular">
                 {renewalStatus.plan === 'pro_active'
                   ? `Budget portefeuille restant ${adBudgetRemaining === null ? '…' : formatMoney(adBudgetRemaining, 'XOF')}`
                   : 'Réservé aux facilités Pro actives'}
               </span>
             </div>
             {renewalStatus.plan === 'pro_active' && (
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" onClick={() => void loadAdCampaigns()}>Actualiser</button>
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadAdCampaigns()}>Actualiser</button>
             )}
           </div>
           {renewalStatus.plan !== 'pro_active' ? (
-            <p className="tiny muted" style={{ marginTop: 6 }}>Activez Omni Pro pour lancer une campagne sponsorisée : votre facilité apparaît en premier dans la recherche avec le badge « Sponsorisé ».</p>
+            <p className="tiny muted mt-6">Activez Omni Pro pour lancer une campagne sponsorisée : votre facilité apparaît en premier dans la recherche avec le badge « Sponsorisé ».</p>
           ) : (
-            <div style={{ marginTop: 9 }}>
-              <div className="row" style={{ gap: 6, marginBottom: 6 }}>
-                <input className="fld" style={{ flex: 2 }} value={adName} onChange={(e) => setAdName(e.target.value)} placeholder="Nom de la campagne" disabled={adBusy} />
-                <input className="fld" style={{ flex: 1 }} type="number" min="0" step="0.01" value={adBudget} onChange={(e) => setAdBudget(e.target.value)} placeholder="Budget (XOF)" disabled={adBusy} />
-                <button className="btn sm" type="button" disabled={adBusy || !adName.trim() || adBudget.trim() === ''} onClick={() => void createCampaign()}>{adBusy ? '…' : 'Lancer'}</button>
+            <div className="mt-9">
+              <div className="seller-ad-form">
+                <input className="fld" value={adName} onChange={(e) => setAdName(e.target.value)} placeholder="Nom de la campagne" disabled={adBusy} />
+                <input className="fld tabular" type="number" min="0" step="0.01" value={adBudget} onChange={(e) => setAdBudget(e.target.value)} placeholder="Budget (XOF)" disabled={adBusy} />
+                <button className="btn sm btn-auto" type="button" disabled={adBusy || !adName.trim() || adBudget.trim() === ''} onClick={() => void createCampaign()}>{adBusy ? '…' : 'Lancer'}</button>
               </div>
               {(!adCampaigns || adCampaigns.length === 0) ? (
                 <p className="tiny muted">Aucune campagne. Budget réservé dans le portefeuille au lancement (30 jours).</p>
               ) : (
-                <div style={{ display: 'grid', gap: 6 }}>
+                <div className="seller-list-stack">
                   {adCampaigns.map((c) => (
-                    <div key={c.id} className="row" style={{ justifyContent: 'space-between', gap: 8, background: 'var(--panel)', borderRadius: 10, padding: '6px 8px' }}>
+                    <div key={c.id} className="seller-ad-row">
                       <div>
-                        <b className="tiny" style={{ display: 'block' }}>{c.name}</b>
-                        <span className="tiny muted">{formatMoney(c.budgetMinor, 'XOF')} · dépensé {formatMoney(c.spentMinor, 'XOF')} · du {new Date(c.startsAt).toLocaleDateString('fr-FR')} au {new Date(c.endsAt).toLocaleDateString('fr-FR')}</span>
+                        <b className="tiny block">{c.name}</b>
+                        <span className="tiny muted tabular">{formatMoney(c.budgetMinor, 'XOF')} · dépensé {formatMoney(c.spentMinor, 'XOF')} · du {new Date(c.startsAt).toLocaleDateString('fr-FR')} au {new Date(c.endsAt).toLocaleDateString('fr-FR')}</span>
                       </div>
                       <span className={`status ${c.status === 'active' ? 'ok' : c.status === 'terminee' ? 'dash' : 'warn'}`}>{c.status === 'active' ? 'Active' : c.status === 'planifiee' ? 'Planifiée' : c.status === 'pausee' ? 'En pause' : 'Terminée'}</span>
                     </div>
@@ -1094,25 +1110,25 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
       )}
       {hasFacility && (
         <>
-          <div className="row" style={{ justifyContent: 'space-between', marginTop: 9 }}>
+          <div className="inline-row-between mt-9">
             <span className="tiny muted">Je suis actif en ce moment</span>
-            <div style={{ display: 'flex', gap: 0, borderRadius: 999, border: '1px solid var(--line)', overflow: 'hidden', width: 110 }}>
-              <button type="button" className={opState === 'ouvert' ? 'btn sm' : 'btn ghost sm'} style={{ flex: 1, borderRadius: 999, minHeight: 30 }} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ouvert')}>ON</button>
-              <button type="button" className={opState !== 'ouvert' ? 'btn sm' : 'btn ghost sm'} style={{ flex: 1, borderRadius: 999, minHeight: 30 }} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ferme')}>OFF</button>
+            <div className="seller-seg-toggle" role="group" aria-label="État d’activité">
+              <button type="button" className={opState === 'ouvert' ? 'active' : ''} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ouvert')}>ON</button>
+              <button type="button" className={opState !== 'ouvert' ? 'active' : ''} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ferme')}>OFF</button>
             </div>
           </div>
-          <div className="btnrow" style={{ marginTop: 5 }}>
+          <div className="btnrow mt-5">
             <button className="btn" type="button" onClick={onProducts}>{lang.catalogue}</button>
           </div>
           {((propsCatalogue ?? catalogue)?.products?.length ?? 0) > 0 && (
-            <p className="tiny" style={{ marginTop: 3, color: (propsCatalogue ?? catalogue)?.catalogReady ? 'var(--accent)' : 'var(--warn)' }}>
+            <p className={`tiny mt-3 ${(propsCatalogue ?? catalogue)?.catalogReady ? 'seller-accent-text' : 'seller-warn-text'}`}>
               {(propsCatalogue ?? catalogue)?.catalogReady ? 'Catalogue prêt · produits visibles' : 'Catalogue incomplet pour la vente'}
             </p>
           )}
-          <div className="btnrow" style={{ marginTop: 7 }}>
+          <div className="btnrow mt-7">
             <button className="btn ghost" type="button" onClick={onScan}><ScanLine size={14} /> {lang.scanner}</button>
           </div>
-          <p className="tiny muted" style={{ marginTop: 6 }}>{lang.wallet} : recharge depuis votre menu.</p>
+          <p className="tiny muted mt-6">{lang.wallet} : recharge depuis votre menu.</p>
         </>
       )}
     </section>

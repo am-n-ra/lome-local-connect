@@ -247,7 +247,7 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
             <div className="auth-step-row"><span className="guide-num">2</span><span>Saisissez le code ci-dessous</span></div>
           </div>
           <div className="cardbox">
-            <label className="label" htmlFor="v13-auth-code" style={{ marginTop: 0 }}>Code de confirmation</label>
+            <label className="label mt-0" htmlFor="v13-auth-code">Code de confirmation</label>
             <input
               id="v13-auth-code"
               name="code"
@@ -258,11 +258,11 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
               value={code}
               onChange={(e) => setCode(e.target.value)}
             />
-            <button className="btn" style={{ marginTop: 12 }} type="button" onClick={() => void verifyCode()} disabled={verifying || code.trim().length === 0}>
+            <button className="btn mt-12" type="button" onClick={() => void verifyCode()} disabled={verifying || code.trim().length === 0}>
               {verifying ? 'Vérification…' : 'Confirmer mon adresse'}
             </button>
             {error && <p className="form-alert" role="alert">{error}</p>}
-            {notice && <p className="tiny muted" style={{ marginTop: 8 }} role="status">{notice}</p>}
+            {notice && <p className="tiny muted mt-8" role="status">{notice}</p>}
           </div>
           <div className="auth-secondary-actions">
             <p className="tiny muted">Rien reçu ? Vérifiez vos courriers indésirables.</p>
@@ -329,23 +329,23 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
               <div className="field-group">
                 <label className="label" htmlFor="v13-auth-phone">Téléphone (optionnel)</label>
                 <input id="v13-auth-phone" name="phone" inputMode="tel" autoComplete="tel" className="field" placeholder="+228 90 12 34 56" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                <p className="tiny muted" style={{ marginTop: 4 }}>Pratique pour les vendeurs locaux. Statut : {phoneDeclarationLabel()}.</p>
+                <p className="tiny muted mt-4">Pratique pour les vendeurs locaux. Statut : {phoneDeclarationLabel()}.</p>
               </div>
             )}
             {isSignup && (
               <label className="auth-consent">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
                 <span>
-                  J’accepte les <button type="button" className="linkbtn" style={{ display: 'inline', minHeight: 0, padding: 0, textDecoration: 'underline' }} onClick={() => onOpenLegal('conditions')}>conditions d’utilisation</button> et je consens au traitement de mes données décrit dans la <button type="button" className="linkbtn" style={{ display: 'inline', minHeight: 0, padding: 0, textDecoration: 'underline' }} onClick={() => onOpenLegal('confidentialite')}>politique de confidentialité</button>.
+                  J’accepte les <button type="button" className="linkbtn btn-inline-link" onClick={() => onOpenLegal('conditions')}>conditions d’utilisation</button> et je consens au traitement de mes données décrit dans la <button type="button" className="linkbtn btn-inline-link" onClick={() => onOpenLegal('confidentialite')}>politique de confidentialité</button>.
                 </span>
               </label>
             )}
-            <button className="btn" type="submit" style={{ marginTop: 12 }} disabled={!canSubmit}>
+            <button className="btn mt-12" type="submit" disabled={!canSubmit}>
               {busy ? 'Un instant…' : isSignup ? 'Créer mon compte' : 'Se connecter'}
             </button>
             {error && <p className="form-alert" role="alert">{error}</p>}
-            {notice && <p className="tiny muted" style={{ marginTop: 8 }} role="status">{notice}</p>}
-            <button className="btn ghost sm" style={{ marginTop: 8 }} type="button" onClick={() => { setMode(isSignup ? 'signin' : 'signup'); setError(null); setNotice(null); }}>
+            {notice && <p className="tiny muted mt-8" role="status">{notice}</p>}
+            <button className="btn ghost sm mt-8" type="button" onClick={() => { setMode(isSignup ? 'signin' : 'signup'); setError(null); setNotice(null); }}>
               {isSignup ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte'}
             </button>
             <p className="auth-foot"><ShieldCheck size={13} /> Aucune inscription n'est demandée pour explorer la carte.</p>

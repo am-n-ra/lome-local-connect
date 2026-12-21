@@ -221,7 +221,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
         <div className="welcome-body">
           <div className="guide-card">
             <div className="eyebrow">Votre vitrine locale en 2 minutes</div>
-            <div className="welcome-pillar-list" style={{ marginTop: 4 }}>
+            <div className="welcome-pillar-list mt-4">
               <div className="welcome-pillar">
                 <Check size={15} />
                 <div>

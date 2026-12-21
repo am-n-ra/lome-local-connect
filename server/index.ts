@@ -3,7 +3,6 @@ import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from '../src/server/http';
-import { handleV25Api } from '../src/server/v25-engine';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -104,7 +103,6 @@ async function start() {
         }
       }
 
-      if (await handleV25Api(req, res, url.pathname, url)) return;
       if (await handleApi(req, res, url.pathname, url)) return;
 
       if (vite) {

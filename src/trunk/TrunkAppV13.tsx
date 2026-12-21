@@ -2813,7 +2813,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
           <div className="searchdock">
             {activeConstraintCount(searchConstraints) > 0 && (
-              <p className="tiny muted" role="status" style={{ marginBottom: 4 }}>{activeConstraintCount(searchConstraints)} contrainte{activeConstraintCount(searchConstraints) > 1 ? 's' : ''} active{activeConstraintCount(searchConstraints) > 1 ? 's' : ''}</p>
+              <p className="tiny muted mb-4 tabular" role="status">{activeConstraintCount(searchConstraints)} contrainte{activeConstraintCount(searchConstraints) > 1 ? 's' : ''} active{activeConstraintCount(searchConstraints) > 1 ? 's' : ''}</p>
             )}
             <div className={`fld${resultsLoading ? ' busy' : ''}`}>
               <svg width="16" height="16" aria-hidden="true"><use href="#iSearch" /></svg>
@@ -2840,9 +2840,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   </button>
                 </>
               )}
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, padding: '0 10px' }} type="submit" aria-label="Rechercher"><ArrowRight size={15} /></button>
+              <button className="btn ghost sm search-submit-btn" type="submit" aria-label="Rechercher"><ArrowRight size={15} /></button>
             </div>
-            {mediaHint && <p className="tiny muted" role="status" style={{ marginTop: 6 }}>{mediaHint}</p>}
+            {mediaHint && <p className="tiny muted mt-6" role="status">{mediaHint}</p>}
           </div>
           {constraintsOpen && !(role === 'buyer' && searchLevel === 'entity') && (
             <div className="constraint-zone">
@@ -2853,8 +2853,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     <div key={group.id}>
                       <div className="eyebrow">{group.label}</div>
                       {group.id === 'besoin' ? (
-                        <div className="chips" style={{ alignItems: 'center' }}>
-                          <label className="chip" style={{ gap: 6, cursor: 'text' }}>
+                        <div className="chips search-chips-center">
+                          <label className="chip search-chip-label">
                             <span className="dot" />
                             Budget max
                             <input
@@ -2863,11 +2863,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                               inputMode="numeric"
                               placeholder={String(BUDGET_DEFAULT_LOCAL_MINOR)}
                               aria-label={`Budget maximum en ${userCurrency.symbol}`}
-                              style={{ width: 72, minHeight: 22, border: 0, background: 'transparent', font: 'inherit', textAlign: 'right' }}
+                              className="search-chip-input w-72"
                             />
                             <small>{userCurrency.symbol}</small>
                           </label>
-                          <label className="chip" style={{ gap: 6, cursor: 'text' }}>
+                          <label className="chip search-chip-label">
                             <span className="dot" />
                             Au moins
                             <input
@@ -2876,7 +2876,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                               inputMode="numeric"
                               placeholder={String(QUANTITY_DEFAULT)}
                               aria-label="Quantité minimale"
-                              style={{ width: 44, minHeight: 22, border: 0, background: 'transparent', font: 'inherit', textAlign: 'right' }}
+                              className="search-chip-input w-44"
                             />
                           </label>
                         </div>
@@ -2885,12 +2885,12 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                           {group.chips.map((chip) => {
                             const soon = chip.status === 'soon';
                             return (
-                              <span key={chip.label} className={`chip${searchConstraints.switches.has(chip.label) ? ' active' : ''}${soon ? ' soon' : ''}`} onClick={() => { if (!soon) toggleConstraint(chip.label); }} role="button" tabIndex={soon ? -1 : 0} aria-disabled={soon} title={soon ? (chip.hint ?? 'Bientôt') : undefined}><span className="dot" />{chip.label}{soon ? <small style={{ marginLeft: 3 }}>bientôt</small> : null}</span>
+                              <span key={chip.label} className={`chip${searchConstraints.switches.has(chip.label) ? ' active' : ''}${soon ? ' soon' : ''}`} onClick={() => { if (!soon) toggleConstraint(chip.label); }} role="button" tabIndex={soon ? -1 : 0} aria-disabled={soon} title={soon ? (chip.hint ?? 'Bientôt') : undefined}><span className="dot" />{chip.label}{soon ? <small className="ml-3">bientôt</small> : null}</span>
                             );
                           })}
                         </div>
                       )}
-                      {group.hint && <p className="tiny muted" style={{ marginTop: 2 }}>{group.hint}</p>}
+                      {group.hint && <p className="tiny muted mt-2">{group.hint}</p>}
                     </div>
                   ))}
                   {/* D-CON-4 — a single distance control: the scopes. No duplicate chip. */}
@@ -2908,7 +2908,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     {(ROLE_CONSTRAINTS[role] ?? []).map((c: string) => {
                       const soon = chipStatusFor(c) === 'soon';
                       return (
-                        <span key={c} className={`chip${searchConstraints.switches.has(c) ? ' active' : ''}${soon ? ' soon' : ''}`} onClick={() => { if (!soon) toggleConstraint(c); }} role="button" tabIndex={soon ? -1 : 0} aria-disabled={soon} title={soon ? (chipHintFor(c) ?? 'Bientôt') : undefined}><span className="dot" />{c}{soon ? <small style={{ marginLeft: 3 }}>bientôt</small> : null}</span>
+                        <span key={c} className={`chip${searchConstraints.switches.has(c) ? ' active' : ''}${soon ? ' soon' : ''}`} onClick={() => { if (!soon) toggleConstraint(c); }} role="button" tabIndex={soon ? -1 : 0} aria-disabled={soon} title={soon ? (chipHintFor(c) ?? 'Bientôt') : undefined}><span className="dot" />{c}{soon ? <small className="ml-3">bientôt</small> : null}</span>
                       );
                     })}
                   </div>
@@ -2917,7 +2917,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               {(() => {
                 const applied = summarizeActiveChips(searchConstraints, (minor) => formatMoney(minor, userCurrency.currency));
                 if (applied.length === 0) return null;
-                return <p className="tiny muted" role="status" style={{ marginTop: 4 }}>Appliqué: {applied.join(' · ')}</p>;
+                return <p className="tiny muted mt-4" role="status">Appliqué: {applied.join(' · ')}</p>;
               })()}
             </div>
           )}
@@ -2932,20 +2932,20 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <div><div className="eyebrow">Vendeurs inscrits</div><h1>Entités trouvées</h1></div>
                 <span className="status gray">{entityResults.length}</span>
               </div>
-              <p className="lead" style={{ marginTop: 4 }}>Recherche par nom de commerce ou de vendeur.</p>
+              <p className="lead mt-4">Recherche par nom de commerce ou de vendeur.</p>
               {entityLoading && <Skeleton variant="pitem" count={3} />}
               {!entityLoading && entityResults.length === 0 && (entityPlaceHint ? (
                 <div className="cardbox">
                   <p className="sub">Aucun vendeur inscrit ne porte ce nom, mais <b>{entityPlaceHint.count} {entityPlaceHint.count > 1 ? 'lieux connus correspondent' : 'lieu connu correspond'}</b> : {entityPlaceHint.sample.join(', ')}{entityPlaceHint.count > entityPlaceHint.sample.length ? '…' : ''}.</p>
                   <p className="tiny muted">Ces lieux sont visibles sur la carte mais n’ont pas encore été revendiqués.</p>
-                  <button className="btn sm" style={{ marginTop: 9 }} type="button" onClick={() => { setSearchLevel('offer'); void runSearch(query, currentSearchOptions()); }}>Voir ces lieux sur la carte</button>
-                  <button className="btn ghost sm" style={{ marginTop: 6 }} type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Nouvelle recherche</button>
+                  <button className="btn sm mt-9" type="button" onClick={() => { setSearchLevel('offer'); void runSearch(query, currentSearchOptions()); }}>Voir ces lieux sur la carte</button>
+                  <button className="btn ghost sm mt-6" type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Nouvelle recherche</button>
                 </div>
               ) : (
                 <div className="cardbox">
                   <p className="sub">Aucun commerce ni vendeur inscrit ne correspond à ce nom.</p>
                   <p className="tiny muted">Essayez de rechercher un produit ou un service directement.</p>
-                  <button className="btn ghost sm" style={{ marginTop: 9 }} type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Chercher un produit ou lieu</button>
+                  <button className="btn ghost sm mt-9" type="button" onClick={() => { setSearchLevel('offer'); setSheet('search'); }}>Chercher un produit ou lieu</button>
                 </div>
               ))}
               <div className="hgrid">
@@ -2970,7 +2970,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <span className="status gray">{results.length}</span>
           </div>
           {role === 'buyer' && (
-            <div className="sortbar" style={{ marginTop: 8 }}>
+            <div className="sortbar mt-8">
               <button type="button" className="sortchip active" onClick={() => setSearchLevel('offer')}>Offres &amp; lieux</button>
               <button type="button" className="sortchip" onClick={() => { setSearchLevel('entity'); if (query.trim()) void runEntitySearch(query.trim()); }}>Vendeurs inscrits</button>
             </div>
@@ -2980,14 +2980,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {!resultsLoading && !error && results.length === 0 && (
             <div className="cardbox">
               <p className="sub">Aucune fourniture ne correspond à ces contraintes ici. Essayez d'élargir la distance ou le budget.</p>
-              <button className="btn ghost sm" style={{ marginTop: 9 }} onClick={() => setSheet('search')}>Élargir les contraintes</button>
-              <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => void saveCurrentSearch(true)}>Sauvegarder cette recherche</button>
+              <button className="btn ghost sm mt-9" onClick={() => setSheet('search')}>Élargir les contraintes</button>
+              <button className="btn ghost sm mt-6" onClick={() => void saveCurrentSearch(true)}>Sauvegarder cette recherche</button>
             </div>
           )}
           {/* SEARCH-01 — le tri des résultats (absent avant). « Plus proche » demande
               la position ; sans position, l'ordre serveur est conservé (jamais inventé). */}
           {!resultsLoading && !error && results.length > 1 && (
-            <div className="sortbar" style={{ marginTop: 8 }}>
+            <div className="sortbar mt-8">
               {RESULTS_SORTS.map((option) => (
                 <button key={option.key} type="button" className={`sortchip${resultsSort === option.key ? ' active' : ''}`} onClick={() => chooseResultsSort(option.key)}>{option.label}</button>
               ))}
@@ -3029,7 +3029,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {!resultsLoading && !error && (() => {
             const fresh = worstFreshness(orderedResults.map((f) => ({ availabilityState: f.availabilityState, availabilityExpiresAt: f.availabilityExpiresAt ?? null })), freshnessTick);
             return (
-              <div className={`freshbar${fresh.level === 'expired' ? ' expired' : fresh.level === 'stale' ? ' stale' : ''}`} style={{ marginTop: 8 }} role="status">
+              <div className={`freshbar mt-8${fresh.level === 'expired' ? ' expired' : fresh.level === 'stale' ? ' stale' : ''}`} role="status">
                 <span className="fdot" />{freshnessLabel(fresh, freshnessTick)}
               </div>
             );
@@ -3037,7 +3037,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {shouldRenderAdSlot({ surface: 'results', isProSubscriber: buyerProStatus?.plan === 'pro_active', isOnline }) && (
             <AdSlotCard creative={null} />
           )}
-          <div className="btnrow" style={{ marginTop: 10 }}>
+          <div className="btnrow mt-10">
             <button className="btn ghost sm" type="button" disabled={results.length < 2} title={results.length < 2 ? 'Sélectionnez au moins 2 résultats' : undefined} onClick={() => void openCompare()}>Comparer</button>
             <button className="btn sm" type="button" disabled={results.length === 0} title={results.length === 0 ? 'Aucun résultat à comparer' : undefined} onClick={() => void openBulk()}>Dispo groupée</button>
           </div>
@@ -3066,24 +3066,24 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             );
           })()}
           {!bulkLoading && !bulkResults && bulkCreditSummary && (
-            <div className={`cardbox ${bulkCost.cost > (bulkCreditSummary?.creditsRemaining ?? 0) ? 'dash' : ''}`} style={{ marginTop: 8 }}>
-              <div className="row" style={{ justifyContent: 'space-between' }}>
+            <div className={`cardbox mt-8 ${bulkCost.cost > (bulkCreditSummary?.creditsRemaining ?? 0) ? 'dash' : ''}`}>
+              <div className="inline-row-between">
                 <div>
-                  <b>{bulkCost.count} facilité(s) sélectionnée(s)</b><br />
-                  <span className="tiny muted">coût : <b>{bulkCost.cost} crédit(s) bulk</b></span>
+                  <b className="tabular">{bulkCost.count} facilité(s) sélectionnée(s)</b><br />
+                  <span className="tiny muted tabular">coût : <b>{bulkCost.cost} crédit(s) bulk</b></span>
                 </div>
-                <span className="status ok">solde : {bulkCreditSummary?.creditsRemaining ?? 0} · après envoi : {bulkCost.remaining}</span>
+                <span className="status ok tabular">solde : {bulkCreditSummary?.creditsRemaining ?? 0} · après envoi : {bulkCost.remaining}</span>
               </div>
               {bulkCost.remaining < 0 && (
-                <p className="sub" role="alert" style={{ marginTop: 6 }}>
+                <p className="sub mt-6" role="alert">
                   Crédits insuffisants : il manque {-bulkCost.remaining} crédit(s).{' '}
-                  <button type="button" className="textbtn" style={{ textDecoration: 'underline' }} onClick={() => void openWallet()}>Rechargez en packs</button> pour envoyer ce bulk.
+                  <button type="button" className="textbtn text-link-btn" onClick={() => void openWallet()}>Rechargez en packs</button> pour envoyer ce bulk.
                 </p>
               )}
             </div>
           )}
           {!bulkLoading && !bulkResults && bulkFacilities && (
-            <div className="sortbar" style={{ marginTop: 8 }}>
+            <div className="sortbar mt-8">
               {([null, 5, 10, 25, 50] as const).map((rayon) => (
                 <button key={String(rayon)} type="button" className={`sortchip${bulkRayon === rayon ? ' active' : ''}`} onClick={() => setBulkRayon(rayon)}>
                   {rayon === null ? 'Toutes' : `≤ ${rayon} km`}
@@ -3092,11 +3092,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             </div>
           )}
           {!bulkLoading && !bulkResults && bulkFacilities && (
-            <div className="row" style={{ justifyContent: 'space-between', marginTop: 6 }}>
+            <div className="inline-row-between mt-6">
               <span className="tiny muted">Rayon mesuré depuis le centre de la carte.</span>
               <span>
                 <button type="button" className="textbtn" onClick={() => setBulkSelection(Object.fromEntries((bulkFacilities ?? []).map((facility) => [facility.id, true])))}>Tout cocher</button>
-                <button type="button" className="textbtn" style={{ marginLeft: 8 }} onClick={() => setBulkSelection({})}>Aucune</button>
+                <button type="button" className="textbtn ml-8" onClick={() => setBulkSelection({})}>Aucune</button>
               </span>
             </div>
           )}
@@ -3109,12 +3109,12 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 const products = detail?.products ?? [];
                 const selected = bulkSelection[facility.id] ?? false;
                 return (
-                  <button key={facility.id} type="button" className={`pitem${selected ? ' sel' : ''}`} aria-pressed={selected} style={{ alignItems: 'center', width: '100%', textAlign: 'left' }} onClick={() => setBulkSelection((current) => ({ ...current, [facility.id]: !current[facility.id] }))}>
+                  <button key={facility.id} type="button" className={`pitem pitem-left${selected ? ' sel' : ''}`} aria-pressed={selected} onClick={() => setBulkSelection((current) => ({ ...current, [facility.id]: !current[facility.id] }))}>
                     <span className={`chk${selected ? ' on' : ''}`} aria-hidden="true">{selected ? '✓' : ''}</span>
-                    <span style={{ flex: 1 }}>
-                      <b>{facility.name}</b><br /><span className="tiny muted">{facility.category} · {facility.plan} · {facility.productCount} produits</span>
-                      {products.filter((p) => p.stockLoueOmni > 0).length > 0 && <span className="tiny muted" style={{ display: 'block', marginTop: 2 }}>ex. {products.filter((p) => p.stockLoueOmni > 0)[0].name} · {moneyOrQty(products.filter((p) => p.stockLoueOmni > 0)[0].stockLoueOmni)} dispo</span>}
-                      {products.length === 0 && <span className="status gray" style={{ marginTop: 4 }}>Aucun produit référencé</span>}
+                    <span className="flex-1">
+                      <b>{facility.name}</b><br /><span className="tiny muted tabular">{facility.category} · {facility.plan} · {facility.productCount} produits</span>
+                      {products.filter((p) => p.stockLoueOmni > 0).length > 0 && <span className="tiny muted block mt-2 tabular">ex. {products.filter((p) => p.stockLoueOmni > 0)[0].name} · {moneyOrQty(products.filter((p) => p.stockLoueOmni > 0)[0].stockLoueOmni)} dispo</span>}
+                      {products.length === 0 && <span className="status gray mt-4">Aucun produit référencé</span>}
                     </span>
                   </button>
                 );
@@ -3122,23 +3122,23 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             </div>
           )}
           {!bulkLoading && !bulkResults && (
-            <button className="btn ok" type="button" disabled={bulkSending || bulkCost.count === 0 || (bulkCost.remaining < 0 && bulkCost.cost > 0)} onClick={() => void sendBulk()} style={{ marginTop: 10 }}>
+            <button className="btn ok mt-10" type="button" disabled={bulkSending || bulkCost.count === 0 || (bulkCost.remaining < 0 && bulkCost.cost > 0)} onClick={() => void sendBulk()}>
               {bulkSending ? 'Envoi en cours…' : bulkCost.count === 0 ? 'Aucune facilité sélectionnée' : `Envoyer la demande bulk (${bulkCost.count} commerces = ${bulkCost.cost} crédit(s))`}
             </button>
           )}
           {!bulkLoading && bulkResults && (
             <>
               {bulkResults.map((row) => (
-                <div key={row.facilityId} className="cardbox" style={{ marginTop: 8 }}>
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div key={row.facilityId} className="cardbox mt-8">
+                  <div className="inline-row-between">
                     <div><b>{row.facilityName}</b><br /><span className="tiny muted">{row.productName}</span></div>
                     <span className={`status ${row.status === 'available' ? 'ok' : row.status === 'partial' ? 'ink' : row.status === 'unavailable' || row.status === 'expired' ? 'dash' : 'gray'}`}>{bulkLabel(row.status)}</span>
                   </div>
-                  {row.quantityAvailable !== null && <p className="tiny muted" style={{ marginTop: 4 }}>{row.quantityAvailable} dispo</p>}
-                  {row.observedAt && <p className="tiny muted" style={{ marginTop: 2 }}>Réponse : {new Date(row.observedAt).toLocaleTimeString('fr-FR')}</p>}
+                  {row.quantityAvailable !== null && <p className="tiny muted mt-4 tabular">{row.quantityAvailable} dispo</p>}
+                  {row.observedAt && <p className="tiny muted mt-2 tabular">Réponse : {new Date(row.observedAt).toLocaleTimeString('fr-FR')}</p>}
                 </div>
               ))}
-              <div className="freshbar" style={{ marginTop: 8 }}><span className="fdot" />Fraîcheur : reflète l'allocation Omni, pas l'inventaire total du vendeur</div>
+              <div className="freshbar mt-8"><span className="fdot" />Fraîcheur : reflète l'allocation Omni, pas l'inventaire total du vendeur</div>
               <div className="btnrow">
                 <button className="btn ghost sm" type="button" onClick={() => { setBulkResults(null);}}>Voir d'autres facilités</button>
                 <button className="btn ok sm" type="button" disabled={bulkSending || bulkResults.every((r) => r.status !== 'available' && r.status !== 'partial')} onClick={() => { const pick = bulkResults.find((r) => r.status === 'available' || r.status === 'partial'); if (pick) { startFlow({ id: pick.facilityId, name: pick.facilityName }, { id: '', name: pick.productName }); } }}>Je veux acheter</button>
@@ -3159,14 +3159,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             ))}
           </div>
           {compareBlocked > 0 && (
-            <div className="cardbox" style={{ marginTop: 8 }}>
-              <div className="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                <p className="sub" style={{ flex: 1, minWidth: 0 }}><b>Acheteur Pro</b> · vous ne voyez que {compareQuotaFor(buyerProStatus?.plan)} de {compareBlocked + compareQuotaFor(buyerProStatus?.plan)} établissements. Passez Pro pour comparer jusqu’à {COMPARE_QUOTA_PRO}.</p>
-                <button className="btn sm" style={{ width: 'auto', minHeight: 28, flexShrink: 0 }} onClick={() => { setSheet('plans'); }}>Passer Pro</button>
+            <div className="cardbox mt-8">
+              <div className="inline-row-between">
+                <p className="sub flex-1"><b>Acheteur Pro</b> · vous ne voyez que {compareQuotaFor(buyerProStatus?.plan)} de {compareBlocked + compareQuotaFor(buyerProStatus?.plan)} établissements. Passez Pro pour comparer jusqu’à {COMPARE_QUOTA_PRO}.</p>
+                <button className="btn sm btn-xs-auto shrink-0" onClick={() => { setSheet('plans'); }}>Passer Pro</button>
               </div>
             </div>
           )}
-          <div className="cardbox" style={{ marginTop: 8 }}>
+          <div className="seller-list-stack mt-8">
             {[...compareResults].sort((a2,b2) => compareFacilities(a2,b2,compareSort, bulkDetails)).map((facility) => {
               const detail = bulkDetails[facility.id];
               const product = detail?.products?.find((p) => p.stockLoueOmni > 0) ?? detail?.products?.[0];
@@ -3174,17 +3174,17 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               const cheapest = detail?.products?.length ? detail.products.reduce((a, b) => (b.prixReduit < a.prixReduit ? b : a)) : null;
               const cheapestPd = cheapest ? priceDisplay(cheapest) : null;
               return (
-                <button key={facility.id} type="button" className="cardbox" style={{ textAlign: 'left', width: '100%' }} onClick={() => { if (facility.trust !== 'unclaimed' && product) { startFlow({ id: facility.id, name: facility.name, latitude: facility.latitude, longitude: facility.longitude }, { id: product.id, name: product.name, priceKind: product.priceKind ?? null, listedPriceMinor: product.prixReduit ?? null }); } else { setSheet('facility'); void handlePinSelect(facility); } }}>
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
-                    <div><b>{facility.name}</b><br /><span className="tiny muted">{facility.category} · {facility.plan}</span></div>
-                    {cheapestPd ? <span className="status ok">dès {cheapestPd.price}{cheapestPd.original && <span className="old">{cheapestPd.original}</span>}</span> : <span className="status gray">Indisponible</span>}
+                <button key={facility.id} type="button" className="cardbox card-btn" onClick={() => { if (facility.trust !== 'unclaimed' && product) { startFlow({ id: facility.id, name: facility.name, latitude: facility.latitude, longitude: facility.longitude }, { id: product.id, name: product.name, priceKind: product.priceKind ?? null, listedPriceMinor: product.prixReduit ?? null }); } else { setSheet('facility'); void handlePinSelect(facility); } }}>
+                  <div className="inline-row-between">
+                    <div className="flex-1"><b>{facility.name}</b><br /><span className="tiny muted">{facility.category} · {facility.plan}</span></div>
+                    {cheapestPd ? <span className="status ok price-row tabular">dès {cheapestPd.price}{cheapestPd.original && <span className="old">{cheapestPd.original}</span>}</span> : <span className="status gray">Indisponible</span>}
                   </div>
-                  {product && <p className="tiny muted" style={{ marginTop: 4 }}>{product.name} · {moneyOrQty(product.stockLoueOmni)}</p>}
+                  {product && <p className="tiny muted mt-4 tabular">{product.name} · {moneyOrQty(product.stockLoueOmni)}</p>}
                 </button>
               );
             })}
           </div>
-          <button className="btn ok" type="button" style={{ marginTop: 10 }} onClick={() => { const pick = [...compareResults].find((f) => f.trust && f.trust !== 'unclaimed'); if (pick) { const product = bulkDetails[pick.id]?.products?.find((p) => p.stockLoueOmni > 0) ?? bulkDetails[pick.id]?.products?.[0]; if (product) { startFlow({ id: pick.id, name: pick.name, latitude: pick.latitude, longitude: pick.longitude }, { id: product.id, name: product.name }); } } }}>Choisir & acheter</button>
+          <button className="btn ok mt-10" type="button" onClick={() => { const pick = [...compareResults].find((f) => f.trust && f.trust !== 'unclaimed'); if (pick) { const product = bulkDetails[pick.id]?.products?.find((p) => p.stockLoueOmni > 0) ?? bulkDetails[pick.id]?.products?.[0]; if (product) { startFlow({ id: pick.id, name: pick.name, latitude: pick.latitude, longitude: pick.longitude }, { id: product.id, name: product.name }); } } }}>Choisir & acheter</button>
         </section>
       )}
       {sheet === 'qr' && (
@@ -3194,17 +3194,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div><div className="eyebrow">Scanner un QR</div><h1>{qrTarget === 'entity' ? 'Entité publique' : 'Facilité publique'}</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
-          {qrError && <p className="sub" role="alert" style={{ marginTop: 8 }}>{qrError}</p>}
+          {qrError && <p className="sheet-alert" role="alert">{qrError}</p>}
           <Suspense fallback={<SkeletonDetail />}>
             <PublicQrScannerSheet key={`${qrTarget}-${qrScanKey}`} target={qrTarget} onDetected={(id: string) => void (qrTarget === 'entity' ? handleEntityQrDetected(id) : handleQrDetected(id))} onClose={() => setSheet('menu')} />
           </Suspense>
-          <label className="tiny muted" style={{ display: 'block', marginTop: 10 }}>Caméra indisponible ? Saisissez le code</label>
-          <div className="row" style={{ gap: 6, marginTop: 4 }}>
-            <input className="input" type="text" value={qrManualCode} maxLength={200} onChange={(event) => setQrManualCode(event.currentTarget.value)} placeholder="Code du QR" aria-label="Code du QR" style={{ flex: 1 }} />
+          <label className="tiny muted block mt-10">Caméra indisponible ? Saisissez le code</label>
+          <div className="qrscan-manual">
+            <input type="text" value={qrManualCode} maxLength={200} onChange={(event) => setQrManualCode(event.currentTarget.value)} placeholder="Code du QR" aria-label="Code du QR" />
             <button
               className="btn sm"
               type="button"
-              style={{ width: 'auto', minHeight: 28 }}
               disabled={qrManualCode.trim().length === 0}
               onClick={() => { const code = qrManualCode.trim(); setQrManualCode(''); void (qrTarget === 'entity' ? handleEntityQrDetected(code) : handleQrDetected(code)); }}
             >
@@ -3219,7 +3218,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <div className="sheet-head">
             <div><div className="eyebrow">Facilité</div><h1>{selectedFacility?.name ?? 'N/D'}</h1></div>
             {selectedFacility && (
-              <button type="button" className="iconbtn" aria-label={favoriteFacilityIds.has(selectedFacility.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'} title={favoriteFacilityIds.has(selectedFacility.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'} style={{ color: favoriteFacilityIds.has(selectedFacility.id) ? 'var(--accent)' : 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }} onClick={() => void toggleFavorite(selectedFacility.id)}>
+              <button type="button" className={`iconbtn fav-icon-btn${favoriteFacilityIds.has(selectedFacility.id) ? ' on' : ''}`} aria-label={favoriteFacilityIds.has(selectedFacility.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'} title={favoriteFacilityIds.has(selectedFacility.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'} onClick={() => void toggleFavorite(selectedFacility.id)}>
                 <Star size={20} fill={favoriteFacilityIds.has(selectedFacility.id) ? 'currentColor' : 'none'} />
               </button>
             )}
@@ -3235,24 +3234,24 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <span className="status ok">Ouvert</span>
               </div>
               {selectedFacility.trust === 'unclaimed' && (
-                <div className="cardbox" style={{ marginTop: 8 }}>
+                <div className="cardbox mt-8">
                   <p className="sub">Ce lieu est présent sur la carte mais n’est pas encore géré par son propriétaire.</p>
-                  <button className="btn" type="button" disabled={claimState === 'loading'} style={{ marginTop: 10 }} onClick={() => void startClaim(selectedFacility!)}>{claimState === 'loading' ? 'Ouverture du brouillon…' : 'Revendiquer ce lieu'}</button>
-                  <button className="btn ghost" style={{ marginTop: 7 }} onClick={() => { setSellerCreateIntent(true); setSheet('seller'); }}>Ajouter un autre lieu</button>
+                  <button className="btn mt-10" type="button" disabled={claimState === 'loading'} onClick={() => void startClaim(selectedFacility!)}>{claimState === 'loading' ? 'Ouverture du brouillon…' : 'Revendiquer ce lieu'}</button>
+                  <button className="btn ghost mt-7" onClick={() => { setSellerCreateIntent(true); setSheet('seller'); }}>Ajouter un autre lieu</button>
                 </div>
               )}
               {claimState === 'success' && claimResult && (
-                <div className="cardbox" role="status" style={{ marginTop: 8 }}>
+                <div className="cardbox mt-8" role="status">
                   <p className="sub"><CheckCircle2 size={15} /> Brouillon ouvert. La preuve et la revue Omni restent nécessaires.</p>
-                  <button className="btn" type="button" style={{ marginTop: 8 }} onClick={() => setSheet('claim')}>Ouvrir le parcours de preuve</button>
+                  <button className="btn mt-8" type="button" onClick={() => setSheet('claim')}>Ouvrir le parcours de preuve</button>
                 </div>
               )}
               {selectedFacility.trust !== 'unclaimed' && (
                 <>
                   {selectedFacility.entityId && (
-                    <button className="btn ghost sm" type="button" style={{ marginTop: 6 }} onClick={() => openEntityOfFacility(selectedFacility)}>Voir la page de l’entité</button>
+                    <button className="btn ghost sm mt-6" type="button" onClick={() => openEntityOfFacility(selectedFacility)}>Voir la page de l’entité</button>
                   )}
-                <div className="cardbox" style={{ marginTop: 8 }}>
+                <div className="cardbox mt-8">
                   <div className="kv"><span>Adresse</span><b>{selectedFacility.address ?? 'Non renseignée'}</b></div>
                   {facilityFormLabel(selectedFacility) && (
                     <div className="kv"><span>Forme</span><b>{facilityFormLabel(selectedFacility)}</b></div>
@@ -3261,11 +3260,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </>
               )}
               {buyerControlsVisible && selectedFacility.latitude != null && selectedFacility.longitude != null && (
-                <div className="cardbox" style={{ marginTop: 8 }}>
-                  <div className="kv"><span>Localisation</span><b>{selectedFacility.latitude.toFixed(5)}, {selectedFacility.longitude.toFixed(5)}</b></div>
+                <div className="cardbox mt-8">
+                  <div className="kv"><span>Localisation</span><b className="tabular">{selectedFacility.latitude.toFixed(5)}, {selectedFacility.longitude.toFixed(5)}</b></div>
                   <button
-                    className="btn"
-                    style={{ marginTop: 8, width: '100%' }}
+                    className="btn mt-8 w-full"
                     type="button"
                     disabled
                     aria-disabled="true"
@@ -3273,41 +3271,41 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   >
                     <Navigation size={15} /> Itinéraire vers ce vendeur
                   </button>
-                  <p className="tiny muted" style={{ textAlign: 'center', marginTop: 6 }}>L’itinéraire et le contact direct se débloquent dès que vous confirmez votre commande.</p>
+                  <p className="tiny muted text-center mt-6">L’itinéraire et le contact direct se débloquent dès que vous confirmez votre commande.</p>
                 </div>
               )}
               {isOwnFacility && (
-                <div className="cardbox" style={{ marginTop: 8 }}>
+                <div className="cardbox mt-8">
                   <p className="sub">Vous gérez ce lieu. Pour ses offres, son stock et sa disponibilité, ouvrez votre espace vendeur.</p>
-                  <button className="btn" type="button" style={{ marginTop: 8, width: '100%' }} onClick={() => { setRole('seller'); setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}>Gérer ce lieu dans mon espace</button>
+                  <button className="btn mt-8 w-full" type="button" onClick={() => { setRole('seller'); setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}>Gérer ce lieu dans mon espace</button>
                 </div>
               )}
               {role === 'admin' && adminTools && (
-                <div className="cardbox" style={{ marginTop: 8 }}>
+                <div className="cardbox mt-8">
                   <p className="sub">Un pin d'équipe ouvre un objet de revue, jamais une fiche d'achat.</p>
-                  <button className="btn" type="button" style={{ marginTop: 8, width: '100%' }} onClick={() => setSheet('admin')}>Ouvrir la console de revue</button>
+                  <button className="btn mt-8 w-full" type="button" onClick={() => setSheet('admin')}>Ouvrir la console de revue</button>
                 </div>
               )}
               {role === 'operator' && (
-                <div className="cardbox" style={{ marginTop: 8 }}>
+                <div className="cardbox mt-8">
                   <p className="sub">{adminTools ? 'Vous êtes en tournée. Le constat et l\'aperçu côté entité vivent dans votre tournée du jour ; la gouvernance (rôles, revue) est dans la console.' : 'Vous êtes en tournée : le constat et l\'aperçu côté entité vivent dans votre tournée du jour, pas dans la console de gouvernance.'}</p>
-                  <div className="btnrow" style={{ marginTop: 8 }}>
+                  <div className="btnrow mt-8">
                     <button className="btn" type="button" onClick={() => void openTour()}>Ouvrir ma tournée</button>
                     {adminTools && <button className="btn ghost" type="button" onClick={() => setSheet('admin')}>Console de revue</button>}
                   </div>
                 </div>
               )}
-              {claimState === 'error' && <p className="sub" role="alert">{claimError}</p>}
+              {claimState === 'error' && <p className="sheet-alert" role="alert">{claimError}</p>}
               {selectedFacility.products.length === 0 && selectedFacility.trust !== 'unclaimed' && (
-                <div className="cardbox" style={{ marginTop: 8 }}>
+                <div className="cardbox mt-8">
                   <p className="sub">Aucune offre publiée pour le moment.</p>
                   <p className="tiny muted">Ce lieu sera visible dans les résultats dès que le vendeur ajoutera ses articles.</p>
                 </div>
               )}
-              {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label" style={{ marginTop: 8 }}>{buyerControlsVisible ? 'Produits · sélectionnez (panier de demande propre à cette facilité)' : 'Produits de ce lieu'}</div>}
-              {highlightedProductId && <p className="tiny" style={{ marginTop: 4 }}><span className="status ink">Produit recherché</span> mis en avant pour « {searchedTerm} ».</p>}
+              {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label mt-8">{buyerControlsVisible ? 'Produits · sélectionnez (panier de demande propre à cette facilité)' : 'Produits de ce lieu'}</div>}
+              {highlightedProductId && <p className="tiny mt-4"><span className="status ink">Produit recherché</span> mis en avant pour « {searchedTerm} ».</p>}
               {typeof selectedFacility.existenceLevel === 'number' && (
-                <div style={{ marginTop: 8 }}>
+                <div className="mt-8">
                   <span className="exlevel">Niveau {selectedFacility.existenceLevel} · {EXISTENCE_LEVELS[selectedFacility.existenceLevel]?.label}</span>
                   <div className="stepline" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i <= selectedFacility.existenceLevel! ? 'on' : ''} />)}</div>
                   <div className="steplabels"><span>0 {EXISTENCE_LEVELS[0]?.label}</span><span>4 {EXISTENCE_LEVELS[4]?.label}</span></div>
@@ -3320,12 +3318,12 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 const trust = offerTrustLabel({ integrity: product.integrity, reputation: product.reputation });
                 const pd = priceDisplay(product);
                 return (
-                  <div className={`pitem${on ? ' sel' : ''}${highlighted ? ' searched' : ''}`} key={product.id} role={buyerControlsVisible ? 'button' : undefined} tabIndex={buyerControlsVisible ? 0 : undefined} style={{ cursor: buyerControlsVisible ? 'pointer' : 'default', ...(highlighted ? { boxShadow: 'inset 0 0 0 1.5px var(--ink-faint)', borderRadius: 14 } : {}) }} onClick={buyerControlsVisible ? () => setCarts((current) => toggleCartProduct(current, selectedFacility.id, product.id)) : undefined}>
+                  <div className={`pitem${on ? ' sel' : ''}${highlighted ? ' searched searched-pitem' : ''} ${buyerControlsVisible ? 'cursor-pointer' : 'cursor-default'}`} key={product.id} role={buyerControlsVisible ? 'button' : undefined} tabIndex={buyerControlsVisible ? 0 : undefined} onClick={buyerControlsVisible ? () => setCarts((current) => toggleCartProduct(current, selectedFacility.id, product.id)) : undefined}>
                     {buyerControlsVisible && <span className={`chk${on ? ' on' : ''}`} aria-hidden="true">{on ? '✓' : ''}</span>}
                     {primaryOfferVisual(product.media)
                       ? <img className="pthumb" src={primaryOfferVisual(product.media)!} alt="" loading="lazy" />
                       : <span className="pthumb" />}
-                    <span><b>{product.name}</b>{highlighted && <span className="status ink" style={{ marginLeft: 6 }}>Recherché</span>}<small>{product.stockLoueOmni > 0 ? 'En stock' : 'À valider'}</small>{carac.length > 0 && <small>{carac.map((c) => c.value).join(' · ')}</small>}
+                    <span><b>{product.name}</b>{highlighted && <span className="status ink ml-6">Recherché</span>}<small>{product.stockLoueOmni > 0 ? 'En stock' : 'À valider'}</small>{carac.length > 0 && <small>{carac.map((c) => c.value).join(' · ')}</small>}
                       <span className={`trust${trust.ok ? ' ok' : ''}${trust.muted ? ' muted' : ''}`}>{trust.text}{trust.missing.length > 0 && <span className="miss"> · {trust.missing.join(', ')}</span>}</span>
                     </span>
                     <span className="pr price-row">
@@ -3343,7 +3341,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 );
               })}
               {buyerControlsVisible && selectedFacility.products.length > 0 && selectedFacility.trust !== 'unclaimed' && (
-                <div className="selbar" style={{ marginTop: 10 }}>
+                <div className="selbar mt-10">
                   <button className="btn ok" type="button" disabled={facProductSel.length === 0} onClick={() => {
                     const picked = selectedFacility.products.filter((p) => facProductSel.includes(p.id));
                     if (picked.length === 0) return;
@@ -3364,8 +3362,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                       })();
                     }
                   }}>Demander la disponibilité (<span id="selCount">{facProductSel.length}</span>)</button>
-                  <button className="btn ghost sm" type="button" style={{ marginTop: 7 }} onClick={() => setCarts((current) => clearFacilityCart(current, selectedFacility.id))}>Vider le panier</button>
-                  <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>{facProductSel.length === 0 ? 'Sélectionnez d’abord un produit ci-dessus : le bouton s’activera.' : 'Contact vendeur & chat débloqués après intention d’achat.'}</p>
+                  <button className="btn ghost sm mt-7" type="button" onClick={() => setCarts((current) => clearFacilityCart(current, selectedFacility.id))}>Vider le panier</button>
+                  <p className="tiny muted text-center mt-8">{facProductSel.length === 0 ? 'Sélectionnez d’abord un produit ci-dessus : le bouton s’activera.' : 'Contact vendeur & chat débloqués après intention d’achat.'}</p>
                 </div>
               )}
             </div>
@@ -3420,7 +3418,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           })()}
 
           {selectedEntity.offers.length === 0 ? (
-            <div className="list-card-modern" style={{ marginTop: 10 }}>
+            <div className="list-card-modern mt-10">
               <p className="sub">Cette entité n’a pas encore d’offre publiée.</p>
             </div>
           ) : (
@@ -3683,7 +3681,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   </button>
                 )}
               </div>
-              {shareNotice && <p className="tiny muted" role="status" style={{ marginTop: 6 }}>{shareNotice}</p>}
+              {shareNotice && <p className="tiny muted mt-6" role="status">{shareNotice}</p>}
             </div>
 
             {sessionUser && (
@@ -3710,66 +3708,66 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div className="kv"><span>Facilité affiliée</span><b>{sellerAvailable ? 'Accès vendeur' : 'Aucune'}</b></div>
             <div className="kv"><span>Compte</span><b>{sessionUser.email}</b></div>
           </div>
-          <div className="cardbox" style={{ marginTop: 8 }}>
-            <div className="kv"><span>Numéro de téléphone</span><b>{phoneDeclared ?? 'Aucun'}</b></div>
-            {phoneDeclared && <p className="tiny muted" style={{ marginTop: 4 }}>Statut : {phoneDeclarationLabel()} · contact que vous avez déclaré.</p>}
-            <div className="label" style={{ marginTop: 6 }}>Déclarer un numéro Togo</div>
-            <input className="field" inputMode="tel" autoComplete="tel" placeholder="+228 90 12 34 56" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void declarePhone(); }} />
-            <div className="row" style={{ gap: 6, marginTop: 6 }}>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" disabled={phoneBusy || phoneDraft.trim() === ''} onClick={() => void declarePhone()}>{phoneBusy ? '…' : phoneDeclared ? 'Remplacer' : 'Déclarer'}</button>
-              {phoneDeclared && <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" disabled={phoneBusy} onClick={() => { setPhoneDraft(''); void setDeclaredPhone({ token: authToken ?? '', phone: null }).then((r) => { if (r.ok) { setPhoneDeclared(null); setPhoneMsg('Numéro retiré.'); } }); }}>Retirer</button>}
-              <a className="btn ghost sm" style={{ width: 'auto', minHeight: 28, textDecoration: 'none' }} href={whatsappDeclareLink(phoneDraft.trim() || phoneDeclared, sessionUser.email)} target="_blank" rel="noopener noreferrer">Confirmer sur WhatsApp</a>
+          <div className="cardbox mt-8">
+            <div className="kv"><span>Numéro de téléphone</span><b className="tabular">{phoneDeclared ?? 'Aucun'}</b></div>
+            {phoneDeclared && <p className="tiny muted mt-4">Statut : {phoneDeclarationLabel()} · contact que vous avez déclaré.</p>}
+            <div className="label mt-6">Déclarer un numéro Togo</div>
+            <input className="field tabular" inputMode="tel" autoComplete="tel" placeholder="+228 90 12 34 56" value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void declarePhone(); }} />
+            <div className="inline-row-gap mt-6">
+              <button className="btn ghost sm btn-xs-auto" type="button" disabled={phoneBusy || phoneDraft.trim() === ''} onClick={() => void declarePhone()}>{phoneBusy ? '…' : phoneDeclared ? 'Remplacer' : 'Déclarer'}</button>
+              {phoneDeclared && <button className="btn ghost sm btn-xs-auto" type="button" disabled={phoneBusy} onClick={() => { setPhoneDraft(''); void setDeclaredPhone({ token: authToken ?? '', phone: null }).then((r) => { if (r.ok) { setPhoneDeclared(null); setPhoneMsg('Numéro retiré.'); } }); }}>Retirer</button>}
+              <a className="btn ghost sm btn-xs-auto no-decor" href={whatsappDeclareLink(phoneDraft.trim() || phoneDeclared, sessionUser.email)} target="_blank" rel="noopener noreferrer">Confirmer sur WhatsApp</a>
             </div>
-            {phoneMsg && <p className="tiny muted" style={{ marginTop: 6 }} role="status">{phoneMsg}</p>}
+            {phoneMsg && <p className="tiny muted mt-6" role="status">{phoneMsg}</p>}
           </div>
           {groupInvites.length > 0 && (
-            <div className="cardbox" style={{ marginTop: 8 }}>
-              <div className="kv"><span>Invitations d’équipe</span><b>{groupInvites.length} en attente</b></div>
+            <div className="cardbox mt-8">
+              <div className="kv"><span>Invitations d’équipe</span><b className="tabular">{groupInvites.length} en attente</b></div>
               {groupInvites.map((invite) => (
-                <div key={invite.id} className="row" style={{ justifyContent: 'space-between', marginTop: 6, gap: 8 }}>
+                <div key={invite.id} className="inline-row-between mt-6">
                   <div>
                     <b>{invite.teamName}</b>
                     <br />
                     <span className="tiny muted">Invité comme {invite.roleInTeam === 'lead' ? 'responsable' : 'membre'}</span>
                   </div>
-                  <button className="btn sm" type="button" disabled={myTeamInviteBusy === invite.id} onClick={() => void acceptOneTeamInvite(invite.id)}>{myTeamInviteBusy === invite.id ? '…' : 'Accepter'}</button>
+                  <button className="btn sm btn-auto" type="button" disabled={myTeamInviteBusy === invite.id} onClick={() => void acceptOneTeamInvite(invite.id)}>{myTeamInviteBusy === invite.id ? '…' : 'Accepter'}</button>
                 </div>
               ))}
             </div>
           )}
-          {inviteToast !== '' && <p className="sub" role="status" style={{ marginTop: 8 }}>{inviteToast}</p>}
+          {inviteToast !== '' && <p className="sheet-notice" role="status">{inviteToast}</p>}
           {myTeamInvitesState === 'loading' && groupInvites.length === 0 && (
             <Skeleton variant="kv" count={2} />
           )}
-          <div className="cardbox" style={{ marginTop: 8 }}>
-            <div className="kv"><span>Solde disponible</span><b>{walletState === 'idle' && wallet ? formatMoney(wallet.balanceMinor ?? 0, wallet.currency ?? userCurrency.currency) : 'N/D'}</b></div>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginTop: 6 }} type="button" onClick={() => setSheet('wallet')}>Recharger mon solde</button>
+          <div className="cardbox mt-8">
+            <div className="kv"><span>Solde disponible</span><b className="tabular">{walletState === 'idle' && wallet ? formatMoney(wallet.balanceMinor ?? 0, wallet.currency ?? userCurrency.currency) : 'N/D'}</b></div>
+            <button className="btn ghost sm btn-xs-auto mt-6" type="button" onClick={() => setSheet('wallet')}>Recharger mon solde</button>
           </div>
-          <div className="cardbox" style={{ marginTop: 8 }}>
-            <div className="kv"><span>Notifications</span><b>{pushActive > 0 ? `activées · ${pushActive} appareil${pushActive > 1 ? 's' : ''}` : 'désactivées'}</b></div>
+          <div className="cardbox mt-8">
+            <div className="kv"><span>Notifications</span><b className="tabular">{pushActive > 0 ? `activées · ${pushActive} appareil${pushActive > 1 ? 's' : ''}` : 'désactivées'}</b></div>
             {pushSupport === 'supported' && (
               pushActive > 0
-                ? <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginTop: 6 }} type="button" disabled={pushBusy} onClick={() => void disablePush()}>{pushBusy ? '…' : 'Désactiver cet appareil'}</button>
-                : <button className="btn ok sm" style={{ width: 'auto', minHeight: 28, marginTop: 6 }} type="button" disabled={pushBusy} onClick={() => void enablePush()}>{pushBusy ? '…' : 'Activer les notifications'}</button>
+                ? <button className="btn ghost sm btn-xs-auto mt-6" type="button" disabled={pushBusy} onClick={() => void disablePush()}>{pushBusy ? '…' : 'Désactiver cet appareil'}</button>
+                : <button className="btn ok sm btn-xs-auto mt-6" type="button" disabled={pushBusy} onClick={() => void enablePush()}>{pushBusy ? '…' : 'Activer les notifications'}</button>
             )}
             {pushSupport === 'needs-install' && (
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginTop: 6 }} type="button" onClick={openInstall}>Voir le guide d’installation</button>
+              <button className="btn ghost sm btn-xs-auto mt-6" type="button" onClick={openInstall}>Voir le guide d’installation</button>
             )}
             {pushSupport === 'permission-denied' && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>La permission a été refusée dans ce navigateur. Réactivez-la dans les réglages du site pour recevoir les alertes. L’Inbox garde tout de toute façon.</p>
+              <p className="tiny muted mt-4">La permission a été refusée dans ce navigateur. Réactivez-la dans les réglages du site pour recevoir les alertes. L’Inbox garde tout de toute façon.</p>
             )}
             {pushSupport === 'not-configured' && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>Les alertes ne sont pas encore activées. Vos notifications restent dans l’Inbox.</p>
+              <p className="tiny muted mt-4">Les alertes ne sont pas encore activées. Vos notifications restent dans l’Inbox.</p>
             )}
             {pushSupport === 'unsupported' && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>Ce navigateur ne prend pas en charge les notifications. L’Inbox garde tout.</p>
+              <p className="tiny muted mt-4">Ce navigateur ne prend pas en charge les notifications. L’Inbox garde tout.</p>
             )}
             {pushSupport === 'supported' && pushActive === 0 && (
-              <p className="tiny muted" style={{ marginTop: 4 }}>Recevez l’alerte quand c’est votre tour d’agir sur une transaction.</p>
+              <p className="tiny muted mt-4">Recevez l’alerte quand c’est votre tour d’agir sur une transaction.</p>
             )}
-            {pushMsg && <p className="tiny muted" role="status" style={{ marginTop: 6 }}>{pushMsg}</p>}
+            {pushMsg && <p className="tiny muted mt-6" role="status">{pushMsg}</p>}
           </div>
-          <div className="cardbox" style={{ marginTop: 8 }}>
+          <div className="cardbox mt-8">
             <div className="kv">
               <span>Plan</span>
               <b className={buyerProStatus?.plan === 'pro_active' ? 'status ok' : undefined}>
@@ -3780,32 +3778,32 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     : 'Découverte (Gratuit)'}
               </b>
             </div>
-            <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginTop: 6 }} type="button" onClick={() => setSheet('plans')}>Voir les plans</button>
+            <button className="btn ghost sm btn-xs-auto mt-6" type="button" onClick={() => setSheet('plans')}>Voir les plans</button>
           </div>
-          <div className="cardbox" style={{ marginTop: 8 }}>
+          <div className="cardbox mt-8">
             <div className="kv"><span>Vos données</span><b>Confidentialité & droits</b></div>
-            <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>Confidentialité</button>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" onClick={() => { setLegalSection('conditions'); setSheet('legal'); }}>Conditions</button>
+            <div className="inline-row-gap mt-6">
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>Confidentialité</button>
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => { setLegalSection('conditions'); setSheet('legal'); }}>Conditions</button>
             </div>
-            <div className="kv" style={{ marginTop: 8 }}><span>Supprimer mon compte</span></div>
-            <p className="tiny muted" style={{ marginTop: 4 }}>
+            <div className="kv mt-8"><span>Supprimer mon compte</span></div>
+            <p className="tiny muted mt-4">
               Vos lieux redeviennent « Non revendiquée » et vos offres sont dépubliées. Vos transactions passées sont conservées (obligation légale) mais votre identité est effacée. Impossible tant qu’une transaction est en cours.
             </p>
             {!deleteArm ? (
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28, marginTop: 6 }} type="button" onClick={() => { setDeleteArm(true); setDeleteMsg(''); }}>Supprimer mon compte</button>
+              <button className="btn ghost sm btn-xs-auto mt-6" type="button" onClick={() => { setDeleteArm(true); setDeleteMsg(''); }}>Supprimer mon compte</button>
             ) : (
               <>
-                <input className="input" style={{ marginTop: 6 }} placeholder="Motif (facultatif)" value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} aria-label="Motif de suppression (facultatif)" />
-                <div className="row" style={{ gap: 6, marginTop: 6 }}>
-                  <button className="btn sm" style={{ width: 'auto', minHeight: 28 }} type="button" disabled={deleteBusy} onClick={() => void performAccountDeletion()}>{deleteBusy ? 'Suppression…' : 'Confirmer la suppression'}</button>
-                  <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} type="button" disabled={deleteBusy} onClick={() => { setDeleteArm(false); setDeleteReason(''); setDeleteMsg(''); }}>Renoncer</button>
+                <input className="input input-full mt-6" placeholder="Motif (facultatif)" value={deleteReason} onChange={(e) => setDeleteReason(e.target.value)} aria-label="Motif de suppression (facultatif)" />
+                <div className="inline-row-gap mt-6">
+                  <button className="btn sm btn-xs-auto" type="button" disabled={deleteBusy} onClick={() => void performAccountDeletion()}>{deleteBusy ? 'Suppression…' : 'Confirmer la suppression'}</button>
+                  <button className="btn ghost sm btn-xs-auto" type="button" disabled={deleteBusy} onClick={() => { setDeleteArm(false); setDeleteReason(''); setDeleteMsg(''); }}>Renoncer</button>
                 </div>
               </>
             )}
-            {deleteMsg && <p className="tiny" role="status" style={{ marginTop: 6 }}>{deleteMsg}</p>}
+            {deleteMsg && <p className="tiny mt-6" role="status">{deleteMsg}</p>}
           </div>
-          <button className="btn ghost" style={{ marginTop: 10, width: '100%' }} type="button" onClick={() => { void authClient.signOut(); setSessionUser(null); setSheet('search'); }}><LogOut size={15} /> Déconnexion</button>
+          <button className="btn ghost mt-10 w-full" type="button" onClick={() => { void authClient.signOut(); setSessionUser(null); setSheet('search'); }}><LogOut size={15} /> Déconnexion</button>
         </section>
       )}
       {sheet === 'install' && (
@@ -3819,7 +3817,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           <div className="cardbox">
-            <p className="sub" style={{ margin: 0 }}>
+            <p className="sub m-0">
               Installez Omni pour l’ouvrir en plein écran, sans la barre du navigateur.
               {installPlatform === 'ios-safari'
                 ? ' Sur iPhone et iPad, c’est aussi la seule façon de recevoir les notifications de vos transactions.'
@@ -3827,16 +3825,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             </p>
           </div>
           {installState === 'installable' && (
-            <button className="btn ok" style={{ marginTop: 10, width: '100%' }} type="button" onClick={() => void runInstall()}><Download size={15} /> Installer Omni</button>
+            <button className="btn ok mt-10 w-full" type="button" onClick={() => void runInstall()}><Download size={15} /> Installer Omni</button>
           )}
-          {installReady && <p className="sub" role="status" style={{ marginTop: 8 }}>{installReady}</p>}
-          <div className="cardbox" style={{ marginTop: 8 }}>
+          {installReady && <p className="sheet-notice" role="status">{installReady}</p>}
+          <div className="cardbox mt-8">
             <div className="label">{installPlatform === 'ios-safari' ? 'Sur iPhone / iPad (Safari)' : installPlatform === 'android' ? 'Sur Android (Chrome)' : 'Sur ordinateur'}</div>
             {installStepsFor(installPlatform).map((step: InstallStep, index: number) => {
               const Icon = step.icon === 'share' ? Share : step.icon === 'add' ? Plus : step.icon === 'confirm' ? CheckCircle2 : Menu;
               return (
-                <div key={step.title} className="row" style={{ gap: 10, alignItems: 'flex-start', marginTop: index === 0 ? 6 : 10 }}>
-                  <span className="mi" style={{ flex: 'none', width: 26, height: 26, borderRadius: 999, display: 'grid', placeItems: 'center' }} aria-hidden="true"><Icon size={14} /></span>
+                <div key={step.title} className={`install-step-row ${index === 0 ? 'mt-6' : 'mt-10'}`}>
+                  <span className="mi mi-badge" aria-hidden="true"><Icon size={14} /></span>
                   <div>
                     <b>{index + 1}. {step.title}</b>
                     <br />
@@ -3847,13 +3845,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             })}
           </div>
           {installPlatform === 'android' && (
-            <p className="tiny muted" style={{ marginTop: 8 }}>
+            <p className="tiny muted mt-8">
               Android affiche parfois un avertissement de sécurité pour les applications
               installées depuis un navigateur. Il vient du système, pas d’Omni, et ne change
               rien à votre sécurité. Vous pouvez aussi continuer à utiliser Omni dans le navigateur.
             </p>
           )}
-          <p className="tiny muted" style={{ marginTop: 8 }}>
+          <p className="tiny muted mt-8">
             Une fois installée, ouvrez Omni depuis l’icône : vous pourrez alors activer les notifications
             depuis vos réglages. Rien ne vous est imposé : l’Inbox garde tout, même sans notification.
           </p>
@@ -3876,73 +3874,73 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {buyerRequestsState === 'error' && (
             <div role="alert">
               <p className="sub">{buyerRequestsError}</p>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={() => void openHome()}><RefreshCw size={14} /> Réessayer</button>
+              <button className="btn ghost sm btn-xs-auto" onClick={() => void openHome()}><RefreshCw size={14} /> Réessayer</button>
             </div>
           )}
           {buyerRequestsState === 'idle' && (
             <div className="stat">
-              <div className="tile"><small>Demandes</small><strong>{buyerRequests.length}</strong></div>
-              <div className="tile ok"><small>En attente</small><strong>{buyerRequests.filter((r) => r.requestStatus === 'submitted' || r.requestStatus === 'responding').length}</strong></div>
+              <div className="tile"><small>Demandes</small><strong className="tabular">{buyerRequests.length}</strong></div>
+              <div className="tile ok"><small>En attente</small><strong className="tabular">{buyerRequests.filter((r) => r.requestStatus === 'submitted' || r.requestStatus === 'responding').length}</strong></div>
             </div>
           )}
           {buyerRequestsState === 'idle' && buyerRequests.length === 0 && (
-            <p className="sub" style={{ marginTop: 8 }}>Aucune demande enregistrée. Lancez une recherche, puis demandez la dispo d’un produit.</p>
+            <p className="sub mt-8">Aucune demande enregistrée. Lancez une recherche, puis demandez la dispo d’un produit.</p>
           )}
           {buyerRequests.map((request) => {
             const cancellable = request.requestStatus === 'submitted' || request.requestStatus === 'responding';
             return (
-            <div key={request.id} className="cardbox" style={{ width: '100%', marginTop: 6 }}>
+            <div key={request.id} className="cardbox w-full mt-6">
               {/* BRANCHES — la ligne « Mes demandes » ROUVRE LE SUIVI DE LA DEMANDE (attente
                   de réponse ou résultat), pas la fiche de l'entité. Voir le vendeur reste
                   une action secondaire explicite. */}
-              <button type="button" style={{ textAlign: 'left', width: '100%', background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }} onClick={() => resumeAvailabilityRequest({ requestId: request.id, facilityId: request.facilityId, facilityName: request.facilityName, productId: request.productId, productName: request.productName })}>
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <div><b>{request.productName}</b><br /><span className="tiny muted">{request.facilityName} · {request.requestedQuantity} unité{request.requestedQuantity === 1 ? '' : 's'}</span></div>
+              <button type="button" className="plain-btn" onClick={() => resumeAvailabilityRequest({ requestId: request.id, facilityId: request.facilityId, facilityName: request.facilityName, productId: request.productId, productName: request.productName })}>
+                <div className="inline-row-between">
+                  <div><b>{request.productName}</b><br /><span className="tiny muted tabular">{request.facilityName} · {request.requestedQuantity} unité{request.requestedQuantity === 1 ? '' : 's'}</span></div>
                   <span className="status gray">{statusLabel(request.requestStatus)}</span>
                 </div>
-                <div className="row" style={{ gap: 4, marginTop: 4 }}>
-                  <span className="chip" style={{ margin: 0 }}>{request.deliveryMode === 'livraison' ? 'Livraison' : 'Retrait'}</span>
-                  {request.budgetMinor !== null && <span className="chip" style={{ margin: 0 }}>≤ {formatMoney(request.budgetMinor, 'XOF')}</span>}
+                <div className="inline-row-gap mt-4">
+                  <span className="chip chip-compact">{request.deliveryMode === 'livraison' ? 'Livraison' : 'Retrait'}</span>
+                  {request.budgetMinor !== null && <span className="chip chip-compact tabular">≤ {formatMoney(request.budgetMinor, 'XOF')}</span>}
                 </div>
-                {request.note && <p className="tiny muted" style={{ marginTop: 4 }}>{request.note}</p>}
-                <span className="tiny muted">{request.responseCount} réponse{request.responseCount === 1 ? '' : 's'} · {new Date(request.createdAt).toLocaleDateString('fr-FR')}</span>
-                <span className="tiny muted" style={{ display: 'block', marginTop: 4, fontWeight: 800 }}>Revoir le suivi ›</span>
+                {request.note && <p className="tiny muted mt-4">{request.note}</p>}
+                <span className="tiny muted tabular">{request.responseCount} réponse{request.responseCount === 1 ? '' : 's'} · {new Date(request.createdAt).toLocaleDateString('fr-FR')}</span>
+                <span className="tiny muted bold-block mt-4">Revoir le suivi ›</span>
               </button>
-              <div className="btnrow" style={{ marginTop: 6 }}>
-                <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 28 }} onClick={() => { setSelectedId(request.facilityId); setSheet('facility'); void handlePinSelect({ id: request.facilityId, name: request.facilityName, category: request.facilityCategory, address: null, latitude: request.latitude, longitude: request.longitude, trust: 'unclaimed', plan: 'free', productCount: 0 } as PublicFacility); }}>Voir le vendeur</button>
+              <div className="btnrow mt-6">
+                <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => { setSelectedId(request.facilityId); setSheet('facility'); void handlePinSelect({ id: request.facilityId, name: request.facilityName, category: request.facilityCategory, address: null, latitude: request.latitude, longitude: request.longitude, trust: 'unclaimed', plan: 'free', productCount: 0 } as PublicFacility); }}>Voir le vendeur</button>
                 {cancellable && (
-                  <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 28 }} onClick={() => void cancelBuyerRequest(request.id)}>Annuler la demande</button>
+                  <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void cancelBuyerRequest(request.id)}>Annuler la demande</button>
                 )}
               </div>
             </div>
             );
           })}
-          <div className="eyebrow" style={{ marginTop: 14 }}>Transactions en cours</div>
+          <div className="eyebrow mt-14">Transactions en cours</div>
           {openTxnState === 'loading' && <Skeleton variant="kv" count={2} />}
           {openTxnState === 'error' && (
-            <div role="alert"><p className="tiny muted" style={{ marginTop: 6 }}>Vos transactions ne peuvent pas être chargées pour le moment.</p></div>
+            <div role="alert"><p className="tiny muted mt-6">Vos transactions ne peuvent pas être chargées pour le moment.</p></div>
           )}
           {openTxnState === 'idle' && openTxn.length === 0 && (
-            <p className="sub" style={{ marginTop: 6 }}>Aucune transaction en cours. Vous pouvez annuler librement avant confirmation ou paiement ; une fois lancée avec un Code/QR Omni, votre commande reste traçable et reprenable ici.</p>
+            <p className="sub mt-6">Aucune transaction en cours. Vous pouvez annuler librement avant confirmation ou paiement ; une fois lancée avec un Code/QR Omni, votre commande reste traçable et reprenable ici.</p>
           )}
           {openTxn.map((transaction) => (
-            <div key={transaction.transactionId} style={{ marginTop: 6 }}>
-              <button type="button" className="cardbox" style={{ textAlign: 'left', width: '100%' }} onClick={() => void resumeTransaction(transaction)}>
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+            <div key={transaction.transactionId} className="mt-6">
+              <button type="button" className="cardbox card-btn" onClick={() => void resumeTransaction(transaction)}>
+                <div className="inline-row-between">
+                  <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
                   <span className="status gray">{transactionStateLabel(transaction.state)}</span>
                 </div>
-                <span className="tiny muted" style={{ marginTop: 4, display: 'block' }}>Reprendre · {relativeAge(transaction.lastEventAt)}</span>
+                <span className="tiny muted mt-4 block">Reprendre · {relativeAge(transaction.lastEventAt)}</span>
               </button>
             </div>
           ))}
-          <div className="eyebrow" style={{ marginTop: 14 }} ref={homeHistoriqueRef}>Terminées</div>
+          <div className="eyebrow mt-14" ref={homeHistoriqueRef}>Terminées</div>
           {closedTxnState === 'loading' && <Skeleton variant="kv" count={3} />}
           {closedTxnState === 'error' && (
-            <div role="alert"><p className="tiny muted" style={{ marginTop: 6 }}>Votre historique ne peut pas être chargé pour le moment.</p></div>
+            <div role="alert"><p className="tiny muted mt-6">Votre historique ne peut pas être chargé pour le moment.</p></div>
           )}
           {closedTxnState === 'idle' && closedTxn.length === 0 && (
-            <p className="sub" style={{ marginTop: 6 }}>Aucune transaction terminée. Vos achats et vos tentatives expirées apparaîtront ici.</p>
+            <p className="sub mt-6">Aucune transaction terminée. Vos achats et vos tentatives expirées apparaîtront ici.</p>
           )}
           {closedTxn.map((transaction) => {
             // GAP-1 (TXN-G1) : une expirée est terminale mais n'est PAS un achat.
@@ -3950,19 +3948,19 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             // à compter, et le message dit qu'aucun argent n'a bougé.
             const expired = transaction.state === 'expired';
             return (
-            <div key={transaction.transactionId} style={{ marginTop: 6 }}>
-              <button type="button" className="cardbox" style={{ textAlign: 'left', width: '100%' }} onClick={() => { if (expired) { void openRoom(transaction); return; } setReceiptTx(transaction); setSheet('receipt'); }}>
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+            <div key={transaction.transactionId} className="mt-6">
+              <button type="button" className="cardbox card-btn" onClick={() => { if (expired) { void openRoom(transaction); return; } setReceiptTx(transaction); setSheet('receipt'); }}>
+                <div className="inline-row-between">
+                  <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
                   <span className={`status ${expired ? 'gray' : 'ok'}`}>{expired ? 'Expirée' : 'Clôturée'}</span>
                 </div>
-                <span className="tiny muted" style={{ marginTop: 4, display: 'block' }}>{expired ? 'Aucun débit · ' : 'Reçu · '}{relativeAge(transaction.lastEventAt)}</span>
+                <span className="tiny muted mt-4 block">{expired ? 'Aucun débit · ' : 'Reçu · '}{relativeAge(transaction.lastEventAt)}</span>
               </button>
-              <button className="btn ghost sm" type="button" style={{ marginTop: 4 }} onClick={() => void openRoom(transaction)}>Ouvrir le suivi</button>
+              <button className="btn ghost sm mt-4" type="button" onClick={() => void openRoom(transaction)}>Ouvrir le suivi</button>
             </div>
             );
           })}
-          <div className="btnrow" style={{ marginTop: 10 }}>
+          <div className="btnrow mt-10">
             <button className="btn ghost" type="button" onClick={() => void openWallet()}><Wallet size={15} /> Portefeuille</button>
             <button className="btn ghost" type="button" onClick={() => setSheet('plans')}>Plans</button>
           </div>
@@ -3982,7 +3980,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {walletState === 'error' && (
             <div role="alert">
               <p className="sub">{walletError}</p>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={() => void openWallet()}><RefreshCw size={14} /> Réessayer</button>
+              <button className="btn ghost sm btn-xs-auto" onClick={() => void openWallet()}><RefreshCw size={14} /> Réessayer</button>
             </div>
           )}
           {walletState === 'idle' && wallet && (
@@ -3990,111 +3988,111 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <div className="wallet-hero-card">
                 <p className="wallet-hero-label">Solde disponible</p>
                 <div className="wallet-hero-row">
-                  <strong className="fs-26">{formatMoney(wallet.balanceMinor, wallet.currency)}</strong>
+                  <strong className="fs-26 tabular">{formatMoney(wallet.balanceMinor, wallet.currency)}</strong>
                   <span className="wallet-currency-pill">{wallet.currency}</span>
                 </div>
               </div>
               <div className="stat">
-                <div className="tile"><small>Recherches enregistrées</small><strong>{savedSearches.length}</strong></div>
-                <div className="tile ok"><small>Bonus vendeur</small><strong>20 $</strong></div>
+                <div className="tile"><small>Recherches enregistrées</small><strong className="tabular">{savedSearches.length}</strong></div>
+                <div className="tile ok"><small>Bonus vendeur</small><strong className="tabular">20 $</strong></div>
               </div>
 {wallet.entries.length > 0 && (
-                <div className="stat" style={{ marginTop: 8 }}>
-                  <div className="tile"><small>Crédits récents</small><strong>{formatMoney(walletBucketTotals(wallet.entries).creditMinor, wallet.currency)}</strong></div>
-                  <div className="tile"><small>Services engagés récents</small><strong>{formatMoney(walletBucketTotals(wallet.entries).spendMinor, wallet.currency)}</strong></div>
+                <div className="stat mt-8">
+                  <div className="tile"><small>Crédits récents</small><strong className="tabular">{formatMoney(walletBucketTotals(wallet.entries).creditMinor, wallet.currency)}</strong></div>
+                  <div className="tile"><small>Services engagés récents</small><strong className="tabular">{formatMoney(walletBucketTotals(wallet.entries).spendMinor, wallet.currency)}</strong></div>
                 </div>
               )}
-              <div className="cardbox">
+              <div className="cardbox mt-8">
                 <div className="eyebrow">Recharger mon solde</div>
                 <p className="tiny muted">Ajoutez des crédits Omni pour les services et demandes groupées. Confirmation automatique par Mobile Money.</p>
-                <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop:   8 }}>
+                <div className="inline-row-gap mt-8">
                   {[50,100,250].map((amount) => (
-                    <button key={amount} type="button" disabled={rechargeState === 'success'} className={rechargeAmount === String(amount) ? 'btn sm' : 'btn ghost sm'} style={{ width: 'auto', minHeight: 28 }} onClick={() => setRechargeAmount(String(amount))}>{amount} F</button>
+                    <button key={amount} type="button" disabled={rechargeState === 'success'} className={rechargeAmount === String(amount) ? 'btn sm btn-xs-auto tabular' : 'btn ghost sm btn-xs-auto tabular'} onClick={() => setRechargeAmount(String(amount))}>{amount} F</button>
                   ))}
                 </div>
                 <label className="label" htmlFor="v13-recharge">Montant en FCFA</label>
-                <input id="v13-recharge" className="field" type="number" min="1" step="1" inputMode="numeric" disabled={rechargeState === 'success'} value={rechargeAmount} onChange={(event) => setRechargeAmount(event.target.value)} />
-                {rechargeError && <p className="sub" role="alert">{rechargeError}</p>}
+                <input id="v13-recharge" className="field tabular" type="number" min="1" step="1" inputMode="numeric" disabled={rechargeState === 'success'} value={rechargeAmount} onChange={(event) => setRechargeAmount(event.target.value)} />
+                {rechargeError && <p className="sheet-alert" role="alert">{rechargeError}</p>}
                 {rechargeState === 'success' && rechargeResult ? (
-                  <div className="cardbox" style={{ marginTop: 8 }}>
-                    <p className="sub" role="status">Recharge créée · {formatMoney(rechargeResult.amountMinor, rechargeResult.currency)} en attente de confirmation.</p>
-                    <button className="btn" type="button" style={{ marginTop: 8 }} onClick={() => { goToCheckout(rechargeResult.checkoutUrl); }}>Continuer le paiement <ArrowRight size={15} /></button>
-                    <button className="btn ghost sm" type="button" style={{ marginTop: 8 }} onClick={() => { setRechargeState('idle'); setRechargeResult(null); setRechargeAmount('100'); }}>Nouvelle recharge</button>
+                  <div className="cardbox mt-8">
+                    <p className="sub tabular" role="status">Recharge créée · {formatMoney(rechargeResult.amountMinor, rechargeResult.currency)} en attente de confirmation.</p>
+                    <button className="btn mt-8" type="button" onClick={() => { goToCheckout(rechargeResult.checkoutUrl); }}>Continuer le paiement <ArrowRight size={15} /></button>
+                    <button className="btn ghost sm mt-8" type="button" onClick={() => { setRechargeState('idle'); setRechargeResult(null); setRechargeAmount('100'); }}>Nouvelle recharge</button>
                   </div>
                 ) : (
-                  <button className="btn" type="button" disabled={rechargeState === 'loading'} style={{ marginTop: 10 }} onClick={() => void startRecharge()}>{rechargeState === 'loading' ? 'Préparation…' : 'Préparer la recharge'}</button>
+                  <button className="btn mt-10" type="button" disabled={rechargeState === 'loading'} onClick={() => void startRecharge()}>{rechargeState === 'loading' ? 'Préparation…' : 'Préparer la recharge'}</button>
                 )}
               </div>
               {wallet.facilities.length > 0 && (
-                <div className="cardbox">
+                <div className="cardbox mt-8">
                   <div className="eyebrow">Plans par facilité</div>
                   {wallet.facilities.map((facility) => (
-                    <div className="kv" key={facility.facilityId} style={{ gap: 8 }}>
+                    <div className="kv gap-8" key={facility.facilityId}>
                       <span>
                         {facility.facilityName}
                         {facility.plan !== 'free' && (
-                          <span className="tiny muted" style={{ display: 'block' }}>
+                          <span className="tiny muted block">
                             {facility.renewalOptIn ? '· renouvellement auto ON' : ''}
                           </span>
                         )}
                       </span>
-                      <b>{facility.plan === 'pro_active' ? `Pro actif${facility.daysLeft > 0 ? ` · ${facility.daysLeft} j` : ''}` : facility.plan === 'pro_expired' ? 'Pro expiré' : `Gratuit · ${FREE_OFFER_LIMIT} offres max`}</b>
+                      <b className="tabular">{facility.plan === 'pro_active' ? `Pro actif${facility.daysLeft > 0 ? ` · ${facility.daysLeft} j` : ''}` : facility.plan === 'pro_expired' ? 'Pro expiré' : `Gratuit · ${FREE_OFFER_LIMIT} offres max`}</b>
                     </div>
                   ))}
                 </div>
               )}
-              <div className="cardbox">
+              <div className="cardbox mt-8">
                 <div className="eyebrow">Acheteur Pro</div>
                 {buyerProState === 'loading' && <Skeleton variant="kv" count={2} />}
                 {buyerProState === 'error' && <p className="sub" role="alert">{buyerProError}</p>}
                 {buyerProStatus?.plan === 'pro_active' && (
-                  <div className="row" style={{ justifyContent: 'space-between', marginTop: 4 }}>
-                    <span><b>Acheteur Pro actif</b>{buyerProStatus.daysLeft > 0 ? <span className="tiny muted"> · {buyerProStatus.daysLeft} j restants</span> : null}</span>
-                    <span className="status ok">Comparateur {COMPARE_QUOTA_PRO}</span>
+                  <div className="inline-row-between mt-4">
+                    <span><b>Acheteur Pro actif</b>{buyerProStatus.daysLeft > 0 ? <span className="tiny muted tabular"> · {buyerProStatus.daysLeft} j restants</span> : null}</span>
+                    <span className="status ok tabular">Comparateur {COMPARE_QUOTA_PRO}</span>
                   </div>
                 )}
                 {buyerProStatus?.plan === 'pro_expired' && (
-                  <div className="row" style={{ justifyContent: 'space-between', marginTop: 4 }}>
+                  <div className="inline-row-between mt-4">
                     <span><b>Acheteur Pro expiré</b></span>
-                    <button className="btn ghost sm" style={{ width: 'auto', minHeight: 26 }} onClick={() => void renewBuyerProUI()} disabled={!buyerProStatus.sufficientFunds}>Renouveler ({localPlanPriceLabel('buyerPro', userCurrency)})</button>
+                    <button className="btn ghost sm btn-xs-auto" onClick={() => void renewBuyerProUI()} disabled={!buyerProStatus.sufficientFunds}>Renouveler ({localPlanPriceLabel('buyerPro', userCurrency)})</button>
                   </div>
                 )}
                 {!buyerProStatus || buyerProStatus.plan === 'free' ? (
-                  <div className="row" style={{ justifyContent: 'space-between', marginTop: 4 }}>
-                    <span>Découverte · comparateur {COMPARE_QUOTA_FREE} établissements</span>
-                    <button className="btn ghost sm" style={{ width: 'auto', minHeight: 26 }} onClick={() => { setSheet('plans'); }}>Passer Pro</button>
+                  <div className="inline-row-between mt-4">
+                    <span className="tabular">Découverte · comparateur {COMPARE_QUOTA_FREE} établissements</span>
+                    <button className="btn ghost sm btn-xs-auto" onClick={() => { setSheet('plans'); }}>Passer Pro</button>
                   </div>
                 ) : null}
                 {buyerProStatus?.renewalOptIn && buyerProStatus.plan !== 'free' && !buyerProStatus.sufficientFunds && (
-                  <p className="sub" role="alert" style={{ color: 'var(--warn)', marginTop: 6 }}>Solde insuffisant pour le renouvellement auto ({localPlanPriceLabel('buyerPro', userCurrency)}).</p>
+                  <p className="sheet-alert" role="alert">Solde insuffisant pour le renouvellement auto ({localPlanPriceLabel('buyerPro', userCurrency)}).</p>
                 )}
               </div>
-              <div className="cardbox">
+              <div className="cardbox mt-8">
                 <div className="eyebrow">Packs crédits bulk</div>
                 <p className="tiny muted">Des crédits en plus pour vos demandes multi-commerces. Payables par Mobile Money.</p>
                 {bulkCreditSummary && (
-                  <p className="sub" style={{ marginTop: 4 }}>Solde actuel : <b>{bulkCreditSummary.creditsRemaining} crédit(s)</b> {bulkCreditSummary.plan === 'pro' ? '· plan Pro' : '· plan Gratuit (3/mois)'}</p>
+                  <p className="sub mt-4 tabular">Solde actuel : <b>{bulkCreditSummary.creditsRemaining} crédit(s)</b> {bulkCreditSummary.plan === 'pro' ? '· plan Pro' : '· plan Gratuit (3/mois)'}</p>
                 )}
                 {bulkPacksState === 'loading' && <Skeleton variant="kv" count={3} />}
                 {bulkPacksState === 'error' && <p className="sub" role="alert">{bulkPacksError}</p>}
                 {bulkPacksState === 'idle' && bulkPacks.length > 0 && (
-                  <div style={{ marginTop: 6, display: 'grid', gap: 6 }}>
+                  <div className="seller-list-stack">
                     {bulkPacks.map((pack) => (
-                      <div className="kv" key={pack.id} style={{ gap: 8 }}>
-                        <span><b>{pack.credits} crédit(s)</b><span className="tiny muted" style={{ display: 'block' }}>surplus de crédits bulk</span></span>
-                        <button className="btn sm" type="button" disabled={packBuyingId !== null} style={{ minHeight: 28 }} onClick={() => void purchasePack(pack)}>{packBuyingId === pack.id ? 'Préparation…' : `Acheter ${formatMoney(pack.priceMinor, pack.billingCurrency)}`}</button>
+                      <div className="kv gap-8" key={pack.id}>
+                        <span><b className="tabular">{pack.credits} crédit(s)</b><span className="tiny muted block">surplus de crédits bulk</span></span>
+                        <button className="btn sm btn-xs-auto tabular" type="button" disabled={packBuyingId !== null} onClick={() => void purchasePack(pack)}>{packBuyingId === pack.id ? 'Préparation…' : `Acheter ${formatMoney(pack.priceMinor, pack.billingCurrency)}`}</button>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
               {wallet.entries.length > 0 && (
-                <div className="cardbox">
+                <div className="cardbox mt-8">
                   <div className="eyebrow">Dernières écritures</div>
                   {wallet.entries.slice(0, 5).map((entry) => (
                     <div className="kv" key={entry.id}>
                       <span>{entry.kind.replaceAll('_', ' ')}</span>
-                      <b>{entry.amountMinor > 0 ? '+' : ''}{formatMoney(entry.amountMinor, wallet.currency)}</b>
+                      <b className="tabular">{entry.amountMinor > 0 ? '+' : ''}{formatMoney(entry.amountMinor, wallet.currency)}</b>
                     </div>
                   ))}
                 </div>
@@ -4132,7 +4130,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     <b>Acheteur Pro</b>
                     {buyerProStatus?.plan === 'pro_active' && <span className="status ok">Actif</span>}
                   </div>
-                  <div className="plan-summary-price">{planPriceLabel('buyerPro', userCurrency)}</div>
+                  <div className="plan-summary-price tabular">{planPriceLabel('buyerPro', userCurrency)}</div>
                   <p className="plan-summary-desc">Comparateur {COMPARE_QUOTA_PRO}, 100 Bulk et 0 pub.</p>
                   {(buyerProStatus?.plan === 'free' || !buyerProStatus) && (
                     <button className="btn plan-cta-light" type="button" disabled={buyerProActivating} onClick={() => void activateBuyerProUI()}>
@@ -4142,27 +4140,27 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </div>
               </div>
               {buyerProState === 'loading' && <Skeleton variant="kv" count={2} />}
-              {buyerProState === 'error' && <p className="sub" role="alert" style={{ marginTop: 8 }}>{buyerProError}</p>}
+              {buyerProState === 'error' && <p className="sheet-alert" role="alert">{buyerProError}</p>}
               {buyerProStatus?.plan === 'pro_active' && (
-                <div className="cardbox" style={{ marginTop: 10 }}>
-                  <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-                    <span className="sub" style={{ margin: 0 }}><CheckCircle2 size={14} /> Actif{buyerProStatus.daysLeft > 0 ? ` · ${buyerProStatus.daysLeft} j restants` : ''}</span>
-                    <button type="button" className={`btn ${buyerProStatus.renewalOptIn ? 'ok' : 'ghost'} sm`} style={{ width: 'auto', minHeight: 26 }} onClick={() => void toggleBuyerProRenewal()}>
+                <div className="cardbox mt-10">
+                  <div className="inline-row-between">
+                    <span className="sub m-0 tabular"><CheckCircle2 size={14} /> Actif{buyerProStatus.daysLeft > 0 ? ` · ${buyerProStatus.daysLeft} j restants` : ''}</span>
+                    <button type="button" className={`btn ${buyerProStatus.renewalOptIn ? 'ok' : 'ghost'} sm btn-xs-auto`} onClick={() => void toggleBuyerProRenewal()}>
                       Renouvellement {buyerProStatus.renewalOptIn ? 'ON' : 'OFF'}
                     </button>
                   </div>
                   {buyerProStatus.renewalOptIn && !buyerProStatus.sufficientFunds && (
-                    <p className="sub" role="alert" style={{ color: 'var(--warn)', marginTop: 6 }}>Solde insuffisant pour le prochain renouvellement ({localPlanPriceLabel('buyerPro', userCurrency)}).</p>
+                    <p className="sheet-alert" role="alert">Solde insuffisant pour le prochain renouvellement ({localPlanPriceLabel('buyerPro', userCurrency)}).</p>
                   )}
                 </div>
               )}
               {buyerProStatus?.plan === 'pro_expired' && (
-                <div className="cardbox" style={{ marginTop: 10 }}>
+                <div className="cardbox mt-10">
                   <p className="sub">Pro expiré.{buyerProStatus.renewalOptIn && buyerProStatus.sufficientFunds ? ' Renouvellement disponible.' : ''}</p>
-                  <button className="btn" type="button" style={{ marginTop: 6 }} onClick={() => void renewBuyerProUI()} disabled={!buyerProStatus.sufficientFunds}>Renouveler Acheteur Pro ({localPlanPriceLabel('buyerPro', userCurrency)})</button>
+                  <button className="btn mt-6" type="button" onClick={() => void renewBuyerProUI()} disabled={!buyerProStatus.sufficientFunds}>Renouveler Acheteur Pro ({localPlanPriceLabel('buyerPro', userCurrency)})</button>
                 </div>
               )}
-              {buyerProError && <p className="sub" role="alert" style={{ marginTop: 6 }}>{buyerProError}</p>}
+              {buyerProError && <p className="sheet-alert" role="alert">{buyerProError}</p>}
               <PlansCompareV13 role="buyer" currency={userCurrency} />
             </>
           ) : role === 'seller' ? (
@@ -4173,14 +4171,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     <b>Gratuit</b>
                     <span className="status gray">Actuel</span>
                   </div>
-                  <div className="plan-summary-price">0 F</div>
+                  <div className="plan-summary-price tabular">0 F</div>
                   <p className="plan-summary-desc">Jusqu’à {FREE_OFFER_LIMIT} offres publiées et réponses live.</p>
                 </div>
                 <div className="plan-summary-card pro">
                   <div className="plan-summary-top">
                     <b>Vendeur Pro</b>
                   </div>
-                  <div className="plan-summary-price">{planPriceLabel('sellerPro', userCurrency)}</div>
+                  <div className="plan-summary-price tabular">{planPriceLabel('sellerPro', userCurrency)}</div>
                   <p className="plan-summary-desc">Offres illimitées, dispo auto, analytics et campagnes.</p>
                   <button className="btn plan-cta-light" type="button" onClick={() => void openWallet()}>Activer Pro</button>
                 </div>
@@ -4190,14 +4188,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           ) : (
             <>
               <div className="cardbox">
-                <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div className="inline-row-between">
                   <div><b>Équipe · acheteur</b><br /><span className="tiny muted">Le comparatif acheteur, tel que le voit un acheteur. Accès revue complet.</span></div>
                   <span className="status gray">Interne</span>
                 </div>
               </div>
               <PlansCompareV13 role="buyer" currency={userCurrency} />
-              <div className="cardbox" style={{ marginTop: 10 }}>
-                <div className="row" style={{ justifyContent: 'space-between' }}>
+              <div className="cardbox mt-10">
+                <div className="inline-row-between">
                   <div><b>Équipe · vendeur</b><br /><span className="tiny muted">Le comparatif vendeur, tel que le voit un vendeur.</span></div>
                   <span className="status gray">Interne</span>
                 </div>
@@ -4211,14 +4209,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-mid" data-sheet="saved" role="dialog" aria-modal="false" aria-label="Recherches enregistrées" onKeyDown={trapDrawerFocus}>
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Alertes · {savedSearches.length}</div><h1>Recherches enregistrées</h1></div>
+            <div><div className="eyebrow tabular">Alertes · {savedSearches.length}</div><h1>Recherches enregistrées</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           {savedState === 'loading' && <Skeleton variant="kv" count={3} />}
           {savedState === 'error' && (
             <div role="alert">
               <p className="sub">{savedError}</p>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={() => void openSaved()}><RefreshCw size={14} /> Réessayer</button>
+              <button className="btn ghost sm btn-xs-auto" onClick={() => void openSaved()}><RefreshCw size={14} /> Réessayer</button>
             </div>
           )}
           {savedState === 'idle' && savedSearches.length === 0 && (
@@ -4229,35 +4227,35 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <div className="list-stack-modern">
             {savedSearches.map((search) => (
               <div className="list-card-modern" key={search.id}>
-                <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <b className="fs-13" style={{ display: 'block' }}>{search.query}</b>
+                <div className="inline-row-between">
+                  <div className="flex-1">
+                    <b className="fs-13 block">{search.query}</b>
                     <span className="tiny muted">{search.active ? 'Alerte active' : 'Alerte en pause'}</span>
                   </div>
                   <span className={`status ${search.active ? 'ok' : 'gray'}`}>{search.active ? <Bell size={11} /> : <BellOff size={11} />} {search.active ? 'Active' : 'Inactive'}</span>
                 </div>
-                <div className="btnrow" style={{ marginTop: 8 }}>
+                <div className="btnrow mt-8">
                   <button className="btn ok sm" type="button" onClick={() => { setQuery(search.query); void runSearch(search.query); }}>Relancer</button>
                   <button className="btn ghost sm" type="button" aria-busy={savedDeletingId === search.id} disabled={savedDeletingId === search.id} onClick={() => void removeSavedSearch(search)}><Trash2 size={13} /> {savedDeletingId === search.id ? 'Suppression…' : 'Supprimer'}</button>
                 </div>
               </div>
             ))}
           </div>
-          <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 30, marginTop: 10 }} onClick={() => void saveCurrentSearch()}>+ Enregistrer la recherche courante</button>
+          <button className="btn ghost sm btn-auto mt-10" type="button" onClick={() => void saveCurrentSearch()}>+ Enregistrer la recherche courante</button>
         </section>
       )}
       {sheet === 'favorites' && (
         <section className="sheet h-mid" data-sheet="favorites" role="dialog" aria-modal="false" aria-label="Favoris" onKeyDown={trapDrawerFocus}>
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Favoris · {favorites.length}</div><h1>Vos lieux enregistrés</h1></div>
+            <div><div className="eyebrow tabular">Favoris · {favorites.length}</div><h1>Vos lieux enregistrés</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           {favoritesState === 'loading' && <Skeleton variant="pitem" count={3} />}
           {favoritesState === 'error' && (
             <div role="alert">
               <p className="sub">{favoritesError}</p>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={() => void loadFavorites()}><RefreshCw size={14} /> Réessayer</button>
+              <button className="btn ghost sm btn-xs-auto" onClick={() => void loadFavorites()}><RefreshCw size={14} /> Réessayer</button>
             </div>
           )}
           {favoritesState === 'idle' && favorites.length === 0 && (
@@ -4268,14 +4266,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <div className="list-stack-modern">
             {favorites.map((favorite) => (
               <div className="list-card-modern" key={favorite.id}>
-                <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <b className="fs-13" style={{ display: 'block' }}>{favorite.facilityName}</b>
+                <div className="inline-row-between">
+                  <div className="flex-1">
+                    <b className="fs-13 block">{favorite.facilityName}</b>
                     <span className="tiny muted">{favorite.facilityCategory ?? 'Établissement'}</span>
                   </div>
-                  <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 28 }} aria-label="Retirer des favoris" onClick={() => void toggleFavorite(favorite.facilityId)}><Star size={13} fill="currentColor" /> Retirer</button>
+                  <button className="btn ghost sm btn-xs-auto" type="button" aria-label="Retirer des favoris" onClick={() => void toggleFavorite(favorite.facilityId)}><Star size={13} fill="currentColor" /> Retirer</button>
                 </div>
-                <div className="btnrow" style={{ marginTop: 8 }}>
+                <div className="btnrow mt-8">
                   <button className="btn ok sm" type="button" onClick={() => { setSheet('facility'); void handlePinSelect({ id: favorite.facilityId, name: favorite.facilityName } as PublicFacility); }}>Ouvrir la fiche</button>
                 </div>
               </div>
@@ -4307,18 +4305,18 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 {tileResolved.address && <div className="kv"><span>Adresse</span><b>{tileResolved.address}</b></div>}
               </div>
               <p className="sub">Ce lieu n’est pas encore revendiqué. Prix, horaires et disponibilité apparaîtront dès qu’un responsable le confirmera.</p>
-              <label className="tiny muted" style={{ display: 'block', marginTop: 8 }}>Nom du lieu</label>
-              <input className="input" type="text" value={tileName} maxLength={180} onChange={(event) => setTileName(event.currentTarget.value)} placeholder="Nommez ce lieu" aria-label="Nom du lieu" style={{ width: '100%' }} />
-              {tileClaimError && <p className="sub" role="alert">{tileClaimError}</p>}
-              <button className="btn" type="button" disabled={tileClaimState === 'loading' || tileName.trim().length < 1} style={{ marginTop: 10 }} onClick={() => void claimTilePlace()}>{tileClaimState === 'loading' ? 'Revendication…' : 'Revendiquer ce lieu'} <ArrowRight size={15} /></button>
-              <div className="cardbox" style={{ marginTop: 8 }}>
+              <label className="tiny muted block mt-8">Nom du lieu</label>
+              <input className="input input-full" type="text" value={tileName} maxLength={180} onChange={(event) => setTileName(event.currentTarget.value)} placeholder="Nommez ce lieu" aria-label="Nom du lieu" />
+              {tileClaimError && <p className="sheet-alert" role="alert">{tileClaimError}</p>}
+              <button className="btn mt-10" type="button" disabled={tileClaimState === 'loading' || tileName.trim().length < 1} onClick={() => void claimTilePlace()}>{tileClaimState === 'loading' ? 'Revendication…' : 'Revendiquer ce lieu'} <ArrowRight size={15} /></button>
+              <div className="cardbox mt-8">
                 <div className="kv"><span>Revendiquer</span><b>Preuve + arbitrage opérateur</b></div>
                 <div className="kv"><span>Créer</span><b>Immédiat · badge « Non vérifié »</b></div>
               </div>
-              <div className="btnrow" style={{ marginTop: 8 }}>
+              <div className="btnrow mt-8">
                 <button className="btn ghost" type="button" onClick={() => { setSellerCreateIntent(true); setSheet('seller'); }}>Créer (pas ce lieu)</button>
               </div>
-              <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}>Revendiquer un lieu réel ≠ créer : la preuve de contrôle empêche l’usurpation. Rien n’est certifié au clic.</p>
+              <p className="tiny muted text-center mt-8">Revendiquer un lieu réel ≠ créer : la preuve de contrôle empêche l’usurpation. Rien n’est certifié au clic.</p>
             </div>
           )}
         </section>
@@ -4373,29 +4371,29 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
           {(signalState === 'idle' || signalState === 'sending' || signalState === 'error') && (
             <>
-              <div className="chiprow" style={{ marginTop: 9 }}>
+              <div className="chiprow mt-9">
                 {([['prix_trompeur', 'Prix trompeur'], ['visuel_non_conforme', 'Visuel ne correspond pas'], ['indisponible', 'Indisponible en réalité']] as Array<[OfferReportMotif, string]>).map(([motif, label]) => (
                   <span key={motif} className={`chip${signalMotif === motif ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setSignalMotif(motif)}><span className="dot" />{label}</span>
                 ))}
               </div>
-              <div className="fld" style={{ marginTop: 9 }}>
+              <div className="fld mt-9">
                 <input value={signalDetail} onChange={(event) => setSignalDetail(event.target.value)} placeholder="Précisez (optionnel)…" aria-label="Précision optionnelle" maxLength={500} />
               </div>
-              {signalState === 'error' && <p className="sub" role="alert">{signalError}</p>}
-              <button className="btn" type="button" style={{ marginTop: 10 }} disabled={signalState === 'sending'} onClick={() => void sendSignal()}>{signalState === 'sending' ? 'Envoi…' : 'Envoyer le signalement'}</button>
-              <p className="tiny muted" style={{ marginTop: 8 }}>Votre signalement part à l’équipe pour contrôle terrain. Le vendeur n’est pas informé à ce stade.</p>
+              {signalState === 'error' && <p className="sheet-alert" role="alert">{signalError}</p>}
+              <button className="btn mt-10" type="button" disabled={signalState === 'sending'} onClick={() => void sendSignal()}>{signalState === 'sending' ? 'Envoi…' : 'Envoyer le signalement'}</button>
+              <p className="tiny muted mt-8">Votre signalement part à l’équipe pour contrôle terrain. Le vendeur n’est pas informé à ce stade.</p>
             </>
           )}
           {signalState === 'sent' && (
             <div className="cardbox">
               <p className="sub">Signalement envoyé à l’opérateur.</p>
-              <button className="btn ghost sm" style={{ marginTop: 9 }} onClick={() => setSheet('facility')}>Retour à l’offre</button>
+              <button className="btn ghost sm mt-9" onClick={() => setSheet('facility')}>Retour à l’offre</button>
             </div>
           )}
           {signalState === 'duplicate' && (
             <div className="cardbox">
               <p className="sub">Vous avez déjà signalé cette offre. L’équipe l’a en contrôle.</p>
-              <button className="btn ghost sm" style={{ marginTop: 9 }} onClick={() => setSheet('facility')}>Retour à l’offre</button>
+              <button className="btn ghost sm mt-9" onClick={() => setSheet('facility')}>Retour à l’offre</button>
             </div>
           )}
         </section>
@@ -4411,16 +4409,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {tourState === 'error' && (
             <div role="alert">
               <p className="sub">{tourError}</p>
-              <button className="btn ghost sm" style={{ width: 'auto', minHeight: 28 }} onClick={() => void openTour()}><RefreshCw size={14} /> Réessayer</button>
+              <button className="btn ghost sm btn-xs-auto" onClick={() => void openTour()}><RefreshCw size={14} /> Réessayer</button>
             </div>
           )}
-          {visitToast !== '' && <p className="sub" role="status">{visitToast}</p>}
+          {visitToast !== '' && <p className="sheet-notice" role="status">{visitToast}</p>}
           {tourState === 'idle' && selVisitId === null && (
             <>
               {visits.length === 0 && <p className="sub">Aucun dossier à visiter pour le moment.</p>}
               {visits.map((visit) => (
-                <div className="cardbox" key={visit.id}>
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div className="cardbox mt-8" key={visit.id}>
+                  <div className="inline-row-between">
                     <div>
                       <b>{visit.subjectName || (visit.subjectType === 'offer_report' ? 'Signalement' : visit.subjectType === 'claim' ? 'Revendication' : 'Vérification')}</b>
                       <br />
@@ -4428,7 +4426,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     </div>
                     <span className="status ink">{visit.state === 'a_visiter' ? 'À visiter' : visit.state === 'en_cours' ? (visit.mine ? 'À constater' : 'Pris') : visit.state === 'transmis' ? 'Transmis' : 'Reprogrammé'}</span>
                   </div>
-                  <div className="btnrow">
+                  <div className="btnrow mt-6">
                     {(visit.state === 'a_visiter' || (visit.state === 'en_cours' && visit.mine)) && (
                       <button className="btn sm" type="button" disabled={visitBusy === visit.id} onClick={() => { openDossier(visit); }}>{visit.state === 'a_visiter' ? 'Prendre' : 'Constater'}</button>
                     )}
@@ -4448,41 +4446,41 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <div className="kv"><span>Zone</span><b>{visit.zone ?? 'N/D'}</b></div>
                   <div className="kv"><span>État</span><b>{visit.state === 'a_visiter' ? 'À visiter' : visit.state === 'en_cours' ? 'En cours' : visit.state === 'transmis' ? 'Transmis' : 'Reprogrammé'}</b></div>
                 </div>
-                <button className="btn ghost sm" type="button" style={{ marginTop: 10, width: 'auto', minHeight: 32 }} onClick={() => { setOpSideVisitId(visit.id); setSheet('op-side'); }}>Voir ce que voit l'entité</button>
+                <button className="btn ghost sm btn-auto mt-10" type="button" onClick={() => { setOpSideVisitId(visit.id); setSheet('op-side'); }}>Voir ce que voit l'entité</button>
                 {visit.state === 'a_visiter' && (
-                  <button className="btn" type="button" style={{ marginTop: 10 }} disabled={visitBusy === visit.id} onClick={() => void claimDossier(visit.id)}>{visitBusy === visit.id ? 'Prise…' : 'Prendre ce dossier'}</button>
+                  <button className="btn mt-10" type="button" disabled={visitBusy === visit.id} onClick={() => void claimDossier(visit.id)}>{visitBusy === visit.id ? 'Prise…' : 'Prendre ce dossier'}</button>
                 )}
                 {visit.state === 'en_cours' && visit.mine && (
                   <>
-                    <div className="eyebrow" style={{ marginTop: 11 }}>Preuves de terrain (obligatoires)</div>
-                    <div className="row" style={{ gap: 6, marginTop: 6 }}>
-                      <label className="btn ghost sm" style={{ width: 'auto', minHeight: 32 }}>
+                    <div className="eyebrow mt-11">Preuves de terrain (obligatoires)</div>
+                    <div className="inline-row-gap mt-6">
+                      <label className="btn ghost sm btn-auto tabular">
                         {findingUploading ? 'Envoi…' : `Photo du lieu (${findingPhotos.length}/4)`}
                         <input type="file" accept="image/*" capture="environment" multiple hidden disabled={findingUploading || findingPhotos.length >= 4} onChange={(e) => void uploadFindingPhotos(visit.id, e.target.files)} />
                       </label>
-                      <button className="btn ghost sm" type="button" style={{ width: 'auto', minHeight: 32 }} disabled={findingLocating} onClick={() => locateForFinding()}>{findingPosition ? 'Position relevée ✓' : findingLocating ? 'Localisation…' : 'Relever la position'}</button>
+                      <button className="btn ghost sm btn-auto" type="button" disabled={findingLocating} onClick={() => locateForFinding()}>{findingPosition ? 'Position relevée ✓' : findingLocating ? 'Localisation…' : 'Relever la position'}</button>
                     </div>
-                    <div className="eyebrow" style={{ marginTop: 11 }}>Ce que j’ai constaté</div>
-                    <div className="chiprow" style={{ marginTop: 6 }}>
+                    <div className="eyebrow mt-11">Ce que j’ai constaté</div>
+                    <div className="chiprow mt-6">
                       <span className={`chip${findingLieu ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setFindingLieu(true)}><span className="dot" />Lieu conforme</span>
                       <span className={`chip${!findingLieu ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setFindingLieu(false)}><span className="dot" />Lieu non conforme</span>
                     </div>
-                    <div className="fld" style={{ marginTop: 9 }}>
+                    <div className="fld mt-9">
                       <input value={findingActivite} onChange={(event) => setFindingActivite(event.target.value)} placeholder="Activité visible…" aria-label="Activité visible" maxLength={500} />
                     </div>
-                    <div className="chiprow" style={{ marginTop: 6 }}>
+                    <div className="chiprow mt-6">
                       <span className={`chip${findingContact ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setFindingContact(true)}><span className="dot" />Contact joignable</span>
                       <span className={`chip${!findingContact ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setFindingContact(false)}><span className="dot" />Injoignable</span>
                     </div>
-                    <div className="fld" style={{ marginTop: 9 }}>
+                    <div className="fld mt-9">
                       <input value={findingReserve} onChange={(event) => setFindingReserve(event.target.value)} placeholder="Réserve (optionnel)…" aria-label="Réserve optionnelle" maxLength={500} />
                     </div>
-                    <button className="btn ok" type="button" style={{ marginTop: 10 }} disabled={visitBusy === visit.id || findingUploading} onClick={() => void transmitConstat(visit.id)}>{visitBusy === visit.id ? 'Transmission…' : 'Transmettre à l’admin'}</button>
-                    <div className="fld" style={{ marginTop: 9 }}>
+                    <button className="btn ok mt-10" type="button" disabled={visitBusy === visit.id || findingUploading} onClick={() => void transmitConstat(visit.id)}>{visitBusy === visit.id ? 'Transmission…' : 'Transmettre à l’admin'}</button>
+                    <div className="fld mt-9">
                       <input value={reprogramReason} onChange={(event) => setReprogramReason(event.target.value)} placeholder="Motif de reprogrammation…" aria-label="Motif de reprogrammation" maxLength={1000} />
                     </div>
-                    <button className="btn ghost sm" type="button" style={{ marginTop: 6 }} disabled={visitBusy === visit.id} onClick={() => void reprogramDossier(visit.id)}>Reprogrammer</button>
-                    <p className="tiny muted" style={{ marginTop: 8 }}>Vous constatez et transmettez la preuve. L’admin décide du badge final.</p>
+                    <button className="btn ghost sm mt-6" type="button" disabled={visitBusy === visit.id} onClick={() => void reprogramDossier(visit.id)}>Reprogrammer</button>
+                    <p className="tiny muted mt-8">Vous constatez et transmettez la preuve. L’admin décide du badge final.</p>
                   </>
                 )}
                 {visit.state === 'en_cours' && !visit.mine && (
@@ -4491,7 +4489,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 {(visit.state === 'transmis' || visit.state === 'reprogramme') && (
                   <p className="sub">{visit.state === 'transmis' ? 'Dossier transmis. La décision revient à l’équipe de revue.' : 'Dossier reprogrammé. Il reviendra en tournée.'}</p>
                 )}
-                <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setSelVisitId(null)}>Retour à la tournée</button>
+                <button className="btn ghost sm mt-10" onClick={() => setSelVisitId(null)}>Retour à la tournée</button>
               </>
             );
           })()}
@@ -4504,7 +4502,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div><div className="eyebrow">Revendiquer</div><h1>Vérifier une facilité</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('facility')} aria-label="Fermer"><X size={15} /></button>
           </div>
-          <p className="tiny muted">{selectedFacility?.name ?? 'Facilité sélectionnée'} · draft v{claimResult.version}</p>
+          <p className="tiny muted tabular">{selectedFacility?.name ?? 'Facilité sélectionnée'} · draft v{claimResult.version}</p>
           <p className="sub">Ce parcours prépare une vérification représentant, société, lieu et activité. Il ne certifie jamais une personne au moment du clic.</p>
           <div className="plist">
             {CLAIM_KINDS.map(([kind, label]) => {
@@ -4512,8 +4510,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               return (
                 <div className="pitem" key={kind}>
                   <span className="chk">{count ? <CheckCircle2 size={12} /> : ''}</span>
-                  <span><b>{label}</b><small>{count ? `${count} fichier privé ajouté${count === 1 ? '' : 's'}` : 'JPEG, PNG, WebP ou PDF · 10 Mo maximum'}</small></span>
-                  <label className="btn ghost sm" style={{ width: 'auto', minHeight: 26 }}>
+                  <span><b>{label}</b><small className="tabular">{count ? `${count} fichier privé ajouté${count === 1 ? '' : 's'}` : 'JPEG, PNG, WebP ou PDF · 10 Mo maximum'}</small></span>
+                  <label className="btn ghost sm btn-xs-auto">
                     <span>{claimUploadState === 'uploading' ? `${claimUploadProgress}%` : claimStorage === true ? 'Ajouter' : 'Bloqué'}</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" disabled={claimStorage !== true || claimUploadState === 'uploading' || claimResult.state === 'submitted'} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void uploadClaimEvidence(kind, file); }} />
                   </label>
@@ -4523,23 +4521,23 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
           <div className="cardbox">
             <div className="kv"><span>Statut</span><b>{claimResult.state}</b></div>
-            <div className="kv"><span>Preuves</span><b>{claimEvidence.length}</b></div>
+            <div className="kv"><span>Preuves</span><b className="tabular">{claimEvidence.length}</b></div>
           </div>
-          {claimUploadError && <p className="sub" role="alert">{claimUploadError}</p>}
-          {claimSubmitError && <p className="sub" role="alert">{claimSubmitError}</p>}
-          {claimActionError && <p className="sub" role="alert">{claimActionError}</p>}
+          {claimUploadError && <p className="sheet-alert" role="alert">{claimUploadError}</p>}
+          {claimSubmitError && <p className="sheet-alert" role="alert">{claimSubmitError}</p>}
+          {claimActionError && <p className="sheet-alert" role="alert">{claimActionError}</p>}
           {claimSubmitState === 'success' && claimResult.state === 'submitted' ? (
             <div className="cardbox" role="status">
               <p className="sub"><CheckCircle2 size={15} /> Claim soumis. La file reviewer Omni vérifiera les preuves avant toute évolution du statut.</p>
             </div>
           ) : (
-            <button className="btn" type="button" disabled={claimStorage !== true || claimEvidence.length === 0 || claimUploadState === 'uploading' || claimSubmitState === 'loading'} style={{ marginTop: 10 }} onClick={() => void submitClaimEvidence()}>{claimSubmitState === 'loading' ? 'Vérification et soumission…' : claimEvidence.length === 0 ? 'Ajoutez une preuve pour continuer' : 'Soumettre à la revue Omni'} <ArrowRight size={15} /></button>
+            <button className="btn mt-10" type="button" disabled={claimStorage !== true || claimEvidence.length === 0 || claimUploadState === 'uploading' || claimSubmitState === 'loading'} onClick={() => void submitClaimEvidence()}>{claimSubmitState === 'loading' ? 'Vérification et soumission…' : claimEvidence.length === 0 ? 'Ajoutez une preuve pour continuer' : 'Soumettre à la revue Omni'} <ArrowRight size={15} /></button>
           )}
-          <div className="btnrow" style={{ marginTop: 8 }}>
+          <div className="btnrow mt-8">
             <button className="btn ghost" type="button" disabled={claimActionState === 'loading' || claimResult.state === 'submitted'} onClick={() => void cancelClaimDraft()}>{claimActionState === 'loading' ? 'Annulation…' : 'Annuler ce brouillon'}</button>
             <button className="btn ghost" type="button" onClick={() => setSheet('facility')}>Continuer plus tard</button>
           </div>
-          <p className="tiny muted" style={{ textAlign: 'center', marginTop: 8 }}><ShieldCheck size={12} /> Un claim ne devient certifié qu’après preuves privées, revue de l’équipe et historique auditable.</p>
+          <p className="tiny muted text-center mt-8"><ShieldCheck size={12} /> Un claim ne devient certifié qu’après preuves privées, revue de l’équipe et historique auditable.</p>
         </section>
       )}
       {sheet === 'legal' && (
@@ -4575,14 +4573,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
           <HowItWorksBody />
           <button
-            className="btn ghost"
+            className="btn ghost mt-12"
             type="button"
-            style={{ marginTop: 12 }}
             onClick={() => { setRole('buyer'); setSheet('none'); setSpotlightOpen(true); }}
           >
             Lancer la visite rapide sur le globe
           </button>
-          <p className="guide-note" style={{ marginTop: 8 }}>Rien n’est imposé : la carte reste disponible, et vous pouvez revoir ce guide depuis le menu à tout moment.</p>
+          <p className="guide-note mt-8">Rien n’est imposé : la carte reste disponible, et vous pouvez revoir ce guide depuis le menu à tout moment.</p>
         </section>
       )}
       {sheet === 'auth' && (
