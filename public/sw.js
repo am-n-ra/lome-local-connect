@@ -12,6 +12,8 @@ const APP_SHELL = [
   '/offline.html',
   '/manifest.webmanifest',
   '/omni-local-style.json',
+  '/boundaries/africa.geojson',
+  '/boundaries/lome-quartiers.geojson',
   '/omni-logo-compact.png',
   '/pwa-badge-96.png',
   '/pwa-icon-192.png',

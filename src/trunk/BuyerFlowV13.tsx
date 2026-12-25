@@ -242,11 +242,11 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
         <form className="sheet-stack" onSubmit={request}>
           <div className="avail-honest-box confirm">
             <div className="avail-honest-head">
-              <span className="status gold">Signal temps réel requis</span>
-              <span className="ai-ready-pill"><Sparkles size={11} /> Suivi Pro temps réel</span>
+              <span className="status gold">Confirmation directe</span>
+              <span className="ai-ready-pill"><Sparkles size={11} /> Réponse rapide</span>
             </div>
             <p className="avail-honest-copy">
-              Omni ne se fie jamais à une réponse vieille de 2 heures : cette vérification interroge directement le vendeur (ou son stock connecté Pro) pour votre quantité exacte de <b>×{quantityValue}</b>.
+              On demande directement au vendeur si vos <b>×{quantityValue}</b> sont bien là maintenant. Vous ne sortez que si c’est oui.
             </p>
           </div>
 
@@ -327,9 +327,9 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           )}
 
           <button className="btn" type="submit" disabled={busy}>
-            {busy ? 'Vérification en cours…' : `Vérifier à l’instant pour ×${quantityValue}`} <ArrowRight size={15} />
+            {busy ? 'Envoi en cours…' : `Demander si c’est dispo (×${quantityValue})`} <ArrowRight size={15} />
           </button>
-          <p className="flow-foot"><ShieldCheck size={13} /> Aucun paiement maintenant. Fermer la fenêtre met en pause sans annuler.</p>
+          <p className="flow-foot"><ShieldCheck size={13} /> Rien à payer maintenant. Fermer cette fiche ne vous fait rien perdre.</p>
         </form>
       )}
 
@@ -338,13 +338,13 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           <div className="cardbox flow-status-card">
             <div className="flow-status-icon" aria-hidden="true"><Clock size={20} /></div>
             <div className="flow-status-body">
-              <b>{requestClosed === 'expired' ? 'Demande expirée' : requestClosed === 'cancelled' ? 'Demande retirée' : 'Confirmation à l’instant en cours'}</b>
+              <b>{requestClosed === 'expired' ? 'Demande expirée' : requestClosed === 'cancelled' ? 'Demande retirée' : 'On attend le oui du vendeur'}</b>
               <p className="tiny muted">
                 {requestClosed === 'expired'
-                  ? 'Le délai est écoulé. Aucun montant n’a été débité et le stock réservé a été libéré.'
+                  ? 'Le vendeur n’a pas répondu à temps. Rien n’a été débité : vous pouvez relancer ou essayer un autre lieu.'
                   : requestClosed === 'cancelled'
-                    ? 'Vous avez retiré cette demande. Aucune réponse n’est plus attendue.'
-                    : 'Dès que le vendeur confirme votre quantité exacte, vous débloquez le chat, l’itinéraire et le QR de transaction.'}
+                    ? 'Votre demande a bien été retirée.'
+                    : 'Dès qu’il confirme votre quantité, vous pourrez discuter, voir le trajet et récupérer votre code de remise.'}
               </p>
             </div>
           </div>
@@ -384,7 +384,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
             </div>
           </div>
           <button className="btn" type="button" onClick={() => setStage('intent')}>
-            Je veux acheter · Ouvrir chat &amp; QR <ArrowRight size={15} />
+            Je prends · Ouvrir le chat &amp; mon code <ArrowRight size={15} />
           </button>
           <div className="btnrow">
             <button className="btn ghost sm" type="button" onClick={() => setStage('avail')}>Ajuster la quantité</button>
@@ -413,7 +413,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           <div className="auth-value-card">
             <div className="auth-value-row">
               <MessageSquare size={15} />
-              <span><b>Salle dédiée :</b> contact vendeur, itinéraire, chat complet et code OMN débloqués immédiatement. Elle reste reprenable sans annulation.</span>
+              <span><b>Tout est prêt :</b> vous accédez tout de suite au contact, à l’itinéraire, au chat et à votre code de remise au comptoir.</span>
             </div>
           </div>
           <button className="btn" type="button" disabled={busy} onClick={() => void createIntent()}>

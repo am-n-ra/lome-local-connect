@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Download, Film, Globe2, X } from 'lucide-react';
+import { Download, Film, Globe2, QrCode, TreePine, X } from 'lucide-react';
 import { OmniLogo } from './OmniLogo';
-import { OmniThreeScene } from './OmniThreeScene';
+import { OmniChristmasCanvas } from '../omni2027/OmniChristmasCanvas';
+import type { ChristmasScenePreset } from '../omni2027/types';
 import { trapDrawerFocus } from './ui-helpers';
 
 type DemoTrackId = 'full' | 'teaser';
@@ -20,42 +21,48 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
 }> = {
   full: {
     id: 'full',
-    tabLabel: 'Démo complète · 35 s',
-    eyebrow: 'Parcours complet',
-    title: 'Omni de bout en bout (35 s)',
+    tabLabel: 'Voir la démo · 35 s',
+    eyebrow: 'En images',
+    title: 'Comment trouver sans courir partout',
     duration: '0:35',
     src: '/demo/omni-demo-35s.mp4',
     poster: '/demo/omni-demo-poster.jpg',
     downloadName: 'omni-demo-35s.mp4',
-    summary: 'Découverte sur le globe sur fond blanc, vérification à l’instant en quantité exacte, QR d’entité vs QR de transaction OMN-4821 et confiance vendeur 0→4.',
+    summary: 'Regardez comment Omni vous trouve ce qu’il vous faut près de chez vous, confirme le stock avant votre départ et vous fait payer moins cher au comptoir.',
     chapters: [
-      '01 · Globe contraste fort sur fond blanc & recherche offre / entité',
-      '02 · Calibration 1 crédit groupé jusqu’à 100 entités',
-      '03 · Disponibilité confirmée à l’instant & Code QR Transaction OMN-4821',
-      '04 · Paliers 0→4, remises obligatoires & protection GPS boutique',
-      '05 · Gouvernance terrain auditable',
+      '01 · Repérez en un regard les lieux près de vous',
+      '02 · Demandez à plusieurs vendeurs d’un seul coup',
+      '03 · Recevez une vraie confirmation et votre code de réduction',
+      '04 · Montrez votre QR à la caisse et économisez',
     ],
   },
   teaser: {
     id: 'teaser',
-    tabLabel: 'Teaser · 15 s',
-    eyebrow: 'Format court',
-    title: 'Découvrir Omni en 15 secondes',
+    tabLabel: 'Version rapide · 15 s',
+    eyebrow: 'En un clin d’œil',
+    title: 'Omni en 15 secondes',
     duration: '0:15',
     src: '/demo/omni-teaser-15s.mp4',
     poster: '/demo/omni-teaser-poster.jpg',
     downloadName: 'omni-teaser-15s.mp4',
-    summary: 'Plongée du globe vers Lomé, disponibilité vérifiée à l’instant et avantage garanti au comptoir par QR de transaction.',
+    summary: 'Cherchez près de vous, vérifiez que c’est bien disponible, présentez votre code et repartez avec votre avantage.',
     chapters: [
-      '01 · Index local vivant sur globe haute lisibilité',
-      '02 · Vérification en direct pour votre quantité souhaitée',
-      '03 · Validation caisse & avantage garanti Omni',
+      '01 · Cherchez ce qu’il vous faut autour de vous',
+      '02 · Vérifiez la disponibilité avant de sortir',
+      '03 · Payez moins cher au comptoir avec Omni',
     ],
   },
 };
 
+const SCENE_PRESETS: Array<{ id: ChristmasScenePreset; label: string; icon: typeof Globe2 }> = [
+  { id: 'christmas_hub', label: 'Noël 3D', icon: TreePine },
+  { id: 'globe', label: 'Globe & Lomé', icon: Globe2 },
+  { id: 'dual_qr', label: 'Codes QR', icon: QrCode },
+];
+
 export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
   const [viewMode, setViewMode] = useState<'video' | 'three'>('three');
+  const [preset, setPreset] = useState<ChristmasScenePreset>('christmas_hub');
   const [trackId, setTrackId] = useState<DemoTrackId>('full');
   const track = VIDEO_TRACKS[trackId];
 
@@ -65,7 +72,7 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
       data-sheet="demo"
       role="dialog"
       aria-modal="false"
-      aria-label="Découvrir Omni en 3D et vidéo"
+      aria-label="Joyeux Noël avec Omni en 3D et vidéo"
       onKeyDown={trapDrawerFocus}
     >
       <div className="handle" />
@@ -73,8 +80,8 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
         <div className="menu-head-brand">
           <OmniLogo size={28} />
           <div>
-            <div className="eyebrow">Édition Fêtes · Présentation</div>
-            <h1>Scène 3D & Vidéos de démo</h1>
+            <div className="eyebrow">Joyeux Noël avec Omni</div>
+            <h1>Faites vos achats sans courir</h1>
           </div>
         </div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer">
@@ -82,7 +89,7 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      <div className="demo-mode-tabs" role="tablist" aria-label="Format de démonstration">
+      <div className="demo-mode-tabs" role="tablist" aria-label="Choisir la présentation">
         <button
           type="button"
           role="tab"
@@ -90,7 +97,7 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
           className={viewMode === 'three' ? 'demo-tab on' : 'demo-tab'}
           onClick={() => setViewMode('three')}
         >
-          <Globe2 size={14} /> Scène 3D interactive
+          <TreePine size={14} /> Scène de Noël 3D
         </button>
         <button
           type="button"
@@ -99,15 +106,32 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
           className={viewMode === 'video' ? 'demo-tab on' : 'demo-tab'}
           onClick={() => setViewMode('video')}
         >
-          <Film size={14} /> Vidéos de démo
+          <Film size={14} /> Vidéos
         </button>
       </div>
 
       {viewMode === 'three' ? (
         <div className="demo-panel mt-10">
-          <OmniThreeScene />
-          <p className="tiny muted mt-8">
-            Faites glisser pour orbiter autour du globe haute lisibilité sur fond blanc, zoomez vers le Togo et inspectez l’Eye-Pin 3D posé sur Lomé et ses liaisons régionales.
+          <div className="demo-three-stage">
+            <OmniChristmasCanvas preset={preset} festiveLevel="full" />
+          </div>
+          <div className="demo-track-pills mt-8" role="group" aria-label="Changer de scène 3D">
+            {SCENE_PRESETS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={preset === item.id ? 'demo-track-btn on' : 'demo-track-btn'}
+                  onClick={() => setPreset(item.id)}
+                >
+                  <Icon size={13} /> {item.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="tiny muted mt-6">
+            Omni vous souhaite un très joyeux Noël. Faites glisser l’image pour tourner le sapin, le globe et nos codes QR.
           </p>
         </div>
       ) : (
@@ -159,7 +183,7 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
                 href={track.src}
                 download={track.downloadName}
               >
-                <Download size={14} /> Télécharger la vidéo
+                <Download size={14} /> Enregistrer la vidéo
               </a>
             </div>
           </div>

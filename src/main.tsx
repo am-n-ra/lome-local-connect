@@ -13,9 +13,6 @@ if ('serviceWorker' in navigator) {
   }, { once: true });
 }
 
-// Une promesse rejetée non gérée n'arrête pas l'app, mais elle reste un défaut :
-// on la journalise (corrélation Sentry/logs) au lieu de la laisser silencieuse.
-// Le rendu, lui, est couvert par AppErrorBoundary.
 window.addEventListener('unhandledrejection', (event) => {
   console.error('[omni] unhandled promise rejection', event.reason);
 });

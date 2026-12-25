@@ -1,13 +1,16 @@
 {
-  "name": "Omni · Graphe vivant du commerce réel",
+  "id": "omni-pwa",
+  "name": "Omni · Joyeux Noël",
   "short_name": "Omni",
   "lang": "fr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#F4F5F6",
-  "theme_color": "#0B0C0E",
-  "description": "Savoir instantanément qui a exactement ce que vous cherchez, en quelle quantité, maintenant, avec Code Omni unique.",
+  "orientation": "portrait-primary",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0B0E0D",
+  "categories": ["shopping", "business", "navigation"],
+  "description": "Trouvez près de vous ce qui est disponible maintenant et payez moins cher au comptoir.",
   "icons": [
     {
       "src": "/pwa-icon-192.png",

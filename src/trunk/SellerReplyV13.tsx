@@ -94,21 +94,21 @@ export function SellerReplyV13({ onClose }: SellerReplyV13Props) {
     <section className="sheet h-mid" data-sheet="seller-reply" role="region" aria-label="Répondre aux demandes">
       <div className="handle" />
       <div className="sheet-head">
-        <div><div className="eyebrow">Espace vendeur · Temps réel</div><h1>Répondre aux demandes</h1></div>
+        <div><div className="eyebrow">Clients en attente</div><h1>Répondre aux demandes</h1></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
       <div className="avail-honest-box mt-8">
         <div>
-          <strong>Fiabilité à l’instant</strong>
-          <span>Une réponse manuelle reste confirmée 15 min pour la quantité exacte demandée. Le suivi Pro prépare la réponse automatisée sans jamais gonfler votre stock.</span>
+          <strong>Un client prêt à venir</strong>
+          <span>Dites-lui simplement ce que vous avez en stock maintenant pour qu’il se déplace chez vous. Votre réponse reste valable 15 minutes.</span>
         </div>
-        <span className="ai-ready-pill">Prêt assistant Pro</span>
+        <span className="ai-ready-pill">En direct</span>
       </div>
       {error && <p className="sheet-alert" role="alert">{error}</p>}
       {toast && <p className="sheet-notice" role="status">{toast}</p>}
       {busy && <p className="tiny muted mt-6">Envoi en cours…</p>}
       {queue.length === 0 && !busy && (
-        <p className="sub mt-8">Aucune demande en attente. Dès qu’un acheteur vérifie la disponibilité d’un article chez vous, sa demande apparaît ici en direct.</p>
+        <p className="sub mt-8">Tout est calme pour le moment. Dès qu’un client demande un article chez vous, sa demande s’affiche ici.</p>
       )}
       <div className="cat-list">
         {queue.map((request) => {

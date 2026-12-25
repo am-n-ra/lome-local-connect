@@ -105,37 +105,37 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
                 <div className="wm-center"><OmniLogo size={28} animated /></div>
               </div>
               <div className="wm-ticker">
-                <span className="wm-pill live"><i /> Édition Fêtes · Lomé</span>
-                <span className="wm-pill code">OMN-4821 · −10 % comptoir</span>
+                <span className="wm-pill live"><i /> Joyeux Noël · Lomé</span>
+                <span className="wm-pill code">OMN-4821 · −10 % au comptoir</span>
               </div>
             </div>
             <div className="welcome-hero-head">
               <div>
-                <div className="holiday-pill-badge mb-4">Spécial Fêtes · Disponibilité vérifiée à l’instant</div>
-                <b className="welcome-hero-title">Tout ce qui existe près de vous, vérifié sur carte.</b>
-                <p className="guide-note">Commerces fixes, particuliers et vendeurs ambulants réunis dans un seul index vivant.</p>
+                <div className="holiday-pill-badge mb-4">Joyeux Noël ! Omni vous souhaite de belles fêtes</div>
+                <b className="welcome-hero-title">Fini les déplacements pour rien.</b>
+                <p className="guide-note">Cherchez ce qu’il vous faut autour de vous, vérifiez que c’est dispo maintenant et économisez directement au comptoir.</p>
               </div>
             </div>
             <div className="welcome-pillar-list">
               <div className="welcome-pillar">
                 <Search size={15} />
                 <div>
-                  <b>Trouvez sans connaître la ville</b>
-                  <span>Un repas de fête, une pièce auto, un téléphone ou un service à quelques rues.</span>
+                  <b>Trouvez vite, même si vous ne connaissez pas le quartier</b>
+                  <span>Cadeaux, repas de fête, pièces auto, téléphone ou service à quelques rues.</span>
                 </div>
               </div>
               <div className="welcome-pillar">
                 <ShieldCheck size={15} />
                 <div>
-                  <b>Évitez les déplacements inutiles</b>
-                  <span>Vérifiez l’ouverture et la disponibilité réelle pour votre quantité exacte avant de sortir.</span>
+                  <b>Ne sortez qu’une fois sûr</b>
+                  <span>Le vendeur vous confirme que votre article et votre quantité sont bien là avant votre départ.</span>
                 </div>
               </div>
               <div className="welcome-pillar">
                 <QrCode size={15} />
                 <div>
-                  <b>Économisez par QR tracé</b>
-                  <span>QR d’Entité pour découvrir le lieu, QR de Transaction et code OMN pour payer moins au comptoir.</span>
+                  <b>Payez moins cher au comptoir</b>
+                  <span>Montrez votre code QR Omni à la caisse et profitez immédiatement de votre remise.</span>
                 </div>
               </div>
             </div>
@@ -150,7 +150,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
             </button>
             {onOpenDemo && (
               <button className="btn ghost sm" type="button" onClick={onOpenDemo}>
-                <Film size={14} /> Voir la vidéo & la scène 3D
+                <Film size={14} /> Voir la scène de Noël 3D &amp; la vidéo
               </button>
             )}
             <p className="welcome-skip">Vous pouvez passer : la carte reste disponible.</p>

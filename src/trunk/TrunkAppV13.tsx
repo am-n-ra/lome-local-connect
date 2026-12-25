@@ -3801,10 +3801,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <div className="menu-sections">
             <div className="editorial-banner holiday">
               <div className="editorial-banner-head">
-                <span className="editorial-banner-title">Omni · Édition Fêtes</span>
-                <span className="holiday-pill-badge">Noël &amp; Fin d’année</span>
+                <span className="editorial-banner-title">Joyeux Noël avec Omni</span>
+                <span className="holiday-pill-badge">Belles fêtes</span>
               </div>
-              <p className="tiny muted">Disponibilité exacte avant déplacement, double QR clair et reprise garantie sans annulation.</p>
+              <p className="tiny muted">Trouvez près de vous ce qui est dispo maintenant et profitez d’une remise au comptoir.</p>
             </div>
 
             {!sessionUser && (
@@ -3845,7 +3845,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
 
             {sessionUser && role === 'admin' && (
               <div className="menu-section">
-                <div className="menu-section-label">Gouvernance équipe</div>
+                <div className="menu-section-label">Espace équipe</div>
                 <div className="menugrid">
                   <button className="menuitem" type="button" onClick={() => setSheet('admin')}>
                     <span className="mi"><ShieldCheck size={15} /></span>
@@ -3906,7 +3906,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 {(shouldOfferInstall(installState) || !isNativeApp()) && (
                   <button className="menuitem" type="button" onClick={openInstall}>
                     <span className="mi"><Smartphone size={15} /></span>
-                    <span><b>{shouldOfferInstall(installState) ? 'Installer Omni / APK' : 'Application Android (APK)'}</b><small>{installPlatform === 'ios-safari' ? 'ajouter sur iPhone / iPad' : 'installation rapide ou APK direct'}</small></span>
+                    <span><b>{shouldOfferInstall(installState) ? 'Mettre Omni sur mon écran' : 'Omni sur téléphone'}</b><small>{installPlatform === 'ios-safari' ? 'ajouter sur iPhone / iPad' : 'ouvrir en un geste depuis l’accueil'}</small></span>
                     <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                   </button>
                 )}
@@ -4107,17 +4107,17 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <div className="cardbox mt-8">
             <div className="inline-row-between">
               <div>
-                <div className="eyebrow">Mobile Android</div>
-                <b>Application & Paquet APK</b>
+                <div className="eyebrow">Toujours à portée de main</div>
+                <b>Gardez Omni sur votre téléphone</b>
               </div>
-              <span className="status ok">Vérifié</span>
+              <span className="status ok">Gratuit</span>
             </div>
             <p className="tiny muted mt-4">
-              Paquet officiel : <b>online.sparkafrika.omni</b> · mode hors ligne intégré pour explorer le cache local et présenter votre Code Omni.
+              Ouvrez Omni en un geste comme une vraie app, recevez vos réponses plus vite et retrouvez votre code de réduction même sans réseau.
             </p>
             <div className="btnrow mt-8">
-              <button className="btn ok sm" type="button" onClick={() => void runInstall()}><Download size={14} /> Installer maintenant</button>
-              <button className="btn ghost sm" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>Sécurité & données</button>
+              <button className="btn ok sm" type="button" onClick={() => void runInstall()}><Download size={14} /> Ajouter maintenant</button>
+              <button className="btn ghost sm" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>Confidentialité</button>
             </div>
           </div>
           {installPlatform === 'android' && (
@@ -4908,7 +4908,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </Suspense>
       )}
       {sheet === 'demo' && (
-        <Suspense fallback={<SkeletonDetail />}>
+        <Suspense fallback={<section className="sheet h-mid demo-sheet" data-sheet="demo" aria-busy="true"><div className="handle" /><SkeletonDetail /></section>}>
           <DemoShowcaseSheet onClose={() => setSheet('menu')} />
         </Suspense>
       )}
