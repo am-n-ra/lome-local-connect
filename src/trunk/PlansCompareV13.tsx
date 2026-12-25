@@ -24,7 +24,7 @@ const SELLER_ROWS: PlanRow[] = [
   { label: 'Offres publiées', free: `${FREE_OFFER_LIMIT} max`, pro: 'Illimitées', explain: `Publiez jusqu’à ${FREE_OFFER_LIMIT} offres par lieu en gratuit, sans plafond en Pro.` },
   { label: 'Emplacements (lieux)', free: '1 inclus', pro: 'Additionnels', explain: 'Le premier lieu est inclus. Ajoutez d’autres succursales selon vos besoins.' },
   { label: 'Disponibilité en direct', free: 'Manuelle', pro: 'Automatique', explain: 'Manuelle : vous confirmez sous 15 min. Automatique : Omni répond depuis votre stock alloué et prépare le relais assistant Pro.' },
-  { label: 'Avantage Omni par offre', free: 'Paramétrable', pro: 'Paramétrable', explain: 'Chaque offre inclut un avantage (-1 % à -30 %) débloqué via Code/QR de Transaction Omni.' },
+  { label: 'Avantage Omni par offre', free: 'Paramétrable', pro: 'Paramétrable', explain: 'Chaque offre porte une remise (-1 % à -30 %) débloquée par le code de commande Omni, en retrait ou en livraison.' },
   { label: 'Analytics & suivi', free: 'Essentiel', pro: 'Complet', explain: 'Demandes reçues, temps de réponse, ventes validées par Code Omni et impact de vos remises.' },
   { label: 'Campagnes sponsorisées', free: 'Non', pro: '✓', explain: 'Mettez une offre ou un lieu en avant avec l’étiquette claire « Sponsorisé ».' },
   { label: 'Bonus confiance 20 $', free: '✓', pro: '✓', explain: 'Crédité après 3 ventes qualifiantes auprès d’acheteurs distincts.' },
@@ -37,7 +37,7 @@ export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: 
     <div className="cardbox mt-10">
       <div className="editorial-banner holiday mt-0">
         <div className="editorial-banner-head">
-          <span className="holiday-pill-badge">{role === 'buyer' ? 'Acheteur · Édition Fêtes' : 'Vendeur · Édition Fêtes'}</span>
+          <span className="holiday-pill-badge">{role === 'buyer' ? 'Acheteur · Noël' : 'Vendeur · Noël'}</span>
           {role === 'seller' && <span className="ai-ready-pill">Option annuelle · {annualSellerProPriceLabel(currency)}</span>}
           {role === 'buyer' && <span className="gold-pill-badge">Zéro pub en Pro</span>}
         </div>

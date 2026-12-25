@@ -292,7 +292,7 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
           {isSignup && (
             <div className="auth-value-card">
               <div className="editorial-banner-head mb-6">
-                <span className="holiday-pill-badge">Édition Fêtes</span>
+                <span className="holiday-pill-badge">Belles fêtes</span>
                 <span className="gold-pill-badge">Zéro frais cachés</span>
               </div>
               <div className="auth-value-row">

@@ -63,7 +63,7 @@ export function TransactionReceiptV13({ summary, onClose }: {
           <span className="mono-code tiny">{ref}</span>
         </div>
         <div className="editorial-banner-title">Remise appliquée et stock mis à jour</div>
-        <p className="tiny">Ce reçu figé atteste le passage du QR de Transaction et compte pour les paliers de confiance.</p>
+        <p className="tiny">Ce reçu confirme votre commande Omni, votre remise et la mise à jour du stock.</p>
       </div>
       <div className="receipt-card mt-8">
         <div className="kv"><span>Reçu</span><b className="receipt-ref mono-code">{ref}</b></div>

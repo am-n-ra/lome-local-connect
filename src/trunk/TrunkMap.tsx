@@ -829,7 +829,7 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     };
     const handleCanvasLeave = () => {
       pointerInside.current = false;
-      if (cameraMode.current === 'resting_globe' || cameraMode.current === 'manual_navigation') scheduleSettledResume();
+      if (cameraMode.current === 'resting_globe') scheduleSettledResume();
     };
     canvasContainer.addEventListener('mouseenter', handleCanvasEnter);
     canvasContainer.addEventListener('mouseleave', handleCanvasLeave);

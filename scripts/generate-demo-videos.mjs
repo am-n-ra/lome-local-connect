@@ -9,8 +9,8 @@
  *   - public/demo/omni-demo-35s.mp4     (1280x720, 30fps, 35s)
  *   - public/demo/omni-demo-poster.jpg
  */
-import { spawn } from 'node:child_process';
-import { readFileSync, mkdirSync, statSync, existsSync } from 'node:fs';
+import { spawn, execFileSync } from 'node:child_process';
+import { readFileSync, mkdirSync, statSync, existsSync, unlinkSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -100,10 +100,57 @@ const FLAKES = Array.from({ length: 58 }, (_, i) => ({
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+const easeOutBack = (t) => {
+  const x = clamp01(t);
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+};
 const easeInOutCubic = (t) => {
   const x = clamp01(t);
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 };
+
+function drawTransitionWipe(t, cutTimes) {
+  for (const ct of cutTimes) {
+    const dt = t - ct;
+    if (dt >= -0.22 && dt <= 0.24) {
+      const p = (dt + 0.22) / 0.46; // 0 -> 1
+      ctx.save();
+      const xCenter = lerp(-360, 1640, easeInOutCubic(p));
+      const bandW = 320;
+      const grad = ctx.createLinearGradient(xCenter - bandW / 2, 0, xCenter + bandW / 2, 0);
+      grad.addColorStop(0, 'rgba(185,28,28,0)');
+      grad.addColorStop(0.32, 'rgba(185,28,28,0.88)');
+      grad.addColorStop(0.55, 'rgba(245,197,66,0.92)');
+      grad.addColorStop(0.76, 'rgba(20,61,48,0.85)');
+      grad.addColorStop(1, 'rgba(20,61,48,0)');
+      ctx.fillStyle = grad;
+      ctx.translate(xCenter, 360);
+      ctx.rotate(-0.22);
+      ctx.fillRect(-bandW / 2, -620, bandW, 1240);
+      ctx.restore();
+      break;
+    }
+  }
+}
+
+function drawSparkBurst(cx, cy, t, period = 3.2) {
+  const u = (t % period) / period;
+  if (u > 0.72) return;
+  const r = 18 + easeOutCubic(u / 0.72) * 110;
+  const alpha = (1 - u / 0.72) * 0.65;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + u * 0.4;
+    ctx.fillStyle = i % 2 === 0 ? '#f5c542' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 function roundRectPath(x, y, w, h, r) {
   ctx.beginPath();
@@ -502,58 +549,68 @@ function drawWarmCard(x, y, w, h, alpha = 1) {
 window.renderTeaserFrame = function(frame, totalFrames) {
   const t = frame / 30;
   const p = frame / (totalFrames - 1);
+  const cuts = [3.2, 7.2, 11.6];
   drawFestiveBg(t);
 
-  if (t < 3.8) {
-    const s = easeInOutCubic(t / 3.8);
-    drawBlackOceanGlobe(890, 390, lerp(200, 260, easeOutCubic(t / 3.8)), lerp(-32, 1.22, s), lerp(18, 6.13, s), t * 0.9);
-    drawMiniPineTree(1150, 565, 1.12, t);
+  if (t < 3.2) {
+    const s = easeInOutCubic(t / 3.2);
+    drawBlackOceanGlobe(890, 390, lerp(195, 268, easeOutCubic(t / 3.2)), lerp(-30, 1.22, s), lerp(18, 6.13, s), t * 1.15);
+    drawMiniPineTree(1152, 565, lerp(0.92, 1.12, easeOutBack(t / 0.85)), t);
     drawGiftBox(1070, 535, 36, '#b91c1c', '#f5c542');
 
-    const fade = easeOutCubic(t / 0.9);
+    const fade = easeOutCubic(t / 0.6);
+    const slideX = lerp(-46, 0, easeOutCubic(t / 0.55));
     ctx.save();
     ctx.globalAlpha = fade;
+    ctx.translate(slideX, 0);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f5c542';
     ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillText('JOYEUX NOËL · OMNI VOUS SOUHAITE DE BELLES FÊTES', 64, 210);
+    ctx.fillText('JOYEUX NOËL · LOMÉ', 64, 206);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 54px Georgia, serif';
-    ctx.fillText('Vos achats de fêtes,', 64, 282);
+    ctx.font = '800 58px Georgia, serif';
+    ctx.fillText('Marre de courir', 64, 282);
     ctx.fillStyle = '#f5c542';
-    ctx.fillText('sans courir partout.', 64, 348);
+    ctx.fillText('pour rien ?', 64, 352);
 
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    ctx.font = '500 20px Inter, system-ui, sans-serif';
-    ctx.fillText('Cadeaux, repas, services : trouvez ce qui est', 64, 412);
-    ctx.fillText('vraiment disponible près de chez vous à Lomé.', 64, 442);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '600 21px Inter, system-ui, sans-serif';
+    ctx.fillText('Trouvez ce qui est vraiment disponible', 64, 418);
+    ctx.fillText('autour de vous, avant de sortir.', 64, 448);
     ctx.restore();
-  } else if (t < 8.2) {
-    const localT = (t - 3.8) / 4.4;
-    drawLomeStreetMap(520, 108, 696, 540, localT);
+  } else if (t < 7.2) {
+    const localT = (t - 3.2) / 4.0;
+    const mapSlide = lerp(60, 0, easeOutCubic(localT * 3.5));
+    ctx.save();
+    ctx.translate(mapSlide, 0);
+    drawLomeStreetMap(520, 108, 696, 540, localT * 1.15);
+    ctx.restore();
 
-    const appear = easeOutCubic(localT * 3);
+    const appear = easeOutCubic(localT * 3.8);
+    const leftSlide = lerp(-42, 0, easeOutCubic(localT * 3.5));
     ctx.save();
     ctx.globalAlpha = appear;
+    ctx.translate(leftSlide, 0);
     ctx.fillStyle = '#f5c542';
     ctx.font = '800 12px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('01 · CHERCHEZ PRÈS DE VOUS', 64, 178);
+    ctx.fillText('01 · STOCK OUVERT AUTOUR DE VOUS', 64, 178);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 42px Georgia, serif';
-    ctx.fillText('Trouvez vite', 64, 232);
-    ctx.fillText('ce qu’il vous faut.', 64, 282);
+    ctx.font = '800 44px Georgia, serif';
+    ctx.fillText('Repérez vite.', 64, 234);
+    ctx.fillStyle = '#f5c542';
+    ctx.fillText('Comparez mieux.', 64, 286);
 
     drawWarmCard(64, 344, 416, 198, appear);
     ctx.fillStyle = '#111614';
-    ctx.font = '800 19px Inter, system-ui, sans-serif';
+    ctx.font = '800 20px Inter, system-ui, sans-serif';
     ctx.fillText('coffret cadeau Noël', 92, 396);
     ctx.fillStyle = '#b91c1c';
-    ctx.font = '700 13.5px Inter, system-ui, sans-serif';
-    ctx.fillText('4 boutiques ouvertes · à moins de 3 km', 92, 426);
+    ctx.font = '700 14px Inter, system-ui, sans-serif';
+    ctx.fillText('4 boutiques ouvertes · < 3 km', 92, 428);
 
-    const chips = ['Dispo maintenant', 'Retrait rapide', 'Offre Noël'];
+    const chips = ['Dispo en direct', 'Retrait / Livraison', '−20 %'];
     let cx = 92;
     for (let i = 0; i < chips.length; i++) {
       ctx.font = '700 12px Inter, system-ui, sans-serif';
@@ -565,33 +622,35 @@ window.renderTeaserFrame = function(frame, totalFrames) {
       cx += cw + 8;
     }
     ctx.restore();
-  } else if (t < 12.2) {
-    const localT = (t - 8.2) / 4.0;
-    const appear = easeOutCubic(localT * 3);
+  } else if (t < 11.6) {
+    const localT = (t - 7.2) / 4.4;
+    const appear = easeOutCubic(localT * 3.8);
     drawLomeStreetMap(64, 118, 560, 520, 1);
 
-    drawWarmCard(664, 118, 552, 520, appear);
+    const cardSlide = lerp(52, 0, easeOutCubic(localT * 3.6));
     ctx.save();
+    ctx.translate(cardSlide, 0);
+    drawWarmCard(664, 118, 552, 520, appear);
     ctx.globalAlpha = appear;
     ctx.fillStyle = '#b91c1c';
     ctx.font = '800 12px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('02 · NE SORTEZ QU’UNE FOIS SÛR', 704, 168);
+    ctx.fillText('02 · UN SEUL CODE POUR TOUTE LA COMMANDE', 704, 168);
 
     ctx.fillStyle = '#111614';
-    ctx.font = '800 31px Georgia, serif';
+    ctx.font = '800 32px Georgia, serif';
     ctx.fillText('Boutique Étoile · Tokoin', 704, 214);
 
     ctx.fillStyle = '#eaf5f1';
-    roundRectPath(704, 236, 128, 28, 999); ctx.fill();
+    roundRectPath(704, 236, 134, 28, 999); ctx.fill();
     ctx.fillStyle = '#143d30';
     ctx.font = '800 12px Inter, system-ui, sans-serif';
-    ctx.fillText('Dispo confirmée', 720, 254);
+    ctx.fillText('Stock réservé', 722, 254);
 
     ctx.fillStyle = '#b91c1c';
-    roundRectPath(842, 236, 112, 28, 999); ctx.fill();
+    roundRectPath(848, 236, 118, 28, 999); ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('−20 % Noël', 862, 254);
+    ctx.fillText('−20 % garanti', 866, 254);
 
     ctx.fillStyle = '#f4f2ec';
     roundRectPath(704, 286, 472, 88, 16); ctx.fill();
@@ -603,55 +662,62 @@ window.renderTeaserFrame = function(frame, totalFrames) {
     ctx.fillText('12 000 F CFA', 726, 352);
     ctx.fillStyle = '#b91c1c';
     ctx.font = '700 13px Inter, system-ui, sans-serif';
-    ctx.fillText('Mis de côté pour vous', 892, 351);
+    ctx.fillText('Retrait ou livraison', 892, 351);
 
     drawQrMatrix(714, 412, 132, '#143d30');
     ctx.fillStyle = '#111614';
     ctx.font = '800 12.5px Inter, system-ui, sans-serif';
-    ctx.fillText('VOTRE CODE REMISE', 878, 434);
+    ctx.fillText('CODE DE COMMANDE', 878, 434);
     ctx.font = '800 32px Inter, system-ui, sans-serif';
     ctx.fillText('OMN-4821', 878, 474);
     ctx.fillStyle = '#143d30';
     ctx.font = '700 14px Inter, system-ui, sans-serif';
-    ctx.fillText('Montrez à la caisse', 878, 506);
+    ctx.fillText('Bloque stock + remise', 878, 506);
     ctx.fillStyle = '#545b57';
     ctx.font = '500 13.5px Inter, system-ui, sans-serif';
-    ctx.fillText('et payez moins cher aussitôt.', 878, 530);
+    ctx.fillText('et suit toute votre commande.', 878, 530);
     ctx.restore();
   } else {
-    const localT = (t - 12.2) / 2.8;
-    const pop = easeOutCubic(localT * 1.8);
+    const localT = (t - 11.6) / 3.4;
+    const pop = easeOutBack(localT * 1.9);
+    drawSparkBurst(640, 232, localT, 1.8);
     drawMiniPineTree(250, 560, 1.35, t);
     drawMiniPineTree(1030, 560, 1.35, t);
     drawGiftBox(310, 520, 42, '#b91c1c', '#f5c542');
     drawGiftBox(925, 522, 40, '#143d30', '#f5c542');
 
     ctx.save();
-    ctx.globalAlpha = pop;
+    ctx.globalAlpha = clamp01(localT * 2.8);
     if (logoImg.complete && logoImg.naturalWidth > 0) {
-      const sz = 104 * lerp(0.86, 1, pop);
-      ctx.drawImage(logoImg, 640 - sz / 2, 175, sz, sz);
+      const sz = 108 * lerp(0.75, 1, pop);
+      ctx.drawImage(logoImg, 640 - sz / 2, 168, sz, sz);
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f5c542';
     ctx.font = '800 14px Inter, system-ui, sans-serif';
     ctx.fillText('OMNI VOUS SOUHAITE DE BELLES FÊTES', 640, 314);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 48px Georgia, serif';
-    ctx.fillText('Joyeux Noël !', 640, 372);
-    ctx.fillStyle = 'rgba(255,255,255,0.84)';
-    ctx.font = '500 20px Inter, system-ui, sans-serif';
-    ctx.fillText('Cherchez près de vous. Payez moins cher au comptoir.', 640, 420);
+    ctx.font = '800 52px Georgia, serif';
+    ctx.fillText('Joyeux Noël !', 640, 374);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillText('Trouvez avant de sortir. Bloquez votre remise.', 640, 424);
 
+    const pulseScale = 1 + Math.sin(localT * 6.5) * 0.028;
+    ctx.save();
+    ctx.translate(640, 490);
+    ctx.scale(pulseScale, pulseScale);
     ctx.fillStyle = '#b91c1c';
-    roundRectPath(455, 466, 370, 48, 999); ctx.fill();
+    roundRectPath(-185, -26, 370, 52, 999); ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 17px Inter, system-ui, sans-serif';
-    ctx.fillText('omni.sparkafrika.online', 640, 496);
+    ctx.font = '800 18px Inter, system-ui, sans-serif';
+    ctx.fillText('omni.sparkafrika.online', 0, 7);
+    ctx.restore();
     ctx.restore();
   }
 
-  drawTopBar('Version rapide · 15 s', 'ÉDITION FÊTES', p);
+  drawTransitionWipe(t, cuts);
+  drawTopBar('15 secondes', 'NOËL · LOMÉ', p);
 };
 
 // =========================================================================
@@ -660,33 +726,36 @@ window.renderTeaserFrame = function(frame, totalFrames) {
 window.renderFullDemoFrame = function(frame, totalFrames) {
   const t = frame / 30;
   const p = frame / (totalFrames - 1);
+  const cuts = [6.2, 14.2, 22.6, 29.5];
   drawFestiveBg(t);
 
-  if (t < 7.0) {
-    const s = easeInOutCubic(t / 7.0);
-    drawBlackOceanGlobe(925, 385, lerp(215, 270, s), lerp(-22, 1.22, s), lerp(16, 6.13, s), t * 0.8);
+  if (t < 6.2) {
+    const s = easeInOutCubic(t / 6.2);
+    drawBlackOceanGlobe(925, 385, lerp(215, 272, s), lerp(-22, 1.22, s), lerp(16, 6.13, s), t * 0.95);
     drawMiniPineTree(1165, 575, 1.05, t);
-    const fade = easeOutCubic(t / 0.9);
+    const fade = easeOutCubic(t / 0.65);
+    const slideX = lerp(-40, 0, easeOutCubic(t / 0.55));
     ctx.save();
     ctx.globalAlpha = fade;
+    ctx.translate(slideX, 0);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f5c542';
     ctx.font = '800 13px Inter, system-ui, sans-serif';
     ctx.fillText('JOYEUX NOËL · LOMÉ EN FÊTES', 64, 152);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 44px Georgia, serif';
+    ctx.font = '800 46px Georgia, serif';
     ctx.fillText('Vos achats de Noël,', 64, 212);
     ctx.fillStyle = '#f5c542';
-    ctx.fillText('sans perdre de temps.', 64, 266);
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fillText('sans courir partout.', 64, 268);
+    ctx.fillStyle = 'rgba(255,255,255,0.84)';
     ctx.font = '500 18.5px Inter, system-ui, sans-serif';
-    ctx.fillText('Boutiques, artisans et voisins : tout ce qui est ouvert autour de vous.', 64, 318);
+    ctx.fillText('Boutiques, artisans et voisins : tout ce qui est ouvert près de vous.', 64, 318);
 
     drawWarmCard(64, 368, 508, 224, fade);
     ctx.fillStyle = '#111614';
     ctx.font = '800 15px Inter, system-ui, sans-serif';
     ctx.fillText('Que cherchez-vous aujourd’hui ?', 92, 410);
-    const isPlace = t > 3.6;
+    const isPlace = t > 3.1;
     ctx.fillStyle = !isPlace ? '#143d30' : '#f4f2ec';
     roundRectPath(92, 432, 212, 40, 999); ctx.fill();
     ctx.fillStyle = isPlace ? '#143d30' : '#f4f2ec';
@@ -700,19 +769,22 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#545b57';
     ctx.font = '600 14px Inter, system-ui, sans-serif';
-    ctx.fillText(isPlace ? 'Adresse exacte · Avis clients · Toutes ses offres de fête' : 'Prix en F CFA · Quantité souhaitée · Tout près de chez vous', 92, 512);
+    ctx.fillText(isPlace ? 'Adresse · Offres ouvertes · Remise garantie' : 'Prix en F CFA · Quantité exacte · Tout près de chez vous', 92, 512);
     ctx.fillStyle = '#b91c1c';
     ctx.font = '700 14px Inter, system-ui, sans-serif';
     ctx.fillText('Fini les allers-retours inutiles pour les fêtes.', 92, 548);
     ctx.restore();
-    drawTopBar('01 · Joyeux Noël', 'DÉMO 35 S', p);
-  } else if (t < 15.0) {
-    const localT = (t - 7.0) / 8.0;
-    const appear = easeOutCubic(localT * 3);
-    drawLomeStreetMap(64, 118, 520, 520, localT * 1.4);
+    drawTransitionWipe(t, cuts);
+    drawTopBar('01 · Cherchez', '35 SECONDES', p);
+  } else if (t < 14.2) {
+    const localT = (t - 6.2) / 8.0;
+    const appear = easeOutCubic(localT * 3.5);
+    const slideX = lerp(48, 0, easeOutCubic(localT * 3.2));
+    drawLomeStreetMap(64, 118, 520, 520, localT * 1.45);
 
-    drawWarmCard(620, 118, 596, 520, appear);
     ctx.save();
+    ctx.translate(slideX, 0);
+    drawWarmCard(620, 118, 596, 520, appear);
     ctx.globalAlpha = appear;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#b91c1c';
@@ -723,7 +795,7 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
     ctx.fillText('Une seule demande.', 660, 212);
     ctx.fillText('Des vraies réponses.', 660, 250);
 
-    const progressFill = easeOutCubic(clamp01(localT * 1.4));
+    const progressFill = easeOutCubic(clamp01(localT * 1.5));
     ctx.fillStyle = '#f4f2ec';
     roundRectPath(660, 282, 516, 16, 8); ctx.fill();
     ctx.fillStyle = '#143d30';
@@ -733,14 +805,14 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
     ctx.fillText(Math.max(1, Math.round(progressFill * 12)) + ' boutiques près de vous ont reçu votre demande', 660, 326);
 
     const rows = [
-      { name: 'Boutique Étoile · Tokoin', status: 'Dispo maintenant · prêt au comptoir', price: '12 000 F', discount: '−20 % Noël', delay: 0.14 },
-      { name: 'Pâtisserie Soleil', status: 'Prêt dans 20 minutes', price: '9 500 F', discount: '−15 % Fêtes', delay: 0.36 },
-      { name: 'Cadeaux Express · Bè', status: '3 coffrets disponibles', price: '14 000 F', discount: '−10 % Omni', delay: 0.56 },
+      { name: 'Boutique Étoile · Tokoin', status: 'Dispo maintenant · retrait ou livraison', price: '12 000 F', discount: '−20 % Noël', delay: 0.12 },
+      { name: 'Pâtisserie Soleil', status: 'Prêt dans 20 minutes', price: '9 500 F', discount: '−15 % Fêtes', delay: 0.34 },
+      { name: 'Cadeaux Express · Bè', status: '3 coffrets disponibles', price: '14 000 F', discount: '−10 % Omni', delay: 0.54 },
     ];
     rows.forEach((r, idx) => {
-      const rp = easeOutCubic((localT - r.delay) * 3);
+      const rp = easeOutCubic((localT - r.delay) * 3.4);
       if (rp <= 0.02) return;
-      const ry = 356 + idx * 82;
+      const ry = 356 + idx * 82 + lerp(18, 0, rp);
       ctx.save();
       ctx.globalAlpha = appear * rp;
       ctx.fillStyle = '#f4f2ec';
@@ -762,23 +834,28 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
       ctx.restore();
     });
     ctx.restore();
-    drawTopBar('02 · Plusieurs boutiques', 'DÉMO 35 S', p);
-  } else if (t < 23.0) {
-    const localT = (t - 15.0) / 8.0;
-    const appear = easeOutCubic(localT * 3);
-    drawWarmCard(64, 114, 1152, 530, appear);
+    drawTransitionWipe(t, cuts);
+    drawTopBar('02 · Comparez', '35 SECONDES', p);
+  } else if (t < 22.6) {
+    const localT = (t - 14.2) / 8.4;
+    const appear = easeOutCubic(localT * 3.5);
+    const scalePop = lerp(0.95, 1, easeOutCubic(localT * 3.2));
     ctx.save();
+    ctx.translate(640, 380);
+    ctx.scale(scalePop, scalePop);
+    ctx.translate(-640, -380);
+    drawWarmCard(64, 114, 1152, 530, appear);
     ctx.globalAlpha = appear;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#b91c1c';
     ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillText('03 · DISCUTEZ & PROFITEZ DE VOTRE REMISE', 108, 166);
+    ctx.fillText('03 · UN CODE QUI SUIT TOUTE LA COMMANDE', 108, 166);
     ctx.fillStyle = '#111614';
     ctx.font = '800 34px Georgia, serif';
     ctx.fillText('Tout est confirmé avant votre départ.', 108, 212);
 
-    const steps = ['Votre demande', 'Oui du vendeur', 'Chat & OMN-4821', 'Remise caisse'];
-    const activeIdx = Math.min(3, Math.floor(localT * 4.2));
+    const steps = ['Votre demande', 'Oui du vendeur', 'Chat & OMN-4821', 'Remise bloquée'];
+    const activeIdx = Math.min(3, Math.floor(localT * 4.4));
     steps.forEach((st, i) => {
       const sx = 108 + i * 265;
       ctx.fillStyle = i <= activeIdx ? '#143d30' : '#ece9e2';
@@ -794,7 +871,7 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
     ctx.font = '800 14px Inter, system-ui, sans-serif';
     ctx.fillText('Chat direct avec la boutique', 134, 348);
 
-    const msg1 = easeOutCubic(localT * 3);
+    const msg1 = easeOutCubic(localT * 3.4);
     if (msg1 > 0.05) {
       ctx.font = '500 14px Inter, system-ui, sans-serif';
       ctx.fillStyle = '#143d30';
@@ -802,7 +879,7 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
       ctx.fillStyle = '#ffffff';
       ctx.fillText('Bonjour, vous avez encore 2 coffrets ce soir ?', 152, 403);
     }
-    const msg2 = easeOutCubic((localT - 0.25) * 3);
+    const msg2 = easeOutCubic((localT - 0.24) * 3.4);
     if (msg2 > 0.05) {
       ctx.font = '600 14px Inter, system-ui, sans-serif';
       ctx.fillStyle = '#ffffff';
@@ -810,55 +887,58 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
       ctx.lineWidth = 1;
       roundRectPath(154, 442, 448, 56, 14); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#111614';
-      ctx.fillText('Oui ! Je les mets de côté. Montrez votre code !', 174, 475);
+      ctx.fillText('Oui ! Réservés pour vous. Retrait ou livraison !', 174, 475);
     }
     ctx.fillStyle = '#143d30';
     ctx.font = '700 13px Inter, system-ui, sans-serif';
-    ctx.fillText('Numéro & itinéraire affichés dès que c’est prêt', 134, 558);
+    ctx.fillText('Contact & itinéraire ouverts dès confirmation', 134, 558);
 
     ctx.fillStyle = '#0e2c22';
     roundRectPath(664, 314, 508, 286, 18); ctx.fill();
     drawQrMatrix(704, 358, 174, '#111614');
     ctx.fillStyle = '#f5c542';
     ctx.font = '800 12.5px Inter, system-ui, sans-serif';
-    ctx.fillText('VOTRE CODE DE NOËL', 924, 378);
+    ctx.fillText('VOTRE CODE DE COMMANDE', 924, 378);
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 34px Inter, system-ui, sans-serif';
     ctx.fillText('OMN-4821', 924, 422);
     ctx.fillStyle = '#e5eae7';
     ctx.font = '500 14.5px Inter, system-ui, sans-serif';
-    ctx.fillText('−20 % appliqué au comptoir', 924, 464);
-    ctx.fillText('Espèces ou Mobile Money', 924, 488);
-    ctx.fillStyle = localT > 0.65 ? '#1e8e6e' : '#b91c1c';
+    ctx.fillText('Stock réservé + remise −20 %', 924, 464);
+    ctx.fillText('Retrait ou livraison', 924, 488);
+    ctx.fillStyle = localT > 0.62 ? '#1e8e6e' : '#b91c1c';
     roundRectPath(924, 520, 212, 40, 999); ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 14px Inter, system-ui, sans-serif';
-    ctx.fillText(localT > 0.65 ? '✓ Remise validée !' : 'À montrer à la caisse', 948, 545);
+    ctx.fillText(localT > 0.62 ? '✓ Commande validée !' : 'Suit toute la commande', 944, 545);
     ctx.restore();
-    drawTopBar('03 · Chat & Code QR', 'DÉMO 35 S', p);
+    drawTransitionWipe(t, cuts);
+    drawTopBar('03 · Chat & Code', '35 SECONDES', p);
   } else if (t < 29.5) {
-    const localT = (t - 23.0) / 6.5;
-    const appear = easeOutCubic(localT * 3);
-    drawWarmCard(64, 114, 1152, 530, appear);
+    const localT = (t - 22.6) / 6.9;
+    const appear = easeOutCubic(localT * 3.5);
+    const slideY = lerp(28, 0, easeOutCubic(localT * 3.2));
     ctx.save();
+    ctx.translate(0, slideY);
+    drawWarmCard(64, 114, 1152, 530, appear);
     ctx.globalAlpha = appear;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#143d30';
     ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillText('04 · CONFIANCE & VENDRE PLUS PENDANT LES FÊTES', 108, 166);
+    ctx.fillText('04 · VENDRE & ACHETER PLUS SEREINEMENT', 108, 166);
     ctx.fillStyle = '#111614';
     ctx.font = '800 34px Georgia, serif';
     ctx.fillText('Acheteurs et vendeurs gagnent ensemble.', 108, 212);
 
     const benefits = [
       ['1', 'Pour les acheteurs', 'Vous ne sortez que lorsque le vendeur dit oui.'],
-      ['2', 'Remises garanties', 'Chaque code Omni débloque un prix plus doux au comptoir.'],
-      ['3', 'Pour les vendeurs', 'Recevez des clients déjà prêts à acheter près de chez vous.'],
+      ['2', 'Remises garanties', 'Votre code Omni bloque votre avantage en retrait ou livraison.'],
+      ['3', 'Pour les vendeurs', 'Recevez des clients déjà prêts à commander près de chez vous.'],
       ['4', 'Zéro commission cachée', 'Encaissez en espèces ou Mobile Money comme d’habitude.'],
     ];
     benefits.forEach((tr, idx) => {
       const ty = 262 + idx * 80;
-      const reached = idx <= Math.min(3, Math.floor(localT * 4.5));
+      const reached = idx <= Math.min(3, Math.floor(localT * 4.6));
       ctx.fillStyle = reached ? '#eaf5f1' : '#f4f2ec';
       roundRectPath(108, ty, 560, 66, 14); ctx.fill();
       ctx.fillStyle = reached ? '#143d30' : '#b91c1c';
@@ -894,19 +974,23 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
     ctx.fillText('directement depuis votre', 736, 482);
     ctx.fillText('téléphone.', 736, 506);
     ctx.restore();
-    drawTopBar('04 · Pour tous', 'DÉMO 35 S', p);
+    drawTransitionWipe(t, cuts);
+    drawTopBar('04 · Pour tous', '35 SECONDES', p);
   } else {
     const localT = (t - 29.5) / 5.5;
+    drawSparkBurst(640, 224, localT, 2.2);
     drawMiniPineTree(230, 565, 1.4, t);
     drawMiniPineTree(1050, 565, 1.4, t);
     drawGiftBox(295, 525, 44, '#b91c1c', '#f5c542');
     drawGiftBox(940, 528, 42, '#143d30', '#f5c542');
 
-    const fade = easeOutCubic(localT * 2.2);
+    const fade = easeOutCubic(localT * 2.4);
+    const pop = easeOutBack(localT * 1.9);
     ctx.save();
     ctx.globalAlpha = fade;
     if (logoImg.complete && logoImg.naturalWidth > 0) {
-      ctx.drawImage(logoImg, 586, 148, 108, 108);
+      const sz = 110 * lerp(0.78, 1, pop);
+      ctx.drawImage(logoImg, 640 - sz / 2, 148, sz, sz);
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f5c542';
@@ -915,33 +999,37 @@ window.renderFullDemoFrame = function(frame, totalFrames) {
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 50px Georgia, serif';
     ctx.fillText('Joyeux Noël avec Omni', 640, 366);
-    ctx.fillStyle = 'rgba(255,255,255,0.84)';
-    ctx.font = '500 20px Inter, system-ui, sans-serif';
-    ctx.fillText('Plus de temps pour ceux que vous aimez. Moins de temps à chercher.', 640, 420);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillText('Plus de temps pour vos proches. Moins de temps à chercher.', 640, 420);
 
+    const pulseScale = 1 + Math.sin(localT * 5.8) * 0.024;
+    ctx.save();
+    ctx.translate(640, 501);
+    ctx.scale(pulseScale, pulseScale);
     ctx.fillStyle = '#b91c1c';
-    roundRectPath(450, 474, 380, 54, 999); ctx.fill();
+    roundRectPath(-190, -27, 380, 54, 999); ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 18px Inter, system-ui, sans-serif';
-    ctx.fillText('omni.sparkafrika.online', 640, 507);
+    ctx.fillText('omni.sparkafrika.online', 0, 7);
     ctx.restore();
-    drawTopBar('05 · Joyeux Noël', 'DÉMO 35 S', p);
+    ctx.restore();
+    drawTransitionWipe(t, cuts);
+    drawTopBar('05 · Joyeux Noël', '35 SECONDES', p);
   }
 };
 </script>
 </body>
 </html>`;
 
-async function encodeVideo({ page, fnName, durationSec, fps, outMp4, outPoster, posterSec }) {
+async function encodeVideo({ page, fnName, durationSec, fps, outMp4, outPoster, posterSec, cuts }) {
   const totalFrames = Math.round(durationSec * fps);
   const posterFrame = Math.round(posterSec * fps);
   console.log(`Rendering ${outMp4} (${totalFrames} frames @ ${fps}fps)...`);
 
-  // Warm gentle festive music-box major chord progression (C4-E4-G4 / F4-A4-C5 / G4-B4-D5)
-  const audioExpr =
-    `aevalsrc='(0.025*sin(2*PI*261.63*t)+0.018*sin(2*PI*329.63*t)+0.016*sin(2*PI*392.00*t))*exp(-mod(t,3.0)*1.3)+` +
-    `(0.020*sin(2*PI*523.25*t))*exp(-mod(t+1.5,3.0)*2.8)':s=44100:d=${durationSec},` +
-    `afade=t=in:st=0:d=0.9,afade=t=out:st=${Math.max(0.5, durationSec - 1.4)}:d=1.3`;
+  const tmpWav = `${outMp4}.tmp.wav`;
+  console.log(`Synthesizing holiday soundtrack -> ${tmpWav}`);
+  execFileSync('python3', [resolve(ROOT, 'scripts/generate-audio.py'), tmpWav, String(durationSec), cuts.join(',')], { stdio: 'inherit' });
 
   const ffmpegArgs = [
     '-y',
@@ -949,8 +1037,7 @@ async function encodeVideo({ page, fnName, durationSec, fps, outMp4, outPoster, 
     '-vcodec', 'mjpeg',
     '-r', String(fps),
     '-i', 'pipe:0',
-    '-f', 'lavfi',
-    '-i', audioExpr,
+    '-i', tmpWav,
     '-map', '0:v:0',
     '-map', '1:a:0',
     '-c:v', 'libx264',
@@ -960,7 +1047,7 @@ async function encodeVideo({ page, fnName, durationSec, fps, outMp4, outPoster, 
     '-pix_fmt', 'yuv420p',
     '-crf', '22',
     '-c:a', 'aac',
-    '-b:a', '96k',
+    '-b:a', '128k',
     '-movflags', '+faststart',
     '-shortest',
     outMp4,
@@ -979,24 +1066,28 @@ async function encodeVideo({ page, fnName, durationSec, fps, outMp4, outPoster, 
     });
   });
 
-  for (let frame = 0; frame < totalFrames; frame++) {
-    const b64 = await page.evaluate(
-      ({ fn, f, tot }) => {
-        window[fn](f, tot);
-        return document.getElementById('c').toDataURL('image/jpeg', 0.9).slice(23);
-      },
-      { fn: fnName, f: frame, tot: totalFrames },
-    );
-    const buf = Buffer.from(b64, 'base64');
-    if (frame === posterFrame) {
-      await writeFile(outPoster, buf);
+  try {
+    for (let frame = 0; frame < totalFrames; frame++) {
+      const b64 = await page.evaluate(
+        ({ fn, f, tot }) => {
+          window[fn](f, tot);
+          return document.getElementById('c').toDataURL('image/jpeg', 0.9).slice(23);
+        },
+        { fn: fnName, f: frame, tot: totalFrames },
+      );
+      const buf = Buffer.from(b64, 'base64');
+      if (frame === posterFrame) {
+        await writeFile(outPoster, buf);
+      }
+      if (!ff.stdin.write(buf)) {
+        await new Promise((r) => ff.stdin.once('drain', r));
+      }
     }
-    if (!ff.stdin.write(buf)) {
-      await new Promise((r) => ff.stdin.once('drain', r));
-    }
+    ff.stdin.end();
+    await ffDone;
+  } finally {
+    if (existsSync(tmpWav)) unlinkSync(tmpWav);
   }
-  ff.stdin.end();
-  await ffDone;
   const stats = statSync(outMp4);
   console.log(`Done: ${outMp4} (${(stats.size / (1024 * 1024)).toFixed(2)} MB) + ${outPoster}`);
 }
@@ -1021,6 +1112,7 @@ try {
     outMp4: resolve(OUT_DIR, 'omni-teaser-15s.mp4'),
     outPoster: resolve(OUT_DIR, 'omni-teaser-poster.jpg'),
     posterSec: 1.8,
+    cuts: [3.2, 7.2, 11.6],
   });
 
   await encodeVideo({
@@ -1031,6 +1123,7 @@ try {
     outMp4: resolve(OUT_DIR, 'omni-demo-35s.mp4'),
     outPoster: resolve(OUT_DIR, 'omni-demo-poster.jpg'),
     posterSec: 18.5,
+    cuts: [6.2, 14.2, 22.6, 29.5],
   });
 } finally {
   await browser.close();

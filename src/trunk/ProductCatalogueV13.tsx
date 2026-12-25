@@ -109,7 +109,7 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
       {error && <p className="sheet-alert" role="alert">{error}</p>}
       <div className="editorial-banner holiday mt-8">
         <div>
-          <span className="holiday-pill-badge">Catalogue · Édition Fêtes</span>
+          <span className="holiday-pill-badge">Catalogue · Noël</span>
           <h3>{OMNI_DISCOUNT_MODEL.headline}</h3>
           <p>{OMNI_DISCOUNT_MODEL.summary}</p>
         </div>

@@ -420,20 +420,20 @@ export function evaluateInstantAvailabilityVerdict(input: {
 
 export const QR_ROLE_DEFINITIONS = {
   entity: {
-    title: 'QR d’Entité (Vitrine & Comptoir)',
-    badge: 'QR permanent',
-    summary: 'Affiché en boutique ou sur le stand : prouve votre passage sur place, ouvre les offres et remises du lieu et lance une intention d’achat.',
+    title: 'QR du lieu',
+    badge: 'Affiché sur place',
+    summary: 'Scannez-le pour voir les articles disponibles ici et les remises en cours.',
   },
   transaction: {
-    title: 'QR de Transaction & Code Express',
+    title: 'Code & QR de commande',
     badge: 'Usage unique · OMN-XXXX',
-    summary: 'Présenté par l’acheteur à la caisse : déduit le stock à l’instant, applique la remise Omni garantie et valide la vente traçable.',
+    summary: 'Votre code suit toute la commande : il réserve le stock, garantit votre remise et valide la vente (retrait ou livraison).',
   },
 } as const;
 
 export const OMNI_DISCOUNT_MODEL = {
-  headline: 'Pourquoi chaque offre porte une remise comptoir Omni',
-  summary: 'Proposer un avantage comptoir (-1 % à -30 %) donne à l’acheteur une raison concrète de présenter son QR de Transaction plutôt que de payer sans trace. Chaque scan met à jour votre stock réel et construit vos paliers de confiance 0 à 4.',
+  headline: 'Votre avantage avec votre code Omni',
+  summary: 'Passez par votre code de commande pour bloquer votre article et profiter de la remise affichée (jusqu’à −30 % selon l’offre), en retrait ou en livraison.',
 } as const;
 
 export const HOLIDAY_SEARCH_PRESETS: readonly { label: string; query: string }[] = [

@@ -1,8 +1,8 @@
 import { FormEvent, type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, Camera, CheckCircle2, ChevronRight, Clock3,
-  Compass, Download, Film, History, Home, Inbox, LogOut, MapPin, Menu, Mic, Navigation, PackageSearch, Plus, QrCode, RefreshCw, ScanLine, Search, Share, ShieldCheck,
-  Smartphone, Store,
+  ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, Camera, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3,
+  Compass, Download, Film, History, Home, Inbox, LogOut, MapPin, Menu, Mic, PackageSearch, Plus, QrCode, RefreshCw, RotateCcw, ScanLine, Search, Share, ShieldCheck,
+  SlidersHorizontal, Smartphone, Store,
   Star, Trash2, User, Wallet, WifiOff, X,
 } from 'lucide-react';
 import { authClient, getAuthToken } from '../auth';
@@ -84,7 +84,7 @@ import { resolveUserCurrency, formatMoney, type ResolvedCurrency } from '../doma
 import { planPriceLabel, localPlanPriceLabel, annualSellerProPriceLabel } from '../domain/plan-labels';
 import { normalizeTogoPhone, phoneDeclarationLabel, whatsappDeclareLink } from '../domain/phone';
 import { shouldRenderAdSlot } from '../domain/ads';
-import { calibrateBulkCredits, evaluateInstantAvailabilityVerdict, HOLIDAY_SEARCH_PRESETS, OMNI_DISCOUNT_MODEL, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
+import { calibrateBulkCredits, evaluateInstantAvailabilityVerdict, HOLIDAY_SEARCH_PRESETS } from '../domain/omni-core-rules';
 import { isNativeApp } from '../platform/capacitor-bridge';
 import { OmniLogo } from './OmniLogo';
 import { AdSlotCard } from './AdSlotCard';
@@ -206,6 +206,7 @@ export function TrunkAppV13() {
   const [query, setQuery] = useState('');
   const [searchedTerm, setSearchedTerm] = useState('');
   const [constraintsOpen, setConstraintsOpen] = useState(false);
+  const [desktopFiltersOpen, setDesktopFiltersOpen] = useState(false);
   // D-CON-1/2 — switches + set thresholds, not a flat chip set.
   const [searchConstraints, setSearchConstraints] = useState<SearchConstraints>(emptyConstraints);
   const [budgetDraft, setBudgetDraft] = useState('');
@@ -2580,6 +2581,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
 
   const handleSubmitSearch = (event: FormEvent) => {
     event.preventDefault();
+    setDesktopFiltersOpen(false);
     const trimmed = query.trim();
     if (!trimmed) return;
     // BRANCH-4 — D-05 : chercher est une DEMANDE Omni, elle exige un compte. On retient la
@@ -2970,6 +2972,36 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <button className="btn ghost sm search-submit-btn" type="submit" aria-label="Rechercher"><ArrowRight size={15} /></button>
             </div>
           </div>
+          {desktop && !(role === 'buyer' && searchLevel === 'entity') && (
+            <div className="desktop-filter-bar-actions">
+              <button
+                type="button"
+                className={`desktop-filters-toggle${desktopFiltersOpen || activeConstraintCount(searchConstraints) > 0 ? ' active' : ''}`}
+                aria-expanded={desktopFiltersOpen}
+                aria-controls="omni-constraints-panel"
+                onClick={() => setDesktopFiltersOpen((open) => !open)}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>Filtres</span>
+                {activeConstraintCount(searchConstraints) > 0 && (
+                  <span className="desktop-filters-count tabular">{activeConstraintCount(searchConstraints)}</span>
+                )}
+                {desktopFiltersOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+              </button>
+              {(() => {
+                const applied = summarizeActiveChips(searchConstraints, (minor) => formatMoney(minor, userCurrency.currency));
+                if (applied.length === 0) return null;
+                return (
+                  <div className="desktop-active-summary" role="status" aria-label="Filtres actifs">
+                    {applied.slice(0, 3).map((label) => (
+                      <span key={label} className="desktop-active-chip">{label}</span>
+                    ))}
+                    {applied.length > 3 && <span className="desktop-active-chip muted">+{applied.length - 3}</span>}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
           {!desktop && role === 'buyer' && searchLevel !== 'entity' && (
             <div className="holiday-presets-row" role="group" aria-label="Idées Fêtes de fin d’année">
               <span className="holiday-pill-badge">Fêtes</span>
@@ -2995,8 +3027,24 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               ))}
             </div>
           )}
-          {constraintsOpen && !(role === 'buyer' && searchLevel === 'entity') && (
-            <div className="constraint-zone">
+          {((desktop ? desktopFiltersOpen : constraintsOpen)) && !(role === 'buyer' && searchLevel === 'entity') && (
+            <div id="omni-constraints-panel" className={`constraint-zone${desktop ? ' desktop-popover' : ''}`}>
+              {desktop && (
+                <div className="desktop-popover-head">
+                  <div>
+                    <b className="desktop-popover-title">Affiner votre recherche</b>
+                    <span className="tiny muted block">Choisissez vos critères avant de lancer.</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="sheet-close"
+                    aria-label="Fermer les filtres"
+                    onClick={() => setDesktopFiltersOpen(false)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
               {role === 'buyer' ? (
                 <>
                   {/* D-CON-5 — three explicit families. A switch is checked; a threshold is set. */}
@@ -3068,8 +3116,43 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               {(() => {
                 const applied = summarizeActiveChips(searchConstraints, (minor) => formatMoney(minor, userCurrency.currency));
                 if (applied.length === 0) return null;
-                return <p className="tiny muted mt-4" role="status">Appliqué: {applied.join(' · ')}</p>;
+                return <p className="tiny muted mt-4" role="status">Appliqué : {applied.join(' · ')}</p>;
               })()}
+              {desktop && (
+                <div className="desktop-popover-foot">
+                  <button
+                    type="button"
+                    className="btn ghost sm btn-auto"
+                    disabled={activeConstraintCount(searchConstraints) === 0}
+                    onClick={() => {
+                      setSearchConstraints(emptyConstraints());
+                      setBudgetDraft('');
+                      setQuantityDraft('');
+                    }}
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    <span>Réinitialiser</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm btn-auto"
+                    onClick={() => {
+                      setDesktopFiltersOpen(false);
+                      if (query.trim()) {
+                        if (!sessionUser) {
+                          setPendingAction({ kind: 'search', returnTo: 'search', query: query.trim(), level: searchLevel });
+                          setAuthMode('signup');
+                          setSheet('auth');
+                          return;
+                        }
+                        void runSearch(query.trim(), currentSearchOptions());
+                      }
+                    }}
+                  >
+                    <span>{query.trim() ? 'Appliquer & chercher' : 'Terminer'}</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
           {mediaHint && <p className="tiny muted search-media-banner" role="status">{mediaHint}</p>}
@@ -3395,7 +3478,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-mid" data-sheet="qr" role="dialog" aria-modal="true" aria-label="Scanner un QR">
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Scanner un QR Omni</div><h1>{qrTarget === 'entity' ? 'QR d’Entité (vitrine)' : 'QR du lieu sur la carte'}</h1></div>
+            <div><div className="eyebrow">Scanner un QR Omni</div><h1>{qrTarget === 'entity' ? 'QR du lieu' : 'QR du lieu sur la carte'}</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           {qrError && <p className="sheet-alert" role="alert">{qrError}</p>}
@@ -3499,18 +3582,19 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     </div>
                   );
                 })()}
-                <div className="qr-dual-grid">
-                  <div className="qr-role-card">
-                    <b>{QR_ROLE_DEFINITIONS.entity.title}</b>
-                    <span className="gold-pill-badge">{QR_ROLE_DEFINITIONS.entity.badge}</span>
-                    <p>{QR_ROLE_DEFINITIONS.entity.summary}</p>
-                  </div>
-                  <div className="qr-role-card tx">
-                    <b>{QR_ROLE_DEFINITIONS.transaction.title}</b>
-                    <span className="status ok">{QR_ROLE_DEFINITIONS.transaction.badge}</span>
-                    <p>{QR_ROLE_DEFINITIONS.transaction.summary}</p>
-                  </div>
-                </div>
+                {(() => {
+                  const facBenefit = entityBenefitLabel(selectedFacility.products);
+                  if (!facBenefit) return null;
+                  return (
+                    <div className="editorial-banner holiday" data-testid="facility-benefit">
+                      <div className="editorial-banner-head">
+                        <span className="editorial-banner-title">Remise avec votre code Omni</span>
+                        <span className="holiday-pill-badge">{facBenefit}</span>
+                      </div>
+                      <p className="tiny muted">Sélectionnez un article ci-dessous pour vérifier le stock et réserver votre remise, en retrait ou en livraison.</p>
+                    </div>
+                  );
+                })()}
                 </>
               )}
               {(sharedListings && sharedListings.length > 0 || selectedFacility.products.some((p) => p.uniquenessKind === 'piece_unique')) && (
@@ -3575,21 +3659,6 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     </div>
                     {sharedReclaimMsg && <p className="sheet-notice" role="status">{sharedReclaimMsg}</p>}
                   </div>
-                </div>
-              )}
-              {buyerControlsVisible && selectedFacility.latitude != null && selectedFacility.longitude != null && (
-                <div className="cardbox mt-8">
-                  <div className="kv"><span>Localisation</span><b className="tabular">{selectedFacility.latitude.toFixed(5)}, {selectedFacility.longitude.toFixed(5)}</b></div>
-                  <button
-                    className="btn mt-8 w-full"
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    title="Choisissez d’abord cette offre (intention d’achat) pour charger l’itinéraire."
-                  >
-                    <Navigation size={15} /> Itinéraire vers ce vendeur
-                  </button>
-                  <p className="tiny muted text-center mt-6">Requis : votre intention d’achat via « Demander la disponibilité » ci-dessous. L’itinéraire et le contact direct se débloquent dès confirmation.</p>
                 </div>
               )}
               {isOwnFacility && (
@@ -3680,8 +3749,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                       })();
                     }
                   }}>Demander la disponibilité (<span id="selCount">{facProductSel.length}</span>)</button>
-                  <button className="btn ghost sm mt-7" type="button" onClick={() => setCarts((current) => clearFacilityCart(current, selectedFacility.id))}>Vider le panier</button>
-                  <p className="tiny muted text-center mt-8">{facProductSel.length === 0 ? 'Sélectionnez d’abord un produit ci-dessus : le bouton s’activera.' : 'Contact vendeur & chat débloqués après intention d’achat.'}</p>
+                  {facProductSel.length > 0 && (
+                    <button className="btn ghost sm mt-7" type="button" onClick={() => setCarts((current) => clearFacilityCart(current, selectedFacility.id))}>Vider la sélection</button>
+                  )}
+                  <p className="tiny muted text-center mt-6">{facProductSel.length === 0 ? 'Touchez un article ci-dessus pour vérifier son stock.' : 'Contact, itinéraire et code de remise débloqués dès confirmation.'}</p>
+                </div>
+              )}
+              {buyerControlsVisible && selectedFacility.latitude != null && selectedFacility.longitude != null && (
+                <div className="cardbox mt-8">
+                  <div className="kv"><span>Position</span><b className="tabular">{selectedFacility.latitude.toFixed(4)}, {selectedFacility.longitude.toFixed(4)}</b></div>
+                  <p className="tiny muted mt-4">L’itinéraire et le contact direct s’ouvrent dès confirmation du vendeur.</p>
                 </div>
               )}
             </div>
@@ -3730,21 +3807,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <span className="editorial-banner-title">Vos avantages Omni ici</span>
                   <span className="holiday-pill-badge">{benefit}</span>
                 </div>
-                <p className="tiny muted">{OMNI_DISCOUNT_MODEL.summary}</p>
+                <p className="tiny muted">Commandez avec votre code Omni pour réserver l’article et profiter de la remise, en retrait ou en livraison.</p>
               </div>
             );
           })()}
-
-          <div className="qr-dual-grid">
-            <div className="qr-role-card">
-              <b>{QR_ROLE_DEFINITIONS.entity.title}</b>
-              <p>{QR_ROLE_DEFINITIONS.entity.summary}</p>
-            </div>
-            <div className="qr-role-card tx">
-              <b>{QR_ROLE_DEFINITIONS.transaction.title}</b>
-              <p>{QR_ROLE_DEFINITIONS.transaction.summary}</p>
-            </div>
-          </div>
 
           {selectedEntity.offers.length === 0 ? (
             <div className="list-card-modern mt-10">
@@ -3847,7 +3913,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <span className="editorial-banner-title">Joyeux Noël avec Omni</span>
                 <span className="holiday-pill-badge">Belles fêtes</span>
               </div>
-              <p className="tiny muted">Trouvez près de vous ce qui est dispo maintenant et profitez d’une remise au comptoir.</p>
+              <p className="tiny muted">Trouvez près de vous ce qui est dispo maintenant et bloquez votre remise (retrait ou livraison).</p>
             </div>
 
             {!sessionUser && (
@@ -3965,7 +4031,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
                   <span className="mi"><Film size={15} /></span>
-                  <span><b>Vidéos de Noël &amp; 3D</b><small>démo des fêtes et scène interactive</small></span>
+                  <span><b>Vidéos de Noël &amp; 3D</b><small>formats 15 s et 35 s + scène interactive</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>

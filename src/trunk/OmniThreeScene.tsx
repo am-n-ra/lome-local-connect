@@ -52,7 +52,7 @@ export function OmniThreeScene() {
     <div className="omni3d-viewport" role="region" aria-label="Scène 3D interactive Omni">
       <div ref={mountRef} className="omni3d-canvas-host" />
       <div className="omni3d-hud-top">
-        <span className="omni3d-badge">Vue 3D · Édition Fêtes</span>
+        <span className="omni3d-badge">Vue 3D · Noël</span>
         <button
           type="button"
           className="omni3d-dock-toggle"

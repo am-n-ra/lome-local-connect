@@ -186,7 +186,7 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
       </div>
       <p className="qrscan-foot">
         <ShieldCheck size={14} aria-hidden="true" />
-        <span>Le scan valide ce passage unique en caisse, applique la remise Omni et déduit le stock. (Distinct du QR vitrine d’entité.)</span>
+        <span>Valide la commande unique, applique la remise Omni et met à jour votre stock (retrait ou livraison). Distinct du QR affiché sur place.</span>
       </p>
     </section>
   );

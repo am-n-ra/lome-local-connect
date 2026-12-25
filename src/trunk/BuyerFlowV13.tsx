@@ -413,7 +413,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           <div className="auth-value-card">
             <div className="auth-value-row">
               <MessageSquare size={15} />
-              <span><b>Tout est prêt :</b> vous accédez tout de suite au contact, à l’itinéraire, au chat et à votre code de remise au comptoir.</span>
+              <span><b>Tout est prêt :</b> contact, itinéraire, chat et code unique qui suit toute votre commande et sa remise.</span>
             </div>
           </div>
           <button className="btn" type="button" disabled={busy} onClick={() => void createIntent()}>

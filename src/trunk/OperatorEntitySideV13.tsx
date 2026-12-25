@@ -66,7 +66,7 @@ export function OperatorEntitySideV13({ visitId, onBack }: Props) {
           <span className="gold-pill-badge">Dossier terrain</span>
           <span className="ai-ready-pill">Lecture seule</span>
         </div>
-        <p className="tiny muted">Vérifiez la cohérence entre le QR d’Entité affiché en boutique et ce que voit le vendeur.</p>
+        <p className="tiny muted">Vérifiez que le QR du lieu affiché sur place correspond bien à la fiche du vendeur.</p>
       </div>
       {state === 'loading' && <Skeleton variant="kv" count={3} />}
       {state === 'error' && (

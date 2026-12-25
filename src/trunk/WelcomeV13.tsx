@@ -108,7 +108,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
               <div>
                 <div className="holiday-pill-badge mb-4">Joyeux Noël ! Omni vous souhaite de belles fêtes</div>
                 <b className="welcome-hero-title">Fini les déplacements pour rien.</b>
-                <p className="guide-note">Cherchez ce qu’il vous faut autour de vous, vérifiez que c’est dispo maintenant et économisez directement au comptoir.</p>
+                <p className="guide-note">Cherchez ce qu’il vous faut autour de vous, vérifiez que c’est dispo maintenant et bloquez votre remise en retrait ou en livraison.</p>
               </div>
             </div>
             <div className="welcome-pillar-list">
@@ -129,8 +129,8 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
               <div className="welcome-pillar">
                 <QrCode size={15} />
                 <div>
-                  <b>Payez moins cher au comptoir</b>
-                  <span>Montrez votre code QR Omni à la caisse et profitez immédiatement de votre remise.</span>
+                  <b>Remise garantie sur toute la commande</b>
+                  <span>Votre code Omni réserve le stock, suit la commande (retrait ou livraison) et débloque votre remise.</span>
                 </div>
               </div>
             </div>

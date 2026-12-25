@@ -51,7 +51,7 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
     intro: "Ce qu'Omni fait, et ce qu'Omni ne fait pas.",
     rows: [
       ['Omni met en relation', 'Omni montre où une offre existe, garantit un avantage via le Code Omni et trace la transaction par QR.'],
-      ['Double QR (Entité / Caisse)', 'Le QR d’Entité ouvre la vitrine et prouve la présence sur place ; le QR de Transaction (OMN-XXXX) est à usage unique pour déduire le stock et appliquer la remise en caisse.'],
+      ['Double QR (Lieu / Commande)', 'Le QR du lieu ouvre la vitrine et les remises en cours ; le code de commande (OMN-XXXX) est à usage unique et suit toute la transaction (stock réservé, remise garantie, retrait ou livraison).'],
       ['Omni n’est pas le vendeur', 'Le vendeur est responsable de ce qu’il publie : prix, disponibilité, mandat et légalité du bien.'],
       ['Actifs partagés', 'Plusieurs annonceurs peuvent publier sur un même bien (propriétaire vérifié prioritaire, démarcheur mandaté ou annonceur déclaré).'],
       ['Pas de livraison', 'Omni n’exécute pas la livraison et n’est pas un service de transport.'],
@@ -131,7 +131,7 @@ export function LegalSheetV13({ initialSection = 'confidentialite', onClose }: L
 
       <div className="editorial-banner holiday mt-8">
         <div className="editorial-banner-head">
-          <span className="holiday-pill-badge">Cadre légal · Édition Fêtes</span>
+          <span className="holiday-pill-badge">Cadre légal</span>
           <span className="gold-pill-badge">Loi Togo 2019-014</span>
         </div>
         <div className="legal-pilot-banner" role="note">

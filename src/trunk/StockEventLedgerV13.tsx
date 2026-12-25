@@ -40,7 +40,7 @@ export function StockEventLedgerV13({ productId, onClose }: StockEventLedgerV13P
           <span className="status gray">Lecture seule</span>
           <span className="ai-ready-pill">Suivi stock en direct</span>
         </div>
-        <p className="tiny muted">Chaque validation de QR de Transaction déduit le stock alloué et nourrit l’indicateur instantané.</p>
+        <p className="tiny muted">Chaque commande validée par code Omni met automatiquement à jour votre stock disponible.</p>
       </div>
       {loading && <Skeleton variant="kv" count={3} />}
       {!loading && events.length === 0 && <p className="sub">Aucun événement de stock pour ce produit.</p>}

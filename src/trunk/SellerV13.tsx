@@ -814,7 +814,7 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
           <div className="cardbox mt-9">
             <div className="inline-row-between">
               <div>
-                <b className="tiny block">Retrouver un Code / QR de Transaction</b>
+                <b className="tiny block">Valider un code de commande Omni</b>
                 <span className="tiny muted">{QR_ROLE_DEFINITIONS.transaction.summary}</span>
               </div>
               <span className="status ok mono-code">OMN-XXXX</span>

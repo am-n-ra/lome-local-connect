@@ -485,7 +485,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
         <>
           <div className="editorial-banner holiday mt-8">
             <div className="editorial-banner-head">
-              <span className="holiday-pill-badge">Console · Édition Fêtes</span>
+              <span className="holiday-pill-badge">Console · Noël</span>
               <span className="gold-pill-badge">k-anonymat ≥ {dataGraph?.kThreshold ?? 5}</span>
             </div>
             <div className="editorial-banner-title">Pilotage qualité, confiance &amp; modération</div>
@@ -729,7 +729,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
                   <strong>Discipline terrain &amp; double QR</strong>
                   <span className="gold-pill-badge">Terrain Lomé</span>
                 </div>
-                <p className="avail-honest-copy">Les opérateurs vérifient sur place l’affichage du QR d’Entité en vitrine et la séparation avec le QR de Transaction en caisse, sans modifier les paliers directement.</p>
+                <p className="avail-honest-copy">Les opérateurs vérifient sur place l’affichage du QR du lieu et le bon usage du code de commande (retrait ou livraison), sans modifier les paliers directement.</p>
               </div>
               <AdminImportConsole />
             </>

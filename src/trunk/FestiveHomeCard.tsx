@@ -9,7 +9,7 @@ const OmniChristmasCanvas = lazy(() =>
 const PRESETS: Array<{ id: ChristmasScenePreset; label: string; icon: typeof TreePine; line: string }> = [
   { id: 'christmas_hub', label: 'Noël', icon: TreePine, line: 'Faites vos achats de fêtes sans courir partout.' },
   { id: 'globe', label: 'Lomé', icon: Globe2, line: 'Repérez autour de vous ce qui est ouvert maintenant.' },
-  { id: 'dual_qr', label: '2 QR', icon: QrCode, line: 'Un QR pour le lieu, un QR pour votre remise caisse.' },
+  { id: 'dual_qr', label: '2 QR', icon: QrCode, line: 'Un QR pour le lieu, un code pour toute votre commande et sa remise.' },
 ];
 
 type Props = {
