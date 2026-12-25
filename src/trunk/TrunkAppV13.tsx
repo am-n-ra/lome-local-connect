@@ -63,6 +63,8 @@ const PublicQrScannerSheet = lazy(() => import('../components/ui/PublicQrScanner
 const SellerQrScannerSheet = lazy(() => import('./SellerQrScannerSheet').then((m) => ({ default: m.SellerQrScannerSheet })));
 const LegalSheetV13 = lazy(() => import('./LegalSheetV13').then((m) => ({ default: m.LegalSheetV13 })));
 const DemoShowcaseSheet = lazy(() => import('./DemoShowcaseSheet').then((m) => ({ default: m.DemoShowcaseSheet })));
+const OmniChristmasCanvas = lazy(() => import('../omni2027/OmniChristmasCanvas').then((m) => ({ default: m.OmniChristmasCanvas })));
+import { FestiveHomeCard } from './FestiveHomeCard';
 import { WelcomeV13 } from './WelcomeV13';
 import { HowItWorksBody } from './HowItWorksV13';
 import { MapSpotlightV13, MAP_SPOTLIGHT_STORAGE_KEY } from './MapSpotlightV13';
@@ -123,6 +125,10 @@ function statusLabel(requestStatus: string): string {
 }
 
 const LOME = [1.22, 6.13] as const;
+
+const MENU_FAMILY_SHEETS = new Set<string>([
+  'menu', 'account', 'home', 'wallet', 'plans', 'saved', 'auth', 'legal', 'demo', 'install', 'notifs', 'how-it-works', 'welcome', 'tour',
+]);
 
 // S-06 — libellés de l'échelle d'existence : source UNIQUE (`EXISTENCE_LEVELS`),
 // alignée sur les mots verrouillés par le Seed et la maquette (Disponibilité vivante /
@@ -255,7 +261,9 @@ export function TrunkAppV13() {
   const [qrManualCode, setQrManualCode] = useState('');
   // S1b: which public QR the 'qr' sheet targets — the historic facility one, or the in-store entity one.
   const [qrTarget, setQrTarget] = useState<'facility' | 'entity'>('facility');
+  const [qrGuide3dOpen, setQrGuide3dOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>('none');
+  const [leftContext, setLeftContext] = useState<'none' | 'results' | 'facility'>('none');
   // BRANCH-3 — garde retour (swipe gauche / bouton Android) : tant qu'une surface est
   // ouverte, une entrée sentinelle est empilée et un retour la consomme. Déclarés ici (et
   // non plus bas) car l'effet de retour d'un paiement EXTERNE (BRANCH-4) doit pouvoir
@@ -2789,8 +2797,22 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     [results.length, orderedResults, facilities, mapFilter],
   );
 
+  useEffect(() => {
+    if (sheet === 'results') {
+      setLeftContext('results');
+    } else if (sheet === 'facility') {
+      setLeftContext('facility');
+    } else if (sheet === 'none' || sheet === 'search' || sheet === 'seller' || sheet === 'admin' || sheet === 'op-side') {
+      setLeftContext('none');
+    }
+  }, [sheet]);
+
+  const showMenuOnRight =
+    MENU_FAMILY_SHEETS.has(sheet) &&
+    ((leftContext === 'results' && results.length > 0) || (leftContext === 'facility' && Boolean(selectedFacility)));
+
   return (
-    <div className="omni-v13-stage" data-role={role} data-map-state={mapState} data-sheet={sheet} ref={stageRef} onPointerDown={sheetDrag.onPointerDown} onPointerMove={sheetDrag.onPointerMove} onPointerUp={sheetDrag.onPointerUp} onPointerCancel={sheetDrag.onPointerUp}>
+    <div className="omni-v13-stage" data-role={role} data-map-state={mapState} data-sheet={sheet} data-left-occupied={showMenuOnRight ? 'true' : 'false'} ref={stageRef} onPointerDown={sheetDrag.onPointerDown} onPointerMove={sheetDrag.onPointerMove} onPointerUp={sheetDrag.onPointerUp} onPointerCancel={sheetDrag.onPointerUp}>
       <section className="mapbase" aria-label="Carte Omni">
         <Suspense fallback={<div role="status">Chargement de la carte…</div>}>
           <TrunkMap
@@ -2830,6 +2852,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         )}
       </section>
       <FestiveSnowOverlay />
+      {role === 'buyer' && (sheet === 'none' || sheet === 'search') && !spotlightOpen && (
+        <FestiveHomeCard desktop={desktop} onOpenVideo={() => setSheet('demo')} />
+      )}
       {mapState === 'error' && <div className="map-legend" role="alert"><span>{error}</span></div>}
       {mapState === 'empty' && <div className="map-legend" role="status"><span>Aucun lieu dans cette vue.</span></div>}
       {mapState === 'ready' && mapFilter !== 'tout' && visibleFacilities.length === 0 && (
@@ -3050,7 +3075,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {mediaHint && <p className="tiny muted search-media-banner" role="status">{mediaHint}</p>}
         </form>
       )}
-      {(sheet === 'results') && (
+      {(sheet === 'results' || (desktop && showMenuOnRight && leftContext === 'results')) && (
         <section className="sheet h-auto" data-sheet="results" role="region" aria-label="Résultats">
           <div className="handle" />
           {searchLevel === 'entity' && (
@@ -3389,9 +3414,27 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               Saisir le code
             </button>
           </div>
+          <div className="qr-dual-explainer mt-10">
+            <button
+              type="button"
+              className="btn ghost sm"
+              onClick={() => setQrGuide3dOpen((open) => !open)}
+              aria-expanded={qrGuide3dOpen}
+            >
+              <QrCode size={14} aria-hidden="true" />
+              <span>{qrGuide3dOpen ? 'Masquer la vue 3D des 2 QR' : 'Voir en 3D la différence entre les 2 QR'}</span>
+            </button>
+            {qrGuide3dOpen && (
+              <div className="qr-3d-stage mt-8">
+                <Suspense fallback={<div className="festive-home-loading" role="status">Vue 3D…</div>}>
+                  <OmniChristmasCanvas preset="dual_qr" festiveLevel="subtle" />
+                </Suspense>
+              </div>
+            )}
+          </div>
         </section>
       )}
-      {sheet === 'facility' && (
+      {(sheet === 'facility' || (desktop && showMenuOnRight && leftContext === 'facility')) && (
         <section className="sheet h-full" data-sheet="facility" role="region" aria-label="Facilité">
           <div className="handle" />
           <div className="sheet-head">
@@ -3795,7 +3838,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <h1>Tout Omni, depuis ici</h1>
               </div>
             </div>
-            <button type="button" className="sheet-close" onClick={() => setSheet('none')} aria-label="Fermer"><X size={15} /></button>
+            <button type="button" className="sheet-close" onClick={() => setSheet(showMenuOnRight ? leftContext : 'none')} aria-label="Fermer"><X size={15} /></button>
           </div>
 
           <div className="menu-sections">
@@ -3922,7 +3965,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
                   <span className="mi"><Film size={15} /></span>
-                  <span><b>Découvrir en vidéo & 3D</b><small>scène interactive et démo complète</small></span>
+                  <span><b>Vidéos de Noël &amp; 3D</b><small>démo des fêtes et scène interactive</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>

@@ -314,7 +314,8 @@ body{background:#ffffff;padding:0}
 .mapbase .filterrail{top:26px;left:16px;max-width:calc(100% - 32px)}
 .sheet[data-sheet="results"] .hgrid .hcard{flex:none;width:100%;scroll-snap-align:none}
 .sheet[data-sheet="results"] .btnrow{margin-top:14px}
-.sheet[data-sheet="menu"],.sheet[data-sheet="account"],.sheet[data-sheet="home"],.sheet[data-sheet="wallet"],.sheet[data-sheet="plans"],.sheet[data-sheet="saved"],.sheet[data-sheet="auth"],.sheet[data-sheet="seller"],.sheet[data-sheet="products"],.sheet[data-sheet="stockevent"],.sheet[data-sheet="company"],.sheet[data-sheet="claim"],.sheet[data-sheet="admin"],.sheet[data-sheet="legal"],.sheet[data-sheet="tour"],.sheet[data-sheet="op-side"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);transform:translateX(0);z-index:22;background:var(--bg);opacity:1;animation:none!important;padding:18px 22px 26px;overflow-y:auto}
+.sheet[data-sheet="seller"],.sheet[data-sheet="products"],.sheet[data-sheet="stockevent"],.sheet[data-sheet="company"],.sheet[data-sheet="claim"],.sheet[data-sheet="admin"],.sheet[data-sheet="op-side"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);transform:translateX(0);z-index:22;background:var(--bg);opacity:1;animation:none!important;padding:18px 22px 26px;overflow-y:auto}
+.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="menu"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="account"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="home"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="wallet"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="plans"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="saved"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="auth"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="legal"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="demo"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="install"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="notifs"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="how-it-works"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="welcome"],.omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="tour"]{left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);transform:translateX(0);z-index:22;background:var(--bg);opacity:1;animation:none!important;padding:18px 22px 26px;overflow-y:auto}
 .sheet,.sheet>*{animation:none!important}
 }
 
@@ -941,9 +942,6 @@ body{background:#ffffff;padding:0}
   .omni-v13-stage .sheet[data-sheet="seller-reply"],
   .omni-v13-stage .sheet[data-sheet="seller-qr"],
   .omni-v13-stage .sheet[data-sheet="tile-place"],
-  .omni-v13-stage .sheet[data-sheet="legal"],
-  .omni-v13-stage .sheet[data-sheet="demo"],
-  .omni-v13-stage .sheet[data-sheet="tour"],
   .omni-v13-stage .sheet[data-sheet="op-side"],
   .omni-v13-stage .sheet[data-sheet="admin"],
   .omni-v13-stage .sheet[data-sheet="seller"],
@@ -951,12 +949,20 @@ body{background:#ffffff;padding:0}
   .omni-v13-stage .sheet[data-sheet="offers"],
   .omni-v13-stage .sheet[data-sheet="company"],
   .omni-v13-stage .sheet[data-sheet="stockevent"],
-  .omni-v13-stage .sheet[data-sheet="account"],
-  .omni-v13-stage .sheet[data-sheet="wallet"],
-  .omni-v13-stage .sheet[data-sheet="plans"],
-  .omni-v13-stage .sheet[data-sheet="saved"],
-  .omni-v13-stage .sheet[data-sheet="home"],
-  .omni-v13-stage .sheet[data-sheet="menu"]{
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="legal"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="demo"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="tour"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="account"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="wallet"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="plans"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="saved"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="home"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="auth"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="install"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="notifs"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="how-it-works"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="welcome"],
+  .omni-v13-stage[data-left-occupied="true"] .sheet[data-sheet="menu"]{
     left:auto;right:0;top:76px;bottom:0;width:min(440px,92vw);height:auto;max-height:none;
     border:0;border-left:1px solid var(--line);border-radius:0;box-shadow:-18px 0 44px rgba(15,15,15,.14);
     padding:18px 22px 26px;transform:none!important;z-index:22;background:var(--bg);opacity:1;overflow-y:auto
@@ -1091,3 +1097,49 @@ body{background:#ffffff;padding:0}
 .sk-shimmer::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(15,15,15,.045),transparent);transform:translateX(-100%);animation:skShimmer 1.3s var(--ease) infinite}
 @keyframes skShimmer{100%{transform:translateX(100%)}}
 @media (prefers-reduced-motion: reduce){.sk-shimmer::after{animation:none;display:none}}
+
+/* Floating Festive 3D Card (surfaces Christmas 3D, Lomé globe & Dual QR right on the map) */
+.festive-home-card{position:absolute;z-index:12;left:80px;bottom:44px;width:274px;padding:12px;border-radius:18px;background:rgba(255,255,255,.96);border:1px solid var(--line);box-shadow:var(--sh-lg);backdrop-filter:blur(12px);display:grid;gap:8px}
+.festive-home-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.festive-home-min{width:28px;height:28px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink-soft);display:grid;place-items:center;cursor:pointer;transition:color .15s var(--ease),border-color .15s var(--ease)}
+.festive-home-min:hover{color:var(--ink);border-color:var(--ink)}
+.festive-home-stage{width:100%;height:180px;border-radius:13px;overflow:hidden;border:1px solid var(--line);background:var(--bg);position:relative}
+.festive-home-loading{width:100%;height:100%;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--ink-soft);background:var(--panel)}
+.festive-home-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.festive-home-tab{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:30px;padding:0 6px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink-soft);font-size:10.5px;font-weight:800;white-space:nowrap;transition:background .15s var(--ease),color .15s var(--ease),border-color .15s var(--ease)}
+.festive-home-tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.festive-home-copy{font-size:11.5px;line-height:1.38;color:var(--ink-soft)}
+.festive-home-cta{min-height:34px;font-size:11.5px;background:var(--holiday);color:#fff}
+.festive-home-cta:hover{background:#991b1b}
+
+.festive-pill-fab{position:absolute;z-index:12;left:80px;bottom:44px;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-radius:999px;background:var(--holiday);color:#fff;font-size:11.5px;font-weight:800;box-shadow:var(--sh-md);transition:transform .15s var(--ease),background .15s var(--ease)}
+.festive-pill-fab:hover{background:#991b1b;transform:translateY(-1px)}
+
+.welcome-3d-stage{width:100%;height:190px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--bg);position:relative}
+.qr-dual-explainer{display:grid;gap:4px}
+.qr-3d-stage{width:100%;height:200px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--bg);position:relative}
+
+@media (max-width:1039px){
+  .festive-pill-fab{left:auto;right:12px;bottom:calc(var(--safe-bottom,14px) + 74px);min-height:40px}
+  .festive-home-card{left:12px;right:12px;width:auto;bottom:calc(var(--safe-bottom,14px) + 74px);max-width:320px;margin-left:auto}
+}
+
+/* Desktop: when menu-family sheets sit on the left (no offers/entity open), shift map cleanly right so nothing overlaps */
+@media (min-width:1040px){
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="menu"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="account"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="home"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="wallet"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="plans"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="saved"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="auth"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="legal"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="demo"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="install"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="notifs"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="how-it-works"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="welcome"] .mapbase,
+  .omni-v13-stage[data-left-occupied="false"][data-sheet="tour"] .mapbase{
+    left:410px;top:76px;right:0
+  }
+}

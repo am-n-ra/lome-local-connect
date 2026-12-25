@@ -19,37 +19,38 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
   summary: string;
   chapters: string[];
 }> = {
-  full: {
-    id: 'full',
-    tabLabel: 'Voir la démo · 35 s',
-    eyebrow: 'En images',
-    title: 'Comment trouver sans courir partout',
-    duration: '0:35',
-    src: '/demo/omni-demo-35s.mp4',
-    poster: '/demo/omni-demo-poster.jpg',
-    downloadName: 'omni-demo-35s.mp4',
-    summary: 'Regardez comment Omni vous trouve ce qu’il vous faut près de chez vous, confirme le stock avant votre départ et vous fait payer moins cher au comptoir.',
-    chapters: [
-      '01 · Repérez en un regard les lieux près de vous',
-      '02 · Demandez à plusieurs vendeurs d’un seul coup',
-      '03 · Recevez une vraie confirmation et votre code de réduction',
-      '04 · Montrez votre QR à la caisse et économisez',
-    ],
-  },
   teaser: {
     id: 'teaser',
     tabLabel: 'Version rapide · 15 s',
-    eyebrow: 'En un clin d’œil',
-    title: 'Omni en 15 secondes',
+    eyebrow: 'Joyeux Noël avec Omni',
+    title: 'Vos achats de fêtes, sans courir partout',
     duration: '0:15',
     src: '/demo/omni-teaser-15s.mp4',
     poster: '/demo/omni-teaser-poster.jpg',
-    downloadName: 'omni-teaser-15s.mp4',
-    summary: 'Cherchez près de vous, vérifiez que c’est bien disponible, présentez votre code et repartez avec votre avantage.',
+    downloadName: 'omni-noel-15s.mp4',
+    summary: 'Cadeaux, repas, services : trouvez ce qui est ouvert près de vous, confirmez que c’est dispo et payez moins cher au comptoir.',
     chapters: [
-      '01 · Cherchez ce qu’il vous faut autour de vous',
-      '02 · Vérifiez la disponibilité avant de sortir',
-      '03 · Payez moins cher au comptoir avec Omni',
+      '01 · Joyeux Noël : fini les courses pour rien',
+      '02 · Repérez les boutiques ouvertes autour de vous',
+      '03 · Montrez votre code OMN-4821 et économisez',
+    ],
+  },
+  full: {
+    id: 'full',
+    tabLabel: 'Démo de Noël · 35 s',
+    eyebrow: 'Édition Fêtes',
+    title: 'Tout comprendre en 35 secondes',
+    duration: '0:35',
+    src: '/demo/omni-demo-35s.mp4',
+    poster: '/demo/omni-demo-poster.jpg',
+    downloadName: 'omni-noel-35s.mp4',
+    summary: 'Une seule demande à plusieurs boutiques, le oui du vendeur avant votre départ, votre chat direct et votre remise de Noël à la caisse.',
+    chapters: [
+      '01 · Joyeux Noël : cherchez un cadeau ou une boutique',
+      '02 · Demandez à plusieurs boutiques en une seule fois',
+      '03 · Chat direct et code de remise OMN-4821',
+      '04 · Acheteurs et vendeurs gagnent ensemble',
+      '05 · Belles fêtes de fin d’année avec Omni',
     ],
   },
 };
@@ -60,10 +61,18 @@ const SCENE_PRESETS: Array<{ id: ChristmasScenePreset; label: string; icon: type
   { id: 'dual_qr', label: 'Codes QR', icon: QrCode },
 ];
 
-export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
-  const [viewMode, setViewMode] = useState<'video' | 'three'>('three');
+export function DemoShowcaseSheet({
+  onClose,
+  initialMode = 'video',
+  initialTrack = 'teaser',
+}: {
+  onClose: () => void;
+  initialMode?: 'video' | 'three';
+  initialTrack?: DemoTrackId;
+}) {
+  const [viewMode, setViewMode] = useState<'video' | 'three'>(initialMode);
   const [preset, setPreset] = useState<ChristmasScenePreset>('christmas_hub');
-  const [trackId, setTrackId] = useState<DemoTrackId>('full');
+  const [trackId, setTrackId] = useState<DemoTrackId>(initialTrack);
   const track = VIDEO_TRACKS[trackId];
 
   return (
@@ -72,7 +81,7 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
       data-sheet="demo"
       role="dialog"
       aria-modal="false"
-      aria-label="Joyeux Noël avec Omni en 3D et vidéo"
+      aria-label="Joyeux Noël avec Omni en vidéo et 3D"
       onKeyDown={trapDrawerFocus}
     >
       <div className="handle" />
@@ -81,7 +90,7 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
           <OmniLogo size={28} />
           <div>
             <div className="eyebrow">Joyeux Noël avec Omni</div>
-            <h1>Faites vos achats sans courir</h1>
+            <h1>Vos fêtes sans courir</h1>
           </div>
         </div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer">
@@ -93,20 +102,20 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           role="tab"
-          aria-selected={viewMode === 'three'}
-          className={viewMode === 'three' ? 'demo-tab on' : 'demo-tab'}
-          onClick={() => setViewMode('three')}
-        >
-          <TreePine size={14} /> Scène de Noël 3D
-        </button>
-        <button
-          type="button"
-          role="tab"
           aria-selected={viewMode === 'video'}
           className={viewMode === 'video' ? 'demo-tab on' : 'demo-tab'}
           onClick={() => setViewMode('video')}
         >
-          <Film size={14} /> Vidéos
+          <Film size={14} /> Vidéos de Noël
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'three'}
+          className={viewMode === 'three' ? 'demo-tab on' : 'demo-tab'}
+          onClick={() => setViewMode('three')}
+        >
+          <TreePine size={14} /> Scène 3D
         </button>
       </div>
 
@@ -137,7 +146,7 @@ export function DemoShowcaseSheet({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="demo-panel mt-10">
           <div className="demo-track-pills" role="group" aria-label="Choix de la vidéo">
-            {(['full', 'teaser'] as DemoTrackId[]).map((id) => (
+            {(['teaser', 'full'] as DemoTrackId[]).map((id) => (
               <button
                 key={id}
                 type="button"

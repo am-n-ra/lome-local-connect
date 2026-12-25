@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { ArrowRight, Check, Compass, Film, QrCode, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
 import { getPublicStats } from './api';
 import { FREE_OFFER_LIMIT, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO } from '../domain/invariants';
 import { trapDrawerFocus } from './ui-helpers';
 import { HowItWorksBody } from './HowItWorksV13';
 import { OmniLogo } from './OmniLogo';
+
+const OmniChristmasCanvas = lazy(() =>
+  import('../omni2027/OmniChristmasCanvas').then((m) => ({ default: m.OmniChristmasCanvas })),
+);
 
 type WelcomeStep = 1 | 2 | 3 | 4 | 5;
 export type WelcomeRole = 'buyer' | 'seller';
@@ -95,19 +99,10 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
       {step === 1 && (
         <div className="welcome-body">
           <div className="welcome-hero">
-            <div className="welcome-motion-scene" aria-hidden="true">
-              <div className="wm-radar">
-                <span className="wm-ring r1" />
-                <span className="wm-ring r2" />
-                <span className="wm-pin p1" />
-                <span className="wm-pin p2" />
-                <span className="wm-pin p3" />
-                <div className="wm-center"><OmniLogo size={28} animated /></div>
-              </div>
-              <div className="wm-ticker">
-                <span className="wm-pill live"><i /> Joyeux Noël · Lomé</span>
-                <span className="wm-pill code">OMN-4821 · −10 % au comptoir</span>
-              </div>
+            <div className="welcome-3d-stage" aria-label="Scène de Noël 3D Omni">
+              <Suspense fallback={<div className="festive-home-loading" role="status">Joyeux Noël…</div>}>
+                <OmniChristmasCanvas preset="christmas_hub" festiveLevel="full" />
+              </Suspense>
             </div>
             <div className="welcome-hero-head">
               <div>
