@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Compass, QrCode, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
+import { ArrowRight, Check, Compass, Film, QrCode, Search, Share2, ShieldCheck, Store, X } from 'lucide-react';
 import { getPublicStats } from './api';
 import { FREE_OFFER_LIMIT, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO } from '../domain/invariants';
 import { trapDrawerFocus } from './ui-helpers';
@@ -18,6 +18,8 @@ type WelcomeV13Props = {
   onTrySearch: (query: string) => void;
   /** Étape 5 : ouvre la sheet Plans (comparatif complet). */
   onOpenPlans: () => void;
+  /** Optionnel : ouvre la vitrine 3D & vidéos de démo. */
+  onOpenDemo?: () => void;
   /** Étape 5 : partage Omni (URL + nom, zéro PII) ; renvoie le message à afficher. */
   onShare: () => Promise<string | null>;
   /** « Explorer la carte » : ferme l'accueil et laisse la carte. */
@@ -31,7 +33,7 @@ type WelcomeV13Props = {
 /** Exemples honnêtes : ils lancent une vraie recherche, vide possible inclus. */
 export const WELCOME_SEARCH_EXAMPLES = ['pain', 'moto', 'téléphone'] as const;
 
-export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, onShare, onExplore, onPublish, onClose }: WelcomeV13Props) {
+export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, onOpenDemo, onShare, onExplore, onPublish, onClose }: WelcomeV13Props) {
   const [count, setCount] = useState<number | null>(null);
   const [step, setStep] = useState<WelcomeStep>(1);
   const [role, setRole] = useState<WelcomeRole | null>(null);
@@ -103,12 +105,13 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
                 <div className="wm-center"><OmniLogo size={28} animated /></div>
               </div>
               <div className="wm-ticker">
-                <span className="wm-pill live"><i /> En stock · Lomé</span>
-                <span className="wm-pill code">OMN-4821 · −10 %</span>
+                <span className="wm-pill live"><i /> Édition Fêtes · Lomé</span>
+                <span className="wm-pill code">OMN-4821 · −10 % comptoir</span>
               </div>
             </div>
             <div className="welcome-hero-head">
               <div>
+                <div className="holiday-pill-badge mb-4">Spécial Fêtes · Disponibilité vérifiée à l’instant</div>
                 <b className="welcome-hero-title">Tout ce qui existe près de vous, vérifié sur carte.</b>
                 <p className="guide-note">Commerces fixes, particuliers et vendeurs ambulants réunis dans un seul index vivant.</p>
               </div>
@@ -118,21 +121,21 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
                 <Search size={15} />
                 <div>
                   <b>Trouvez sans connaître la ville</b>
-                  <span>Un repas, une pièce auto, un téléphone ou un service à quelques rues.</span>
+                  <span>Un repas de fête, une pièce auto, un téléphone ou un service à quelques rues.</span>
                 </div>
               </div>
               <div className="welcome-pillar">
                 <ShieldCheck size={15} />
                 <div>
                   <b>Évitez les déplacements inutiles</b>
-                  <span>Vérifiez l'ouverture et la disponibilité réelle avant de sortir.</span>
+                  <span>Vérifiez l’ouverture et la disponibilité réelle pour votre quantité exacte avant de sortir.</span>
                 </div>
               </div>
               <div className="welcome-pillar">
                 <QrCode size={15} />
                 <div>
                   <b>Économisez par QR tracé</b>
-                  <span>Chat direct, prix clair et remise Omni appliquée au comptoir.</span>
+                  <span>QR d’Entité pour découvrir le lieu, QR de Transaction et code OMN pour payer moins au comptoir.</span>
                 </div>
               </div>
             </div>
@@ -145,6 +148,11 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
             <button className="btn" type="button" onClick={() => setStep(2)}>
               Continuer <ArrowRight size={15} />
             </button>
+            {onOpenDemo && (
+              <button className="btn ghost sm" type="button" onClick={onOpenDemo}>
+                <Film size={14} /> Voir la vidéo & la scène 3D
+              </button>
+            )}
             <p className="welcome-skip">Vous pouvez passer : la carte reste disponible.</p>
           </div>
         </div>

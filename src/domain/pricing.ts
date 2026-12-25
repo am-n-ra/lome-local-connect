@@ -95,3 +95,11 @@ export type BulkPackId = (typeof BULK_PACKS)[number]['id'];
 export function bulkPackById(id: string): (typeof BULK_PACKS)[number] | undefined {
   return BULK_PACKS.find((p) => p.id === id);
 }
+
+/** Realistic local wallet recharge presets aligned to actual platform products (Lomé XOF). */
+export const WALLET_RECHARGE_PRESETS_XOF = [
+  { amountMinor: 50000, label: '500 F', hint: '10 Bulk' },
+  { amountMinor: 100000, label: '1 000 F', hint: '+1 Place' },
+  { amountMinor: 250000, label: '2 500 F', hint: 'Acheteur Pro' },
+  { amountMinor: 500000, label: '5 000 F', hint: 'Vendeur Pro' },
+] as const;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ShieldCheck, UserX, RefreshCw, CheckCircle2, Archive } from 'lucide-react';
+import { ShieldCheck, UserX, RefreshCw, CheckCircle2, Archive, X } from 'lucide-react';
 import { getAuthToken } from '../auth';
 import { getAdminConsole, getAdminDataLedger, getReviewQueue, getDemandSignals, listOfferReports, decideOfferReport, listAcquisitionObjectives, createAcquisitionObjective, setAcquisitionObjectiveState, createFieldVisit, getRoleManagementAccounts, listTeams, createTeam, inviteTeamMember, revokeTeamInvite, setTeamMemberStatus, listAdminAuditEvents, reconcileRecharges, reviewFacilityClaim, setFacilityOperationalState, setManagedStaffRole, getAdminSellerActivationQueue, adminActivateSellerAccount, assignFacilityZone } from './api';
 import { Skeleton } from './Skeleton';
@@ -8,6 +8,7 @@ import { OmniLogo } from './OmniLogo';
 import type { AdminConsoleResult, AdminDataLedgerResult, DemandSignal, OfferReportOutcome, OfferReportQueueItem, AcquisitionObjective, ReviewOutcome, ReviewQueueItem, RoleManagementAccount, Team, TeamInvite, TeamMember } from './types';
 
 type RbacPerspective = 'super_admin' | 'kyc' | 'moderation' | 'terrain' | 'support';
+type AdminTab = 'queues' | 'team' | 'field' | 'market';
 
 type AdminV13Props = {
   onClose: () => void;
@@ -49,6 +50,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
   const [zoneDrafts, setZoneDrafts] = useState<Record<string, string>>({});
   const [zoneBusy, setZoneBusy] = useState<string | null>(null);
   const [rbacRole, setRbacRole] = useState<RbacPerspective>('super_admin');
+  const [adminTab, setAdminTab] = useState<AdminTab>('queues');
   const [dataGraph, setDataGraph] = useState<AdminDataLedgerResult | null>(null);
 
   const load = useCallback(async () => {
@@ -441,9 +443,12 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
       <div className="sheet-head">
         <div className="menu-head-brand">
           <OmniLogo size={28} />
-          <div><div className="eyebrow">Back-office équipe</div><h1>Console Omni</h1></div>
+          <div><div className="eyebrow">Pilotage équipe</div><h1>Console Omni</h1></div>
         </div>
-        <span className="status ink">Admin</span>
+        <div className="inline-row-gap">
+          <span className="status ink">Admin</span>
+          <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
+        </div>
       </div>
       <div className="rbac-strip" role="tablist" aria-label="Rôles équipe">
         {([
@@ -478,187 +483,29 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
       )}
       {state === 'ready' && consoleData && (
         <>
+          <div className="editorial-banner holiday mt-8">
+            <div className="editorial-banner-head">
+              <span className="holiday-pill-badge">Console · Édition Fêtes</span>
+              <span className="gold-pill-badge">k-anonymat ≥ {dataGraph?.kThreshold ?? 5}</span>
+            </div>
+            <div className="editorial-banner-title">Pilotage qualité, confiance &amp; modération</div>
+            <p className="tiny muted">Chaque validation de palier, modération d’annonce sponsorisée ou mission terrain est tracée en journal d’audit.</p>
+          </div>
+
           <div className="stat">
             <div className="tile"><small>Créations</small><strong className="tabular">{consoleData.pendingActivations}</strong></div>
             <div className="tile"><small>Revendications</small><strong className="tabular">{consoleData.pendingClaims}</strong></div>
             <div className="tile"><small>Signalements</small><strong className="tabular">{consoleData.pendingReports}</strong></div>
             <div className="tile"><small>Audit aujourd’hui</small><strong className="tabular">{consoleData.auditEventsToday}</strong></div>
           </div>
-          {dataGraph && dataGraph.rows.length > 0 && (
-            <div className="cardbox mt-8">
-              <div className="inline-row-between">
-                <div>
-                  <div className="eyebrow">Graphe du commerce (k-anonymat ≥ {dataGraph.kThreshold})</div>
-                  <b className="tiny">Qui · Quoi · Quand · Où · Combien</b>
-                </div>
-                <span className="status ok tabular">{dataGraph.rows.length} cohortes</span>
-              </div>
-              <div className="compare-scroll mt-6">
-                <table className="ledger-table" aria-label="Graphe anonymisé">
-                  <thead>
-                    <tr>
-                      <th>Qui</th>
-                      <th>Quoi</th>
-                      <th>Quand</th>
-                      <th>Où</th>
-                      <th>Combien</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dataGraph.rows.slice(0, 6).map((row, idx) => (
-                      <tr key={`${row.qui}-${row.quoi}-${idx}`}>
-                        <td>{row.qui}</td>
-                        <td>{row.quoi}</td>
-                        <td>{row.quand}</td>
-                        <td>{row.ou}</td>
-                        <td className="tabular">{row.combien}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-          <div className="cardbox mt-8">
-            <div className="inline-row-between">
-              <div><b>Recharges portefeuille</b><br /><span className="tiny muted">Re-vérifier les recharges en attente</span></div>
-              <button className="btn sm btn-auto" type="button" disabled={reconciling || rbacRole === 'support'} onClick={() => void reconcile()}><RefreshCw size={14} /> {reconciling ? 'Vérification…' : 'Re-vérifier'}</button>
-            </div>
+
+          <div className="workspace-tabs" role="tablist" aria-label="Onglets administration">
+            <button type="button" role="tab" aria-selected={adminTab === 'queues'} className={`workspace-tab${adminTab === 'queues' ? ' active' : ''}`} onClick={() => setAdminTab('queues')}>Files &amp; Litiges</button>
+            <button type="button" role="tab" aria-selected={adminTab === 'team'} className={`workspace-tab${adminTab === 'team' ? ' active' : ''}`} onClick={() => setAdminTab('team')}>Équipe &amp; Rôles</button>
+            <button type="button" role="tab" aria-selected={adminTab === 'field'} className={`workspace-tab${adminTab === 'field' ? ' active' : ''}`} onClick={() => setAdminTab('field')}>Tournées &amp; Import</button>
+            <button type="button" role="tab" aria-selected={adminTab === 'market'} className={`workspace-tab${adminTab === 'market' ? ' active' : ''}`} onClick={() => setAdminTab('market')}>Marché &amp; Audit</button>
           </div>
-          {roleAccounts.length > 0 && (
-            <div className="cardbox mt-8">
-              <div className="eyebrow">Équipe · Rôles</div>
-              <p className="tiny muted mb-6">Octroyer ou révoquer les rôles Opérateur / Réviseur (motif obligatoire, journalisé).</p>
-              {roleAccounts.map((account) => (
-                <div className="kv admin-role-kv" key={account.accountId}>
-                  <span>
-                    <b>{account.name || account.email || (account.onboardingState === 'seller_ready' ? 'Vendeur prêt' : 'Compte')}</b>
-                    {account.name && account.email && <span className="tiny muted"> · {account.email}</span>}
-                    {!account.name && account.email && (
-                      <>
-                        <br />
-                        <span className="tiny">{account.email}</span>
-                      </>
-                    )}
-                    <br />
-                    <span className="tiny muted">{account.suspended ? 'Suspendu' : 'Actif'} · {account.facilityCount} facilité{account.facilityCount === 1 ? '' : 's'} · {account.onboardingState === 'seller_ready' ? 'Vendeur prêt' : 'Compte'}</span>
-                  </span>
-                  <span className="btnrow admin-btnrow-tight">
-                    {!account.roles.includes('operator') && roleChip(account, 'operator', 'active')}
-                    {account.roles.includes('operator') && roleChip(account, 'operator', 'revoked')}
-                    {!account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'active')}
-                    {account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'revoked')}
-                  </span>
-                  {roleDraft?.accountId === account.accountId && (
-                    <div className="admin-role-composer">
-                      <input
-                        className="fld"
-                        type="text"
-                        value={roleDraftText}
-                        onChange={(e) => setRoleDraftText(e.target.value)}
-                        placeholder={`${roleDraft?.desired === 'active' ? 'Octroi' : 'Révocation'} · motif audité`}
-                        disabled={roleBusy !== null}
-                        onKeyDown={(e) => { if (e.key === 'Enter') void confirmRoleComposer(); }}
-                      />
-                      <button className="btn sm" type="button" disabled={roleBusy !== null} onClick={() => void confirmRoleComposer()}>Confirmer</button>
-                      <button className="btn ghost sm" type="button" disabled={roleBusy !== null} onClick={cancelRoleComposer}>Annuler</button>
-                      {roleBusy !== null && <span className="tiny muted">Enregistrement…</span>}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {sellerCandidates.length > 0 && (
-            <div className="cardbox mt-8">
-              <div className="eyebrow">Activation vendeurs</div>
-              <p className="tiny muted mb-6">Comptes avec une facilité prête à être activés comme vendeur. L'activation suit la certification.</p>
-              {sellerCandidates.map((candidate) => (
-                <div className="kv" key={candidate.accountId}>
-                  <span>
-                    <b>{candidate.suspended ? 'Suspendu' : 'Vendeur candidat'}</b>
-                    <br />
-                    <span className="tiny muted">{candidate.facilityCount} facilité{candidate.facilityCount === 1 ? '' : 's'} · {new Date(candidate.createdAt).toLocaleDateString('fr-FR')}</span>
-                  </span>
-                  <button
-                    className="btn sm"
-                    type="button"
-                    disabled={sellerActivationBusy !== null || candidate.suspended}
-                    onClick={() => void activateSeller(candidate)}
-                  >
-                    {sellerActivationBusy === candidate.accountId ? 'Activation…' : 'Rendre vendeur'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="cardbox mt-8">
-            <div className="eyebrow">Équipe · Groupes</div>
-            <p className="tiny muted mb-6">Créer des groupes de travail, inviter des comptes et organiser la zone (motif audité pour tout changement).</p>
-            <div className="form-stack mb-6">
-              <input className="fld" type="text" value={teamDraft.name} onChange={(e) => setTeamDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Nom de l’équipe (ex. Lomé Est)" disabled={teamBusy !== null} />
-              <input className="fld" type="text" value={teamDraft.zone} onChange={(e) => setTeamDraft((d) => ({ ...d, zone: e.target.value }))} placeholder="Zone (optionnel)" disabled={teamBusy !== null} />
-              <input className="fld" type="text" value={teamDraft.description} onChange={(e) => setTeamDraft((d) => ({ ...d, description: e.target.value }))} placeholder="Description (optionnel)" disabled={teamBusy !== null} />
-            </div>
-            <button className="btn sm" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamCreate()}>{teamBusy === 'create' ? 'Création…' : 'Créer le groupe'}</button>
-            {teams.length === 0 && teamBusy !== 'create' && <p className="tiny muted mt-6">Aucun groupe créé pour le moment.</p>}
-            {teams.map((team) => {
-              const members = teamMembers.filter((m) => m.teamId === team.id);
-              const invites = teamInvites.filter((i) => i.teamId === team.id && i.status === 'pending');
-              return (
-                <div key={team.id} className="nested-card">
-                  <div className="inline-action-row">
-                    <div>
-                      <b>{team.name}</b>
-                      <br />
-                      <span className="tiny muted tabular">{team.zone || 'Pas de zone'} · {team.memberCount} membre{team.memberCount === 1 ? '' : 's'} {new Date(team.createdAt).toLocaleDateString('fr-FR')}</span>
-                    </div>
-                    {team.description && <span className="tiny muted">{team.description}</span>}
-                  </div>
-                  {members.length > 0 && (
-                    <div className="admin-sublist">
-                      {members.map((member) => (
-                        <div className="kv admin-subkv" key={member.id}>
-                          <span className="tiny">
-                            {member.authUserId || member.accountId} <span className="muted">· {member.roleInTeam === 'lead' ? 'Responsable' : 'Membre'} {member.status === 'revoked' ? '· retiré' : ''}</span>
-                          </span>
-                          {member.status === 'active' && (
-                            <button className="btn ghost sm btn-xs-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamMemberStatus(member, 'revoked')}>Retirer</button>
-                          )}
-                          {member.status === 'revoked' && (
-                            <button className="btn ghost sm btn-xs-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamMemberStatus(member, 'active')}>Réactiver</button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {invites.length > 0 && (
-                    <div className="admin-sublist">
-                      {invites.map((invite) => (
-                        <div className="kv admin-subkv" key={invite.id}>
-                          <span className="tiny">Invitation · <b>{invite.email}</b> <span className="muted">· {invite.roleInTeam === 'lead' ? 'Responsable' : 'Membre'}</span></span>
-                          <button className="btn ghost sm btn-xs-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamInviteRevoke(invite)}>Révoquer</button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <button className="btn ghost sm btn-auto mt-6" type="button" disabled={teamBusy !== null} onClick={() => { setInviteDraft(inviteDraft?.teamId === team.id ? null : { teamId: team.id, email: '', roleInTeam: 'member' }); }}>
-                    {inviteDraft?.teamId === team.id ? 'Fermer l’invitation' : '+ Inviter un compte'}
-                  </button>
-                  {inviteDraft && inviteDraft.teamId === team.id && (
-                    <div className="inline-field-row">
-                      <input className="fld" type="text" value={inviteDraft.email} onChange={(e) => setInviteDraft((d) => (d ? { ...d, email: e.target.value } : d))} placeholder="email@exemple.com" disabled={teamBusy !== null} />
-                      <select className="fld" value={inviteDraft.roleInTeam} onChange={(e) => setInviteDraft((d) => (d ? { ...d, roleInTeam: e.target.value === 'lead' ? 'lead' : 'member' } : d))} disabled={teamBusy !== null}>
-                        <option value="member">Membre</option>
-                        <option value="lead">Responsable</option>
-                      </select>
-                      <button className="btn sm btn-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamInvite(team.id)}>Envoyer</button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+
           {confirm && (
             <div className="cardbox mt-8" role="alertdialog" aria-label="Confirmation">
               <p className="sub">{confirm.text}</p>
@@ -669,109 +516,312 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
             </div>
           )}
           {toast && <p className="sheet-notice" role="status">{toast.text}</p>}
-          {queue.length === 0 && <p className="sub mt-8">Aucune demande en attente.</p>}
-          {queue.map((item) => (
-            <div className="cardbox mt-8" key={item.requestId}>
-              <div className="inline-action-row">
-                <div>
-                  <b>{item.facilityName}</b>
-                  <br />
-                  <span className="tiny muted tabular">{item.state === 'claim' ? 'Revendication' : item.state} · {item.evidenceCount} preuve{item.evidenceCount === 1 ? '' : 's'}</span>
-                </div>
-                <span className="status ink">À valider</span>
-              </div>
-              {(onFocusFacility && item.latitude && item.longitude) && (
-                <button className="btn ghost sm btn-auto mt-6" onClick={() => onFocusFacility(item.latitude, item.longitude, `review-${item.requestId}`)}><ShieldCheck size={13} /> Voir sur la carte</button>
-              )}
-              <div className="inline-field-row">
-                <input className="fld" type="text" value={zoneDrafts[item.facilityId] ?? item.zone ?? ''} onChange={(e) => setZoneDrafts((d) => ({ ...d, [item.facilityId]: e.target.value }))} placeholder="Zone de mission (ex. Lomé Est)" aria-label={`Zone de ${item.facilityName}`} />
-                <button className="btn ghost sm btn-auto" type="button" disabled={zoneBusy === item.facilityId} onClick={() => void assignZone(item.facilityId, item.facilityName)}>{zoneBusy === item.facilityId ? '…' : 'Zone'}</button>
-              </div>
-              <div className="btnrow mt-8">
-                <button className="btn sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'certified', item.facilityName)}><CheckCircle2 size={14} /> Valider palier</button>
-                <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'needs_more_evidence', item.facilityName)}><Archive size={14} /> Preuve</button>
-                <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'rejected', item.facilityName)}>Rétrograder</button>
-                <button className="btn ghost sm" type="button" disabled={tourBusy === item.requestId || rbacRole === 'support'} onClick={() => void enqueueTour(item.requestId, item.state === 'claim' ? 'claim' : 'verification', item.facilityId, item.facilityName)}>{tourBusy === item.requestId ? '…' : 'Mettre en tournée'}</button>
-              </div>
-            </div>
-          ))}
-          <div className="cardbox mt-8">
-            <div className="eyebrow">Signalements d’offre · à contrôler</div>
-            {reports.length === 0 && <p className="tiny muted">Aucun signalement en attente.</p>}
-            {reports.map((report) => (
-              <div className="cardbox mt-6" key={report.id}>
+
+          {adminTab === 'queues' && (
+            <>
+              <div className="cardbox mt-8">
                 <div className="inline-row-between">
-                  <div>
-                    <b>{report.productName || 'Offre'}</b>
-                    <br />
-                    <span className="tiny muted">{report.motif === 'prix_trompeur' ? 'Prix trompeur' : report.motif === 'visuel_non_conforme' ? 'Visuel ne correspond pas' : 'Indisponible en réalité'}{report.detail ? ` · ${report.detail}` : ''}</span>
-                  </div>
-                  <span className="status ink">{report.state === 'nouveau' ? 'À contrôler' : report.state === 'constate_infirme' ? 'Infirmé' : report.state === 'constate_confirme' ? 'Confirmé' : 'Traité'}</span>
+                  <div><b>Recharges portefeuille</b><br /><span className="tiny muted">Re-vérifier les recharges en attente</span></div>
+                  <button className="btn sm btn-auto" type="button" disabled={reconciling || rbacRole === 'support'} onClick={() => void reconcile()}><RefreshCw size={14} /> {reconciling ? 'Vérification…' : 'Re-vérifier'}</button>
                 </div>
-                {report.state !== 'traite' && (
-                  <>
-                    <div className="inline-field-row">
-                      <input className="fld flex-1-fld" type="text" value={reportReasons[report.id] ?? ''} onChange={(e) => setReportReasons((d) => ({ ...d, [report.id]: e.target.value }))} placeholder="Motif de la décision (constat…)" aria-label={`Motif pour ${report.productName || 'cette offre'}`} />
+              </div>
+              {queue.length === 0 && <p className="sub mt-8">Aucune demande de revendication en attente.</p>}
+              {queue.map((item) => (
+                <div className="cardbox mt-8" key={item.requestId}>
+                  <div className="inline-action-row">
+                    <div>
+                      <b>{item.facilityName}</b>
+                      <br />
+                      <span className="tiny muted tabular">{item.state === 'claim' ? 'Revendication' : item.state} · {item.evidenceCount} preuve{item.evidenceCount === 1 ? '' : 's'}</span>
                     </div>
-                    <div className="btnrow mt-6">
-                      <button className="btn ghost sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_infirme')}>Infirmer</button>
-                      <button className="btn ghost sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_confirme')}>Confirmer</button>
-                      <button className="btn sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'traite')}>Traiter</button>
-                      <button className="btn ghost sm" type="button" disabled={tourBusy === report.id} onClick={() => void enqueueTour(report.id, 'offer_report', report.productId, report.productName || 'Offre')}>{tourBusy === report.id ? '…' : 'Mettre en tournée'}</button>
-                    </div>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="cardbox mt-8">
-            <div className="eyebrow">Demande du marché · ce que Lomé cherche sans trouver</div>
-            {demandSignals.length === 0 && <p className="tiny muted">Aucun vide signalé pour le moment.</p>}
-            {demandSignals.slice(0, 10).map((signal) => (
-              <div className="kv" key={signal.query}>
-                <span>{signal.query}</span>
-                <b className="tabular">{signal.seekers} chercheur{signal.seekers === 1 ? '' : 's'}</b>
-              </div>
-            ))}
-            {demandSignals.length > 0 && (
-              <div className="btnrow mt-6">
-                <span className="tiny muted">Recruter l’offre manquante :</span>
-              </div>
-            )}
-            {demandSignals.slice(0, 5).map((signal) => (
-              <div className="inline-row-between mt-4" key={`obj-${signal.query}`}>
-                <span className="tiny">« {signal.query} »</span>
-                <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === signal.query} onClick={() => void makeObjective(signal.query, signal.seekers)}>{objectiveBusy === signal.query ? '…' : 'En faire un objectif'}</button>
-              </div>
-            ))}
-          </div>
-          <div className="cardbox mt-8">
-            <div className="eyebrow">Objectifs d’acquisition · recruter l’offre manquante</div>
-            {objectives.length === 0 && <p className="tiny muted">Aucun objectif ouvert.</p>}
-            {objectives.map((objective) => (
-              <div className="kv" key={objective.id}>
-                <span className="tabular">« {objective.query} »{objective.zone ? ` · ${objective.zone}` : ''} · {objective.seekersSnapshot} chercheur{objective.seekersSnapshot === 1 ? '' : 's'} · {objective.state === 'ouvert' ? 'Ouvert' : objective.state === 'recrute' ? 'En recrutement' : 'Clos'}</span>
-                <b>
-                  {objective.state === 'ouvert' && <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === objective.id} onClick={() => void advanceObjective(objective.id, objective.query, 'recrute')}>Recruter</button>}
-                  {objective.state === 'recrute' && <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === objective.id} onClick={() => void advanceObjective(objective.id, objective.query, 'clos')}>Clore</button>}
-                  {objective.state === 'clos' && <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === objective.id} onClick={() => void advanceObjective(objective.id, objective.query, 'ouvert')}>Rouvrir</button>}
-                </b>
-              </div>
-            ))}
-          </div>
-          <AdminImportConsole />
-          {audits.length > 0 && (
-            <div className="cardbox">
-              <div className="eyebrow">Audit récent</div>
-              {audits.slice(0, 4).map((event) => (
-                <div className="kv" key={event.id}>
-                  <span>{event.facilityName ?? event.entityType}</span>
-                  <b>{event.eventType}</b>
+                    <span className="status ink">À valider</span>
+                  </div>
+                  {(onFocusFacility && item.latitude && item.longitude) && (
+                    <button className="btn ghost sm btn-auto mt-6" onClick={() => onFocusFacility(item.latitude, item.longitude, `review-${item.requestId}`)}><ShieldCheck size={13} /> Voir sur la carte</button>
+                  )}
+                  <div className="inline-field-row">
+                    <input className="fld" type="text" value={zoneDrafts[item.facilityId] ?? item.zone ?? ''} onChange={(e) => setZoneDrafts((d) => ({ ...d, [item.facilityId]: e.target.value }))} placeholder="Zone de mission (ex. Lomé Est)" aria-label={`Zone de ${item.facilityName}`} />
+                    <button className="btn ghost sm btn-auto" type="button" disabled={zoneBusy === item.facilityId} onClick={() => void assignZone(item.facilityId, item.facilityName)}>{zoneBusy === item.facilityId ? '…' : 'Zone'}</button>
+                  </div>
+                  <div className="btnrow mt-8">
+                    <button className="btn sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'certified', item.facilityName)}><CheckCircle2 size={14} /> Valider palier</button>
+                    <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'needs_more_evidence', item.facilityName)}><Archive size={14} /> Preuve</button>
+                    <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'rejected', item.facilityName)}>Rétrograder</button>
+                    <button className="btn ghost sm" type="button" disabled={tourBusy === item.requestId || rbacRole === 'support'} onClick={() => void enqueueTour(item.requestId, item.state === 'claim' ? 'claim' : 'verification', item.facilityId, item.facilityName)}>{tourBusy === item.requestId ? '…' : 'Mettre en tournée'}</button>
+                  </div>
                 </div>
               ))}
-            </div>
+              <div className="cardbox mt-8">
+                <div className="eyebrow">Contrôles d’offres &amp; publicités</div>
+                {reports.length === 0 && <p className="tiny muted">Aucun signalement en attente.</p>}
+                {reports.map((report) => (
+                  <div className="cardbox mt-6" key={report.id}>
+                    <div className="inline-row-between">
+                      <div>
+                        <b>{report.productName || 'Offre'}</b>
+                        <br />
+                        <span className="tiny muted">{report.motif === 'prix_trompeur' ? 'Prix trompeur' : report.motif === 'visuel_non_conforme' ? 'Visuel ne correspond pas' : 'Indisponible en réalité'}{report.detail ? ` · ${report.detail}` : ''}</span>
+                      </div>
+                      <span className="status ink">{report.state === 'nouveau' ? 'À contrôler' : report.state === 'constate_infirme' ? 'Infirmé' : report.state === 'constate_confirme' ? 'Confirmé' : 'Traité'}</span>
+                    </div>
+                    {report.state !== 'traite' && (
+                      <>
+                        <div className="inline-field-row">
+                          <input className="fld flex-1-fld" type="text" value={reportReasons[report.id] ?? ''} onChange={(e) => setReportReasons((d) => ({ ...d, [report.id]: e.target.value }))} placeholder="Motif de la décision (constat…)" aria-label={`Motif pour ${report.productName || 'cette offre'}`} />
+                        </div>
+                        <div className="btnrow mt-6">
+                          <button className="btn ghost sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_infirme')}>Infirmer</button>
+                          <button className="btn ghost sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_confirme')}>Confirmer</button>
+                          <button className="btn sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'traite')}>Traiter</button>
+                          <button className="btn ghost sm" type="button" disabled={tourBusy === report.id} onClick={() => void enqueueTour(report.id, 'offer_report', report.productId, report.productName || 'Offre')}>{tourBusy === report.id ? '…' : 'Mettre en tournée'}</button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
           )}
-          <p className="tiny muted text-center mt-8">Le compteur de ventes ne se modifie pas ici. Chaque décision est motivée & auditée.</p>
+
+          {adminTab === 'team' && (
+            <>
+              {roleAccounts.length > 0 && (
+                <div className="cardbox mt-8">
+                  <div className="eyebrow">Équipe · Rôles</div>
+                  <p className="tiny muted mb-6">Octroyer ou révoquer les rôles Opérateur / Réviseur (motif obligatoire, journalisé).</p>
+                  {roleAccounts.map((account) => (
+                    <div className="kv admin-role-kv" key={account.accountId}>
+                      <span>
+                        <b>{account.name || account.email || (account.onboardingState === 'seller_ready' ? 'Vendeur prêt' : 'Compte')}</b>
+                        {account.name && account.email && <span className="tiny muted"> · {account.email}</span>}
+                        {!account.name && account.email && (
+                          <>
+                            <br />
+                            <span className="tiny">{account.email}</span>
+                          </>
+                        )}
+                        <br />
+                        <span className="tiny muted">{account.suspended ? 'Suspendu' : 'Actif'} · {account.facilityCount} facilité{account.facilityCount === 1 ? '' : 's'} · {account.onboardingState === 'seller_ready' ? 'Vendeur prêt' : 'Compte'}</span>
+                      </span>
+                      <span className="btnrow admin-btnrow-tight">
+                        {!account.roles.includes('operator') && roleChip(account, 'operator', 'active')}
+                        {account.roles.includes('operator') && roleChip(account, 'operator', 'revoked')}
+                        {!account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'active')}
+                        {account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'revoked')}
+                      </span>
+                      {roleDraft?.accountId === account.accountId && (
+                        <div className="admin-role-composer">
+                          <input
+                            className="fld"
+                            type="text"
+                            value={roleDraftText}
+                            onChange={(e) => setRoleDraftText(e.target.value)}
+                            placeholder={`${roleDraft?.desired === 'active' ? 'Octroi' : 'Révocation'} · motif audité`}
+                            disabled={roleBusy !== null}
+                            onKeyDown={(e) => { if (e.key === 'Enter') void confirmRoleComposer(); }}
+                          />
+                          <button className="btn sm" type="button" disabled={roleBusy !== null} onClick={() => void confirmRoleComposer()}>Confirmer</button>
+                          <button className="btn ghost sm" type="button" disabled={roleBusy !== null} onClick={cancelRoleComposer}>Annuler</button>
+                          {roleBusy !== null && <span className="tiny muted">Enregistrement…</span>}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {sellerCandidates.length > 0 && (
+                <div className="cardbox mt-8">
+                  <div className="eyebrow">Activation vendeurs</div>
+                  <p className="tiny muted mb-6">Comptes avec une facilité prête à être activés comme vendeur. L'activation suit la certification.</p>
+                  {sellerCandidates.map((candidate) => (
+                    <div className="kv" key={candidate.accountId}>
+                      <span>
+                        <b>{candidate.suspended ? 'Suspendu' : 'Vendeur candidat'}</b>
+                        <br />
+                        <span className="tiny muted">{candidate.facilityCount} facilité{candidate.facilityCount === 1 ? '' : 's'} · {new Date(candidate.createdAt).toLocaleDateString('fr-FR')}</span>
+                      </span>
+                      <button
+                        className="btn sm"
+                        type="button"
+                        disabled={sellerActivationBusy !== null || candidate.suspended}
+                        onClick={() => void activateSeller(candidate)}
+                      >
+                        {sellerActivationBusy === candidate.accountId ? 'Activation…' : 'Rendre vendeur'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="cardbox mt-8">
+                <div className="eyebrow">Équipe · Groupes</div>
+                <p className="tiny muted mb-6">Créer des groupes de travail, inviter des comptes et organiser la zone (motif audité pour tout changement).</p>
+                <div className="form-stack mb-6">
+                  <input className="fld" type="text" value={teamDraft.name} onChange={(e) => setTeamDraft((d) => ({ ...d, name: e.target.value }))} placeholder="Nom de l’équipe (ex. Lomé Est)" disabled={teamBusy !== null} />
+                  <input className="fld" type="text" value={teamDraft.zone} onChange={(e) => setTeamDraft((d) => ({ ...d, zone: e.target.value }))} placeholder="Zone (optionnel)" disabled={teamBusy !== null} />
+                  <input className="fld" type="text" value={teamDraft.description} onChange={(e) => setTeamDraft((d) => ({ ...d, description: e.target.value }))} placeholder="Description (optionnel)" disabled={teamBusy !== null} />
+                </div>
+                <button className="btn sm" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamCreate()}>{teamBusy === 'create' ? 'Création…' : 'Créer le groupe'}</button>
+                {teams.length === 0 && teamBusy !== 'create' && <p className="tiny muted mt-6">Aucun groupe créé pour le moment.</p>}
+                {teams.map((team) => {
+                  const members = teamMembers.filter((m) => m.teamId === team.id);
+                  const invites = teamInvites.filter((i) => i.teamId === team.id && i.status === 'pending');
+                  return (
+                    <div key={team.id} className="nested-card">
+                      <div className="inline-action-row">
+                        <div>
+                          <b>{team.name}</b>
+                          <br />
+                          <span className="tiny muted tabular">{team.zone || 'Pas de zone'} · {team.memberCount} membre{team.memberCount === 1 ? '' : 's'} {new Date(team.createdAt).toLocaleDateString('fr-FR')}</span>
+                        </div>
+                        {team.description && <span className="tiny muted">{team.description}</span>}
+                      </div>
+                      {members.length > 0 && (
+                        <div className="admin-sublist">
+                          {members.map((member) => (
+                            <div className="kv admin-subkv" key={member.id}>
+                              <span className="tiny">
+                                {member.authUserId || member.accountId} <span className="muted">· {member.roleInTeam === 'lead' ? 'Responsable' : 'Membre'} {member.status === 'revoked' ? '· retiré' : ''}</span>
+                              </span>
+                              {member.status === 'active' && (
+                                <button className="btn ghost sm btn-xs-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamMemberStatus(member, 'revoked')}>Retirer</button>
+                              )}
+                              {member.status === 'revoked' && (
+                                <button className="btn ghost sm btn-xs-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamMemberStatus(member, 'active')}>Réactiver</button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {invites.length > 0 && (
+                        <div className="admin-sublist">
+                          {invites.map((invite) => (
+                            <div className="kv admin-subkv" key={invite.id}>
+                              <span className="tiny">Invitation · <b>{invite.email}</b> <span className="muted">· {invite.roleInTeam === 'lead' ? 'Responsable' : 'Membre'}</span></span>
+                              <button className="btn ghost sm btn-xs-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamInviteRevoke(invite)}>Révoquer</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <button className="btn ghost sm btn-auto mt-6" type="button" disabled={teamBusy !== null} onClick={() => { setInviteDraft(inviteDraft?.teamId === team.id ? null : { teamId: team.id, email: '', roleInTeam: 'member' }); }}>
+                        {inviteDraft?.teamId === team.id ? 'Fermer l’invitation' : '+ Inviter un compte'}
+                      </button>
+                      {inviteDraft && inviteDraft.teamId === team.id && (
+                        <div className="inline-field-row">
+                          <input className="fld" type="text" value={inviteDraft.email} onChange={(e) => setInviteDraft((d) => (d ? { ...d, email: e.target.value } : d))} placeholder="email@exemple.com" disabled={teamBusy !== null} />
+                          <select className="fld" value={inviteDraft.roleInTeam} onChange={(e) => setInviteDraft((d) => (d ? { ...d, roleInTeam: e.target.value === 'lead' ? 'lead' : 'member' } : d))} disabled={teamBusy !== null}>
+                            <option value="member">Membre</option>
+                            <option value="lead">Responsable</option>
+                          </select>
+                          <button className="btn sm btn-auto" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamInvite(team.id)}>Envoyer</button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {adminTab === 'field' && (
+            <>
+              <div className="avail-honest-box mt-8">
+                <div className="avail-honest-head">
+                  <strong>Discipline terrain &amp; double QR</strong>
+                  <span className="gold-pill-badge">Terrain Lomé</span>
+                </div>
+                <p className="avail-honest-copy">Les opérateurs vérifient sur place l’affichage du QR d’Entité en vitrine et la séparation avec le QR de Transaction en caisse, sans modifier les paliers directement.</p>
+              </div>
+              <AdminImportConsole />
+            </>
+          )}
+
+          {adminTab === 'market' && (
+            <>
+              {dataGraph && dataGraph.rows.length > 0 && (
+                <div className="cardbox mt-8">
+                  <div className="inline-row-between">
+                    <div>
+                      <div className="eyebrow">Vue agrégée du commerce (seuil ≥ {dataGraph.kThreshold})</div>
+                      <b className="tiny">Qui · Quoi · Quand · Où · Combien</b>
+                    </div>
+                    <span className="status ok tabular">{dataGraph.rows.length} cohortes</span>
+                  </div>
+                  <div className="compare-scroll mt-6">
+                    <table className="ledger-table" aria-label="Graphe anonymisé">
+                      <thead>
+                        <tr>
+                          <th>Qui</th>
+                          <th>Quoi</th>
+                          <th>Quand</th>
+                          <th>Où</th>
+                          <th>Combien</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dataGraph.rows.slice(0, 6).map((row, idx) => (
+                          <tr key={`${row.qui}-${row.quoi}-${idx}`}>
+                            <td>{row.qui}</td>
+                            <td>{row.quoi}</td>
+                            <td>{row.quand}</td>
+                            <td>{row.ou}</td>
+                            <td className="tabular">{row.combien}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+              <div className="cardbox mt-8">
+                <div className="eyebrow">Demande du marché · ce que Lomé cherche sans trouver</div>
+                {demandSignals.length === 0 && <p className="tiny muted">Aucun vide signalé pour le moment.</p>}
+                {demandSignals.slice(0, 10).map((signal) => (
+                  <div className="kv" key={signal.query}>
+                    <span>{signal.query}</span>
+                    <b className="tabular">{signal.seekers} chercheur{signal.seekers === 1 ? '' : 's'}</b>
+                  </div>
+                ))}
+                {demandSignals.length > 0 && (
+                  <div className="btnrow mt-6">
+                    <span className="tiny muted">Recruter l’offre manquante :</span>
+                  </div>
+                )}
+                {demandSignals.slice(0, 5).map((signal) => (
+                  <div className="inline-row-between mt-4" key={`obj-${signal.query}`}>
+                    <span className="tiny">« {signal.query} »</span>
+                    <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === signal.query} onClick={() => void makeObjective(signal.query, signal.seekers)}>{objectiveBusy === signal.query ? '…' : 'En faire un objectif'}</button>
+                  </div>
+                ))}
+              </div>
+              <div className="cardbox mt-8">
+                <div className="eyebrow">Objectifs d’acquisition · recruter l’offre manquante</div>
+                {objectives.length === 0 && <p className="tiny muted">Aucun objectif ouvert.</p>}
+                {objectives.map((objective) => (
+                  <div className="kv" key={objective.id}>
+                    <span className="tabular">« {objective.query} »{objective.zone ? ` · ${objective.zone}` : ''} · {objective.seekersSnapshot} chercheur{objective.seekersSnapshot === 1 ? '' : 's'} · {objective.state === 'ouvert' ? 'Ouvert' : objective.state === 'recrute' ? 'En recrutement' : 'Clos'}</span>
+                    <b>
+                      {objective.state === 'ouvert' && <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === objective.id} onClick={() => void advanceObjective(objective.id, objective.query, 'recrute')}>Recruter</button>}
+                      {objective.state === 'recrute' && <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === objective.id} onClick={() => void advanceObjective(objective.id, objective.query, 'clos')}>Clore</button>}
+                      {objective.state === 'clos' && <button className="btn ghost sm btn-xs-auto" type="button" disabled={objectiveBusy === objective.id} onClick={() => void advanceObjective(objective.id, objective.query, 'ouvert')}>Rouvrir</button>}
+                    </b>
+                  </div>
+                ))}
+              </div>
+              {audits.length > 0 && (
+                <div className="cardbox mt-8">
+                  <div className="eyebrow">Audit récent</div>
+                  {audits.slice(0, 4).map((event) => (
+                    <div className="kv" key={event.id}>
+                      <span>{event.facilityName ?? event.entityType}</span>
+                      <b className="mono-code">{event.eventType}</b>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          <p className="tiny muted text-center mt-8">Le compteur de ventes ne se modifie pas ici. Chaque décision est motivée &amp; auditée.</p>
           <div className="btnrow mt-8">
             <button className="btn ghost sm" type="button" onClick={() => void load()}><RefreshCw size={14} /> Actualiser la console</button>
           </div>

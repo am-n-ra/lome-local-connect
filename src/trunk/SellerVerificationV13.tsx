@@ -51,6 +51,13 @@ export function SellerVerificationV13({ onClose }: Props) {
         </div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
+      <div className="editorial-banner mt-8">
+        <div>
+          <span className="gold-pill-badge">Échelle 0 à 4</span>
+          <h3>Confiance gagnée par les ventes tracées</h3>
+          <p>Chaque code Omni validé en caisse rapproche votre entité du palier Vérifié puis Fiable, visible sur la carte des Fêtes.</p>
+        </div>
+      </div>
 
       {state.status === 'loading' && <Skeleton variant="kv" count={4} />}
 

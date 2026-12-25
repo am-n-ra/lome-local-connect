@@ -114,7 +114,7 @@ export function createFallbackMap(options: FallbackMapOptions): FallbackMapHandl
   const pendingOnce = new Map<FallbackMapEvent, Array<() => void>>();
   const onCallbacks = new Map<FallbackMapEvent, Array<() => void>>();
 
-  container.style.background = 'linear-gradient(135deg,#e9ede7,#dfe4db;;';
+  container.style.background = 'radial-gradient(circle at 50% 42%, #ffffff 0%, #f6f4ef 78%, #efece4 100%)';
   world = document.createElement('div');
   world.style.cssText = 'position:absolute;inset:0;transition:transform .32s cubic-bezier(.23,1,.32,1);transform-origin:50% 50%;pointer-events:none';
   container.appendChild(world);
@@ -172,7 +172,9 @@ export function createFallbackMap(options: FallbackMapOptions): FallbackMapHandl
       const cls = (f.kind === 'claimed' ? 'cmark' : 'vdot') + (f.kind === 'mobile' ? ' mobile' : '');
       el.className = cls + ' pop-hidden';
       el.style.opacity = '0';
-      const stateLabel = f.kind === 'claimed' ? 'Non revendiquée' : f.kind === 'mobile' ? 'Vente ambulante' : 'Vérifiée';
+      const stateLabel = f.kind === 'claimed' ? 'À confirmer' : f.kind === 'mobile' ? 'Vente ambulante' : 'Vérifiée';
+      el.style.pointerEvents = 'auto';
+      el.style.cursor = 'pointer';
       el.innerHTML = '<div class="pin-label"><b>' + escapeHtml(f.name) + '</b><span>' + escapeHtml(stateLabel) + '</span></div>';
       el.addEventListener('click', () => {
         onSelect?.({ id: f.id, name: f.name, latitude: f.latitude, longitude: f.longitude });

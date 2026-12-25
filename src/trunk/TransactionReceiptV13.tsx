@@ -57,8 +57,16 @@ export function TransactionReceiptV13({ summary, onClose }: {
         <div><div className="eyebrow">Transaction terminée</div><h1>Remise effectuée. Merci.</h1></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
-      <div className="receipt-card">
-        <div className="kv"><span>Reçu</span><b className="receipt-ref">{ref}</b></div>
+      <div className="editorial-banner pine mt-8">
+        <div className="editorial-banner-head">
+          <span className="gold-pill-badge">Vente tracée</span>
+          <span className="mono-code tiny">{ref}</span>
+        </div>
+        <div className="editorial-banner-title">Remise appliquée et stock mis à jour</div>
+        <p className="tiny">Ce reçu figé atteste le passage du QR de Transaction et compte pour les paliers de confiance.</p>
+      </div>
+      <div className="receipt-card mt-8">
+        <div className="kv"><span>Reçu</span><b className="receipt-ref mono-code">{ref}</b></div>
         <div className="kv"><span>Objet</span><b className="tabular">{summary.productName ?? 'Transaction'} × {summary.quantity}</b></div>
         <div className="kv"><span>Total</span><b className="tabular">{amount}</b></div>
         <div className="kv"><span>Vendeur</span><b>{summary.sellerName ?? summary.facilityName ?? 'N/D'}</b></div>

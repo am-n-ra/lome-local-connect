@@ -1,0 +1,224 @@
+Integrating user availability requirements
+I am now incorporating your vital instruction regarding both single and bulk availability requests. I am updating the verification model to seamlessly handle these dual request types, ensuring the backend logic accurately processes the new parameters you specified for a robust implementation.
+Refining live availability verification
+I am moving beyond simple timestamps to ensure true real-time stock validation. By factoring in exact requested quantities and future AI automation for pro sellers, I am restructuring our core verification logic to guarantee instantaneous accuracy for buyers across all transactions and discounted offers.
+Structuring seller tier verification logic
+I am designing the domain model to differentiate between seller tiers, enforcing real-time live confirmations for standard accounts while preparing deterministic ledger automation and AI assistant hooks for Vendeur Pro accounts through a comprehensive signal bundle contract.
+Differentiating entity and transaction QR codes
+I am now mapping out the distinct UI and rule frameworks for entity versus transaction QR codes. By clarifying how permanent storefront scans differ from locked single-use purchase proofs, I am ensuring real-time stock reduction, precise Omni discount application, and seamless tiered trust progression for sellers.
+Enforcing mandatory Omni discounts
+I am integrating mandatory Omni discounts into our traced offers, ensuring buyers receive clear savings to incentivize in-store QR scans. This unifies stock updates, trust level progression, and financial bonuses into a seamless, cohesive mechanism while finalizing our map's clean visual aesthetic.
+Overhauling holiday UI role economics
+I am integrating the festive winter solstice editorial theme and updated economic models, calibrating recharge tiers, annual pro pricing, and bulk credit mechanisms. This ensures a cohesive visual redesign with seasonal typography and particle overlays alongside robust domain pricing logic.
+Rearchitecting buyer and seller navigation
+I am splitting the overloaded seller dashboard into four distinct editorial tabs while streamlining the buyer flow with deduplicated menus, unified search toggles, and robust transaction room progress tracking.
+Consolidating admin and operator tools
+I am finalizing the operations console to streamline mission-oriented workflows like field tours and audits. By aligning our modular entity sheets, transaction receipts, and security ledgers, I am ensuring a robust codebase that supports seamless navigation before executing systematic file inspections.
+Inspecting remaining critical codebase files
+I am now reviewing the final critical files in parallel to ensure I have comprehensive context. Specifically, I am checking the maplibre library setup, the main trunk map component, and the initial styling tokens to inform my upcoming code implementation accurately.
+Investigating existing domain modules
+I am diving into the rich collection of existing domain modules and tests, treating them as a goldmine to ensure strict alignment with repository guardrails. Simultaneously, I am inspecting guard tests and key UI files to meticulously plan clean upgrades across every single layer.
+Analyze Vitest desktop invariants
+I am now closely examining the exact invariants enforced by the Vitest guard tests, specifically focusing on the desktop-layout-guard.test.ts file to see how it scrutinizes src/trunk/ui-v13.css for specific media queries and structural comments like /* S-06.
+Validate test suite constraints
+I am verifying the remaining guard test requirements, checking that the filter rail and map legend coordinate invariants, pro plan data constants, and specific French seller menu labels and structural exclusions are strictly preserved as I update the UI components.
+Inspecting core layout and logic
+I am examining the desktop media query in ui-v13.css while simultaneously reviewing key TypeScript modules, including fallback-map.ts, seller-workspace.ts, and BuyerFlowV13, to trace component integration and styling dependencies across the application.
+Reviewing core test suites
+I am analyzing the exceptionally clear codebase structure while simultaneously inspecting the existing unit tests across omni-core-rules, pricing, plan-labels, welcome, SellerV13, AdminV13, and search-constraints to verify current behavioral coverage.
+Mapping out the codebase
+I've successfully gathered the complete picture of our core files, including the HTML, Maplibre setup, fallback map, TrunkMap component, and all style sheets alongside layout guard tests.
+Crafting holiday map redesign
+I am evaluating the user's specific request to keep the map background white while conceptualizing a complete, end-to-end holiday season makeover. I am synthesizing festive visual elements to propose a comprehensive transformation tailored for Christmas without disrupting the core aesthetic.
+Fine-tuning map and globe colors
+I am now analyzing MapLibre rendering specifics to ensure oceans, continents, sky, and fog elements contrast harmoniously against the mandatory crisp white background, verifying color values across both the style JSON and component layers for a seamless transition.
+Reconciling user color preferences
+I am reconciling the user's specific color directives by contrasting black oceans, black borders, and white continents against the white background. I am mapping out how the sky, globe base, and fog elements interact on the Mercator projection to achieve that classic early-commit aesthetic.
+Distinguishing globe and map layers
+I am dissecting the technical distinction between the globe sphere background, sky property, and vector tile water fills. By tracing how OpenFreeMap positron handles land and ocean layers across projections, I am ensuring the black-and-white aesthetic renders correctly from global zoom down to street level.
+Mapping Mercator style specifications
+I am now verifying the Mercator projection details for high zoom levels in the local style configuration, mapping out how the white land polygons, black ocean layers, and specific quartier colors interact with the white sky and background settings to maintain the intended aesthetic.
+Verify current checklist and design tokens
+I am reviewing the live checklist status and confirming that the first step regarding design tokens and the white map is already underway, allowing me to proceed directly with executing the remaining tasks efficiently.
+Synchronize steps and design system
+I am now invoking update_steps to synchronize our seven tasks while initiating edits across configuration files. My focus is shaping the Festive Editorial style system, specifically integrating Google Fonts, configuring meta tags, and establishing pristine white map background layers.
+Refine map colors and styles
+I am updating the map's color palette, specifically setting the deep ocean to ink, continents to warm alabaster, and borders to deep festive pine. I am also configuring the sky and fog properties in the MapLibre utility to ensure the background remains crisp white.
+Establish festive palette and tokens
+I am now applying the canopy color scheme, ensuring the map water, land, and routes use our exact festive palette alongside customized sky and fog values. Concurrently, I am updating cluster styles and configuring fallback background gradients and comprehensive CSS design tokens for the editorial theme.
+Refining trunk map styling
+I am currently updating the trunk map component to adjust the routes for sky, water, borders, and pine, alongside managing color clusters. Concurrently, I am revising the UI stylesheet to integrate new design tokens, Fraunces editorial titles, and a holiday color palette while preserving the desktop layout guard.
+Refining map styling and UI
+I am updating TrunkMap.tsx to apply new route colors, canopy palettes, and cluster styles, while simultaneously enriching ui-v13.css with fresh design tokens, a pristine white map base, refined editorial typography, and festive visual elements for a cohesive aesthetic.
+Inspect heading styles and variables
+I am examining lines 105-120 in ui-v13.css to refine the h1, h2, and h3 titles with the Fraunces editorial serif font. Simultaneously, I am evaluating the usage of custom color variables like --ink-faint and --acc2 to ensure consistent design application.
+Transitioning to festive 3D scene
+I am shifting my focus to upgrading the 3D environment and incorporating festive snow effects. Before modifying the core scene logic, I am thoroughly inspecting the structure of the OmniThreeScene component to ensure a seamless integration of these new holiday elements.
+Styling the 3D scene
+I am now integrating a clean white studio background by updating the scene's color property and introducing an exponential fog effect, ensuring the 3D showcase blends effortlessly into a minimalist aesthetic.
+Refining globe and lighting aesthetics
+I am fine-tuning the globe's texture palette, detailing the eye-pin accents with emerald irises and berry-red beacons, and adjusting the atmospheric halo and meridian rings for optimal contrast. Simultaneously, I am calibrating the warm studio lighting and updating the showcase copy to articulate the new aesthetic.
+Refining economic domain rules
+Having wrapped up the 3D scene integration, I am now shifting my focus to calibrating availability logic and economic domain constraints. I am scrutinizing the core rules to ensure seamless transactional flows and precise resource mapping before proceeding further.
+Uncovering critical constraint group requirements
+Reading the test file revealed crucial constraints regarding group order and upcoming features. I am adjusting my strategy to preserve these exact groupings and strict UI hints, ensuring I avoid breaking existing specifications while addressing the core requirements.
+Implementing real-time availability logic
+I am now designing Step 3 domain rules, adding an instant availability model and a future AI hook while strictly adhering to copy guardrails against forbidden terms like em-dashes and technical jargon across the domain files.
+Structuring instant availability domain types
+I am defining explicit types and verdicts for instant availability, mapping out signals like live stock ledgers, pro AI assistants, and manual replies, while establishing clear status tiers and automation readiness flags to prepare the model for future professional seller workflows.
+Enforcing instant proof window freshness
+I am integrating the freshness rule for instant proof, ensuring that manual replies or badges older than the defined time window never yield a verified instant verdict, while finalizing stock threshold checks and fallback states for precise availability evaluation.
+Codifying exact instant validation logic
+I am translating the verification criteria into code, implementing precise condition checks for live stock ledgers, AI assistants, and manual replies. I am also enforcing expiration limits for manual replies and mapping fallback states to accurate domain messages alongside the AI automation readiness flag.
+Integrating the Omni discount flywheel
+I am now detailing the Omni discount flywheel mechanics, translating the structural difference between entity and transaction QR codes into clean domain properties and clear UI messaging to emphasize immediate counter value and real-time inventory verification during local transactions.
+Synthesizing pricing and seasonal filters
+I am integrating the holiday search preset helpers, establishing the annual Seller Pro pricing logic with realistic XOF wallet recharge suggestions, and finalizing unit tests to confirm robust instant availability verdicts and edge case handling.
+Inspecting files for buyer hub
+I am now reviewing our current progress and inspecting the relevant files for Step 4 to redesign the buyer hub and flows. I am also checking our available frontend design and 3D skills to ensure we execute this interface overhaul effectively and smoothly.
+Inspecting buyer and menu tests
+I am reviewing the key buyer and menu guard tests right now. Examining these assertions ensures I preserve every existing contract before making any code modifications across the various component files.
+Analyzing legal readiness test logic
+I am examining the test file slice operations and regex patterns to count open sessions before the legal index. By inspecting lines 42 through 55, I aim to understand how the guard logic evaluates conditional JSX structures.
+Adjusting body background styling
+I am tweaking the desktop media query in ui-v13.css to override the gray background on the body element. By forcing it to pure white alongside zero padding, I am ensuring a clean visual transition and eliminating any potential gray flashes beneath the main stage container during rendering.
+Structuring promotional elements and component edits
+I am examining promo classes and price row layouts to ensure proper wrapping on mobile. Simultaneously, I am mapping out Step 4 edits in ui-v13.css for utility classes and planning necessary string integrations in WelcomeV13.tsx to maintain test consistency.
+Integrating festive banners and QR logic
+I am updating BuyerFlowV13.tsx to include the festive holiday subtitle card, dual-QR clarity previews, and the honest real-time availability readiness banner. I am making sure to preserve mandatory budget conversion helpers for testing while wiring up instant availability verdicts and transaction discounts.
+Validating inventory telemetry conditions
+I am now processing the InstantAvailabilityVerdict against the live response data, verifying stock thresholds, telemetry age, and automation status. I am ensuring that low-stock alerts and seller AI-readiness are clearly exposed while strictly preserving all required French chrome assertions and test identifiers in TransactionRoom.tsx.
+Refining buyer navigation and overlays
+I am integrating the festive snow overlay into the stage backdrop while auditing the buyer hub menu to eliminate duplicate entry points. Simultaneously, I am detailing the single-use counter validation mechanics for transaction QR codes and wiring up the non-terminal safety reassurance strip.
+Modernizing buyer menu interface
+I am overhauling the buyer menu to eliminate redundant entry points by consolidating navigation into a unified "Mon activité" section alongside quick access to favorites, alerts, and wallet features. Simultaneously, I am modernizing the home sheet with a sleek three-tab workspace and a prominent resume card.
+Refining search presets and availability indicators
+I am now implementing the reassurance banner for active states and integrating the compact Holiday Quick Presets beneath the search field. I am also updating the results sheet to replace outdated stock tags with precise instant availability indicators and verified holiday discount badges, ensuring full desktop layout compliance.
+Auditing facility and entity sheets
+I am updating the facility and entity sheets to preserve strict test compliance in route-intent-lock.test.ts. I am embedding the honest instant availability box, compact dual-QR explainers, and unifying shared listings under a clear physical goods card while modernizing the public entity view for the holidays.
+Inspecting core rule signatures
+I am examining the evaluateInstantAvailabilityVerdict function within omni-core-rules.ts. By reviewing lines 240 through 446, I can confirm the precise method signatures and expected return fields before integrating these calls into TrunkAppV13.
+Inspect UI styling and classes
+I am currently investigating the ui-v13.css file around line 280, analyzing the background color configuration and searching for other instances of #dadad7 alongside relevant classes to prepare for the upcoming implementation steps.
+Refining stylesheet styling details
+I am now closely inspecting ui-v13.css for clean aesthetics, specifically planning to append a new selector for active wallet pack cards utilizing our custom pine and accent variables, while simultaneously preparing to update the fundamental body background and padding properties on line 280.
+Inspecting layout and style files
+I am now examining ui-v13.css and TrunkAppV13.tsx, specifically updating the body background to pure white and preparing to implement the new .wallet-pack-card.on border-color rule to refine the user interface styling.
+Applying targeted CSS and component updates
+I am now integrating the new CSS rules for accent styling and holiday presets into ui-v13.css, while carefully vetting all upcoming JSX strings in TrunkAppV13.tsx to strictly adhere to formatting, audience guardrails, and styling constraints.
+Verifying desktop search layout constraints
+I am currently auditing the search sheet implementation within TrunkAppV13.tsx alongside corresponding CSS rules, ensuring that adding holiday presets will not disrupt the fixed seventy-six pixel horizontal desktop bar layout or cause unwanted clipping.
+Integrating desktop holiday search presets
+I am designing a compact .holiday-presets-row for desktop viewports within search results and the welcome screen, ensuring desktop users get 1-tap holiday presets without disrupting the fixed 76px horizontal header layout, while keeping the primary search sheet elements cleanly separated for mobile users.
+Inspecting TrunkAppV13.tsx import lines
+I am currently examining the specific import statements spanning lines 80 through 89 in TrunkAppV13.tsx. By carefully verifying these target lines, I am preparing to execute precise edits using multi_replace_file_content for both the CSS and TSX files.
+Integrating core domain rules
+I am now organizing the inclusion of new domain rule imports, pricing presets, and visual overlays. Simultaneously, I am configuring the initial home tab state defaults around line 548 and mapping the openHome focus synchronization to ensure seamless tab transitions within the application stage.
+Styling and positioning festive overlays
+I am finalizing the layout placement for the festive snow component within the stage structure, ensuring proper z-index layering below interactive sheets. Additionally, I am wiring up the holiday search presets logic for mobile buyers, including unauthenticated signup redirection.
+Computing instant availability and promos
+I am now implementing the instant availability verdict logic using freshness ticks and stock parameters within the results sheet. I am also calculating holiday promo badges and rendering concise honest status tags alongside editorial holiday banners to clearly communicate real-time stock verification and omni-discount highlights.
+Populating menu sheet banners
+I am now implementing the holiday editorial banners within the menu sheet, ensuring the festive Omni edition styling and promo classes apply correctly to qualifying offers while strictly preserving protected test boundaries.
+Refining buyer menu items
+I am currently cleaning up and deduplicating the buyer menu items to feature six crisp options, ranging from activity and favorites to wallet management. Simultaneously, I am integrating the resume card directly into the home sheet to streamline user navigation.
+Structuring workspace tabs and recharge presets
+I am now implementing a three-tab workspace structure for buyer activity, history, and recovery. Additionally, I am updating the wallet recharge grid to utilize the proper currency preset values and formatting for seamless financial interactions.
+Uncovering recharge currency unit
+I just spotted the crucial conversion logic at line 2185. The code parses the input as whole francs before multiplying by 100 to get the minor unit. This confirms the exact expected format of the recharge amount and clarifies how the payload should be structured for the upcoming transaction steps.
+Updating TrunkAppV13 imports
+I am now modifying the imports in /src/trunk/TrunkAppV13.tsx using the multi-replace tool. Specifically, I am carefully reviewing the replacement block for lines 80 through 89 to ensure WALLET_RECHARGE_PRESETS_XOF is accurately integrated before executing the file update.
+Integrating new component states
+I am now implementing the remaining state updates and UI elements in TrunkAppV13.tsx, adding the homeTab state alongside holiday search presets, real-time verdict evaluations, and mounting the festive snow overlay to finalize these feature integrations.
+Styling facility and entity sheets
+I am updating the facility and entity sheets within TrunkAppV13.tsx, integrating live instant-check verdicts, AI automation badges, and dual QR role grids while applying holiday promo styling to high-discount offers and embedding seasonal editorial banners into the menu sheet.
+Initiating final seller file review
+Having wrapped up the previous phase, I am advancing to step five. I am currently updating my tracking metrics while simultaneously loading and inspecting the remaining seller codebase files to evaluate their structure and ensure seamless integration with the product catalogue components.
+Analyzing seller test constraints
+I am meticulously verifying all test constraints for Step 5, ensuring SellerV13.test.tsx accurately maintains specific French strings like 'Bienvenue dans votre espace vendeur' when handling empty catalogues before I implement the final code edits.
+Mapping company menu coherence
+I am now aligning the requirements for seller-menu-coherence.test.ts and CompanyV13.tsx, verifying that specific UI strings and structural assertions like .omni-qr match the expected behaviors for entity states.
+Structuring clean seller tabs
+I am now designing the four distinct tabs for SellerV13.tsx when a facility is active, incorporating the editorial banner, key performance metrics, and strict static guards against forbidden characters and terms.
+Structuring seller tab UI
+I am now detailing the UI implementation for the 'today' and 'catalogue' tabs in SellerV13.tsx, integrating active status toggles, quick QR scan links, transaction lists, geofence protections, and the editorial holiday banner with mandatory discount models.
+Synthesizing final growth tabs
+I am finalizing the remaining 'trust' and 'growth' tabs for SellerV13.tsx, detailing entity cards, trust bonuses, slot management, Pro subscription pricing with AI verification framing, performance analytics, and transparent sponsored campaign placements.
+Inspecting remaining seller files
+I am now reviewing the final five Seller files and their associated tests to ensure complete understanding, bridging the gap from our lost conversation history so I can proceed accurately with the task.
+Auditing remaining test suites
+I am now extending my verification sweep to cover additional trunk test files, specifically checking the coherence, QR components, and verification flows to ensure comprehensive test coverage across all seller-related modules.
+Avoiding conflicting test assertions
+I just realized that SellerFreshnessV13.test.tsx specifically asserts the absence of the string 'En stock' when empty. To prevent test failures, I must ensure my new banner and static headers use alternative phrasing like 'disponible à l’instant' rather than reusing that exact restricted phrase.
+Reviewing strict test constraints
+I am checking CompanyV13.tsx test assertions to avoid forbidden terms and ensure specific elements render conditionally. Simultaneously, I am auditing copy guards against em-dashes and English words, verifying our CSS utility classes against ui-v13.css, and preparing to edit the remaining files in parallel.
+Inspecting target files
+Having completed step five, I am now tackling step six. I am actively reviewing the target file AdminV13.tsx along with its corresponding tests to understand the required modifications and ensure seamless integration of the upcoming changes.
+Reviewing remaining Step 6 files
+I am now simultaneously examining the final set of Step 6 implementation and test files, focusing on LegalSheetV13, TransactionReceiptV13, and StockEventLedgerV13 to ensure complete code coverage and consistency across the board.
+Scrutinizing Step 6 editorial updates
+I am meticulously auditing all modifications for Step 6, focusing on AdminV13.tsx to break down its massive vertical scroll of KPIs. By ensuring every file aligns with our modern editorial overhaul, I aim to guarantee all tests pass seamlessly and deliver a cohesive user experience.
+Structuring AdminV13 workspace tabs
+I am now organizing AdminV13 into four distinct workspace tabs—queues, team, field, and market—to streamline access. By grouping urgent KPIs and the holiday editorial banner at the top while segregating operational components like import consoles and role accounts, I am refining the administrative workflow for maximum efficiency.
+Validating PlansCompareV13 test constraints
+I am carefully verifying the string formatting within PlansCompareV13.tsx, ensuring every buyer and seller row strictly maintains the precise single-quote structure required to pass the pro-plan-explained test. Simultaneously, I am positioning global confirmations and toast elements above the tab panels to guarantee persistent visibility.
+Refining PlansCompareV13 test and labels
+I am updating PlansCompareV13.tsx to integrate AUTO_RESPONSE_ABSTENTION and maintain rigorous row assertions. I am also enriching the seller availability explanation text to detail the Pro AI assistant automation, ensuring strict adherence to test constraints and zero button elements.
+Enhancing LegalSheetV13 editorial banners
+I am now upgrading LegalSheetV13.tsx by integrating a refined editorial-banner.holiday and a gold pill badge for the holiday edition. I am preserving all critical legal anchors and contact data while injecting structured rows into the conditions and confidentiality sections regarding in-app advertising transparency.
+Securing LegalSheet and Operator Side
+I am updating LegalSheetV13.tsx with explicit ad transparency notes while satisfying strict copy guard tests. Simultaneously, I am upgrading OperatorEntitySideV13.tsx to include the field control editorial banner and gold pill badge, ensuring complete alignment with all automated test constraints.
+Upgrading ledger and notification systems
+I am updating StockEventLedgerV13.tsx with a pine editorial banner while strictly avoiding forbidden terms to satisfy guard tests. Simultaneously, I am enriching NotificationCenterV13.tsx to display unread alert summaries with holiday badge styling while preserving all skeleton loaders and test queries.
+Auditing AuthSheetV13 access controls
+I am now thoroughly reviewing AuthSheetV13.tsx to safeguard every contract enforced by our authentication and legal readiness tests. I am strictly verifying submission logic, exact modal titles, consent checkboxes, and legal link triggers to ensure absolute compliance and a secure user onboarding experience.
+Editing remaining Step 6 files
+I am now scaling my approach to concurrently process the final five Step 6 component files. By editing TransactionReceiptV13, StockEventLedger, NotificationCenter, and the AdminImportConsole in parallel, I aim to rapidly finalize this migration phase and maintain consistent versioning across the entire module.
+Fixing the Skeleton component test
+I spotted the exact root cause behind the test failures by examining the file read path in the Skeleton test suite. I am now updating the file resolution logic to correctly locate the UI stylesheet, ensuring the assertions execute successfully without throwing path-related errors.
+Verify expiration text logic
+I am examining the test assertion for expired transactions and comparing it directly against the current implementation in the trunk application code to confirm the exact ternary string matches.
+Integrating new history receipt button
+I am examining TrunkAppV13.tsx to pinpoint the exact location for adding the new "Historique & reçus" entry. By targeting the home or account data-sheet views, I can seamlessly wire up the openHome('historique') trigger to ensure smooth navigation for the user.
+Locating the receipt string
+I have just spotted the exact spot in TrunkAppV13.tsx on line 4252 where I need to shorten the official receipt label. Now I am determining whether the history navigation for openHome('historique') fits best within the menu, account, or home view structure.
+Integrating new account button
+I am examining TrunkAppV13.tsx around lines 4001 and 4038 to integrate the "Historique & reçus" button. By mapping its onClick handler to openHome('historique'), I am seamlessly embedding the receipt and history navigation directly into the "Mon compte" sheet for optimal user accessibility.
+Verifying visual and functional implementation
+Having successfully compiled and linted the applet, I am now restarting the development server. My current focus is executing a headless Playwright script to validate both desktop and mobile viewports, specifically confirming the pristine white background renders correctly across all targeted screen dimensions.
+Analyzing browser measurement data
+I am examining the desktop browser metrics, noting the pure white background colors, active snow effects, and confirmed banner visibility. These precise viewport dimensions and state flags give me a clear baseline for verifying the visual rendering accuracy.
+Looked through project
+Searched project
+
+Read 82 files
+
+Edited 34 files
+Failed to read file
+Mettre à jour la palette festive et la carte blanche
+Terminée
+Enrichir la scène 3D et la neige hivernale
+Terminée
+Refondre la dispo temps réel, les QR et les tarifs
+Terminée
+Refondre l’accueil, les menus et les flux acheteur
+Terminée
+Réorganiser l’espace vendeur, QR et catalogue
+Terminée
+Refondre admin, opérateur, plans et pages légales
+Terminée
+Vérifier tests, compilation et rendu responsive
+Terminée
+Limites de quota dépassées. Pour en savoir plus, veuillez consulter https://aistudio.google.com/docs/rate-limits.
+.
+Gemini Helium
+Ran for 6s
+
+Worked for 5s
+
+Thought for 5s
+Concluding final verification steps
+I see the recent empty prompt as a prompt to deliver the finalized results. Since all tasks—compiling, linting, restarting, and Playwright verification—are fully complete, I am now packaging everything together to present the polished outcome to you immediately.
+La refonte complète Omni · Édition Fêtes est terminée sur l’ensemble des espaces (Acheteur, Vendeur, Admin, Opérateur, Plans et Légal), avec l’arrière-plan de la carte conservé en blanc (#ffffff), les océans sombres, la neige hivernale subtile et la nouvelle direction éditoriale responsive.
+La logique métier a également été clarifiée et durcie : évaluation honnête de la disponibilité instantanée pour la quantité demandée (fenêtre manuelle de 15 minutes et relais Pro prêt pour l’automatisation), distinction explicite entre le QR d’Entité et le QR de Transaction / Code Express (OMN-XXXX), explication de la remise comptoir (-1 % à -30 %), reprise sans annulation mise en avant, menu acheteur dédupliqué et packs de recharge réalistes en FCFA (500, 1 000, 2 500, 5 000 F) avec option annuelle Vendeur Pro.
+L’ensemble des 1 365 tests, la vérification de frontière client, la compilation et le contrôle visuel desktop/mobile passent sans erreur ni débordement.

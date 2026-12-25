@@ -113,8 +113,11 @@ export function AdminImportConsole() {
 
   return (
     <div className="cardbox mt-8">
-      <div className="eyebrow">Importer des lieux publics</div>
-      <p className="tiny muted">Importez des lieux publics comme lieux <b>non revendiqués</b>. Un point hors zone pilote est refusé : jamais publié en silence.</p>
+      <div className="inline-row-between">
+        <div className="eyebrow">Importer des lieux publics</div>
+        <span className="gold-pill-badge">Non revendiqués</span>
+      </div>
+      <p className="tiny muted mt-4">Importez des lieux publics comme lieux <b>non revendiqués</b>. Un point hors zone pilote est refusé : jamais publié en silence.</p>
       <label className="import-attr">
         <span>Attribution</span>
         <input value={attribution} onChange={(event) => setAttribution(event.target.value)} maxLength={120} aria-label="Attribution ODbL" />
@@ -138,8 +141,8 @@ export function AdminImportConsole() {
           <p className="tiny tabular"><b>{result.imported}</b> lieu{result.imported === 1 ? '' : 'x'} traité{result.imported === 1 ? '' : 's'} · {result.created} créé{result.created === 1 ? '' : 's'} · {result.existing} déjà présent{result.existing === 1 ? '' : 's'}.</p>
           {result.results.slice(0, 12).map((item) => (
             <div className="kv" key={item.facilityId}>
-              <span>{item.created ? 'Créé' : 'Existant'} · <code>{item.sourceRef}</code></span>
-              <b>unclaimed</b>
+              <span>{item.created ? 'Créé' : 'Existant'} · <span className="code mono-code">{item.sourceRef}</span></span>
+              <b>Non revendiqué</b>
             </div>
           ))}
         </div>

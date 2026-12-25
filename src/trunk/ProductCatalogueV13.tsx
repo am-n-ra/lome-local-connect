@@ -5,6 +5,7 @@ import { getSellerCatalogue, transitionSellerProduct, uploadSellerProductMedia }
 import { priceDisplay } from './price-display';
 import { occasionDetailMissing } from './offer-condition';
 import { handoverIncoherent } from './offer-handover';
+import { OMNI_DISCOUNT_MODEL } from '../domain/omni-core-rules';
 import type { SellerCatalogueProduct } from './types';
 
 type ProductCatalogueV13Props = { onClose: () => void; onStockEvent: (productId: string) => void; onEngagement?: (action: 'seller-offer') => void };
@@ -94,7 +95,7 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
     <section className="sheet h-mid" data-sheet="products" role="region" aria-label="Produits">
       <div className="handle" />
       <div className="sheet-head">
-        <div><div className="eyebrow">Produits</div><h1>Catalogue</h1></div>
+        <div><div className="eyebrow">Vos offres</div><h1>Catalogue & remises</h1></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
       <input
@@ -106,6 +107,13 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
       />
       {notice && <p className="sheet-notice" role="status">{notice}</p>}
       {error && <p className="sheet-alert" role="alert">{error}</p>}
+      <div className="editorial-banner holiday mt-8">
+        <div>
+          <span className="holiday-pill-badge">Catalogue · Édition Fêtes</span>
+          <h3>{OMNI_DISCOUNT_MODEL.headline}</h3>
+          <p>{OMNI_DISCOUNT_MODEL.summary}</p>
+        </div>
+      </div>
       <div className="cat-list">
         {products.length === 0 && <p className="tiny muted">Aucun produit dans votre catalogue.</p>}
         {products.map((product) => {
@@ -141,7 +149,7 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
                   <div className="cat-price price-row">
                     <span>{pd.price}</span>
                     {pd.original && <span className="old">{pd.original}</span>}
-                    {pd.promo && <span className="promo">{pd.promo}</span>}
+                    {pd.promo && <span className={product.pourcentageReduction >= 15 ? 'promo holiday' : 'promo'}>{pd.promo}</span>}
                   </div>
                 </div>
               </div>
@@ -159,6 +167,13 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
                   <span>{hasVisual ? 'Changer le visuel' : 'Ajouter un visuel'}</span>
                 </button>
                 <button
+                  className="btn ghost sm"
+                  type="button"
+                  onClick={() => onStockEvent(product.id)}
+                >
+                  <PackageOpen size={14} /> Stock
+                </button>
+                <button
                   className={isPublished ? 'btn ghost sm' : 'btn sm'}
                   type="button"
                   disabled={busyId === product.id || blocked}
@@ -174,7 +189,7 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement }: Pro
       <p className="cat-note">L'allocation Omni ≠ votre stock total. C'est la part que vous rendez disponible aux transactions Omni.</p>
       <p className="cat-note">Une offre ne peut être publiée qu'avec <b>1 visuel</b> et un <b>avantage Omni</b>, et la disponibilité affichée doit être vérifiable.</p>
       <div className="btnrow cat-foot-actions">
-        <button className="btn ghost" type="button" onClick={() => { if (products[0]) onStockEvent(products[0].id); }}><PackageOpen size={14} /> Historique stock</button>
+        <button className="btn ghost" type="button" disabled={products.length === 0} onClick={() => { if (products[0]) onStockEvent(products[0].id); }}><PackageOpen size={14} /> Historique stock</button>
       </div>
     </section>
   );

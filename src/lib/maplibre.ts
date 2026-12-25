@@ -210,10 +210,10 @@ export function createGlyphTransformRequest() {
 }
 
 const PASTEL = {
-  water: "#e7ecef",
+  water: "#0b0e0d",
   green: "#ffffff",
-  building: "#fffefb",
-  background: "#fbfaf7",
+  building: "#faf9f5",
+  background: "#ffffff",
 };
 
 /** Repaints a loaded vector style into the high-contrast Omni landing palette. */
@@ -267,6 +267,7 @@ type StyleSpecLayer = {
 };
 type StyleSpec = {
   projection?: { type: string };
+  sky?: Record<string, unknown>;
   layers?: StyleSpecLayer[];
   glyphs?: string;
   [key: string]: unknown;
@@ -275,12 +276,21 @@ type StyleSpec = {
 /**
  * Repaints and configures the raw vector style JSON *before* MapLibre renders it:
  * sets globe projection on frame 1 (preventing any flat Mercator flash),
- * applies the monochrome Omni palette, hides irrelevant US highway shields,
+ * applies the crisp white-backdrop Omni palette, hides irrelevant US highway shields,
  * and suppresses world-scale country/ocean clutter until zoomed in.
  */
 export function paintStyleSpec(style: StyleSpec, initialZoom = 1.25): StyleSpec {
   const isGlobe = initialZoom < 2.4;
   style.projection = { type: isGlobe ? "globe" : "mercator" };
+  style.sky = {
+    "sky-color": "#ffffff",
+    "horizon-color": "#f6f5f0",
+    "fog-color": "#ffffff",
+    "sky-horizon-blend": 0.4,
+    "horizon-fog-blend": 0.5,
+    "fog-ground-blend": 0.25,
+    "atmosphere-blend": 0.28,
+  };
 
   for (const layer of style.layers ?? []) {
     const id = layer.id.toLowerCase();
@@ -297,23 +307,26 @@ export function paintStyleSpec(style: StyleSpec, initialZoom = 1.25): StyleSpec 
 
     if (layer.type === "background") {
       paint["background-color"] = "#ffffff";
-      paint["background-opacity"] = 0;
+      paint["background-opacity"] = 1;
     } else if (layer.type === "fill" && /water|ocean|sea|river/.test(id)) {
       paint["fill-color"] = PASTEL.water;
     } else if (layer.type === "line" && /water|river|stream/.test(id)) {
-      paint["line-color"] = PASTEL.water;
+      paint["line-color"] = "#141a18";
+    } else if (layer.type === "symbol" && /water_name|waterway/.test(id)) {
+      paint["text-color"] = "rgba(255,255,255,0.72)";
+      paint["text-halo-color"] = "#0b0e0d";
     } else if (
       layer.type === "fill" &&
       /park|wood|grass|forest|garden|pitch|golf|landcover|vegetation|cemetery/.test(id)
     ) {
-      paint["fill-color"] = id.includes("wood") ? "#f5f5f5" : PASTEL.green;
+      paint["fill-color"] = id.includes("wood") ? "#f4f5f3" : PASTEL.green;
     } else if (layer.type === "fill" && /building/.test(id)) {
       paint["fill-color"] = PASTEL.building;
-      paint["fill-outline-color"] = PASTEL.building;
+      paint["fill-outline-color"] = "#e3dfd7";
     } else if (id === "boundary_2") {
-      paint["line-color"] = "#2b2b2b";
+      paint["line-color"] = "#111614";
     } else if (id === "boundary_3" || id === "boundary_disputed") {
-      paint["line-color"] = "#6d6d6d";
+      paint["line-color"] = "#2f3532";
     }
   }
   if (typeof style.glyphs === "string") style.glyphs = rewriteOpenFreeMapGlyphUrl(style.glyphs);

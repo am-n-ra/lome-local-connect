@@ -3,6 +3,7 @@ import { ArrowLeft, Clock } from 'lucide-react';
 import { getAuthToken } from '../auth';
 import { getSellerCatalogue, setProductAvailability } from './api';
 import { computeOfferFreshness, freshnessLabel, worstFreshness } from './offer-freshness';
+import { INSTANT_MANUAL_REPLY_WINDOW_MIN } from '../domain/omni-core-rules';
 import type { SellerCatalogueProduct } from './types';
 
 /**
@@ -92,12 +93,22 @@ export function SellerFreshnessV13({ onClose }: Props) {
     <section className="sheet h-mid" data-sheet="freshness" role="region" aria-label="Fraîcheur de la disponibilité">
       <div className="handle" />
       <div className="sheet-head">
-        <div><div className="eyebrow">Entité · fraîcheur de la dispo</div><h1>{worst && worst.level !== 'fresh' ? 'Votre disponibilité est ancienne' : 'Votre disponibilité'}</h1></div>
+        <div><div className="eyebrow">Fraîcheur du stock</div><h1>{worst && worst.level !== 'fresh' ? 'Stock à reconfirmer' : 'Suivi de disponibilité'}</h1></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
       </div>
 
       {notice && <p className="sheet-notice" role="status">{notice}</p>}
       {error && <p className="sheet-alert" role="alert">{error}</p>}
+
+      <div className="avail-honest-box mt-8">
+        <div>
+          <strong>Preuve instantanée et relais Pro</strong>
+          <span>
+            Une réponse manuelle reste fiable {INSTANT_MANUAL_REPLY_WINDOW_MIN} min pour la quantité demandée. Le suivi Pro prépare la future réponse automatisée par assistant sans jamais gonfler le stock réel.
+          </span>
+        </div>
+        <span className="ai-ready-pill">Prêt assistant Pro</span>
+      </div>
 
       <div className="cardbox mt-10">
         <div className="kv"><span>Dernière confirmation</span><b>{worst ? freshnessLabel(worst, now) : 'Aucune offre publiée'}</b></div>

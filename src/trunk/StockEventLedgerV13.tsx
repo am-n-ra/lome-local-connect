@@ -35,7 +35,13 @@ export function StockEventLedgerV13({ productId, onClose }: StockEventLedgerV13P
         <div><div className="eyebrow">Historique stock</div><h1>Journal des mouvements</h1></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Retour"><ArrowLeft size={15} /></button>
       </div>
-      <div className="mt-6 mb-6"><span className="status gray">Lecture seule</span></div>
+      <div className="editorial-banner mt-8">
+        <div className="editorial-banner-head">
+          <span className="status gray">Lecture seule</span>
+          <span className="ai-ready-pill">Suivi stock en direct</span>
+        </div>
+        <p className="tiny muted">Chaque validation de QR de Transaction déduit le stock alloué et nourrit l’indicateur instantané.</p>
+      </div>
       {loading && <Skeleton variant="kv" count={3} />}
       {!loading && events.length === 0 && <p className="sub">Aucun événement de stock pour ce produit.</p>}
       {!loading && events.length > 0 && (

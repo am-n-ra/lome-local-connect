@@ -31,7 +31,7 @@ import { Skeleton } from './Skeleton';
 import { OmniQr } from './OmniQr';
 import { priceDisplay } from './price-display';
 import { formatMoney } from '../domain/currency';
-import { formatOmniTransactionCode } from '../domain/omni-core-rules';
+import { formatOmniTransactionCode, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 import { copyTextSafely } from '../platform/capacitor-bridge';
 import { OmniLogo } from './OmniLogo';
 import type { ExternalPaymentMethod, TransactionMessage, TransactionSnapshotResult, TransactionState } from './types';
@@ -277,6 +277,12 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
               )}
             </div>
 
+            {!terminal && (
+              <div className="room-notice">
+                <b>Reprise garantie sans annulation :</b> fermer cette fenêtre ne coupe pas votre commande. Vous pouvez y revenir à tout moment depuis votre activité.
+              </div>
+            )}
+
             {deadline && (
               <div className="room-notice">
                 ⏱ {deadlineLabel(deadline.minutesLeft)}. Pensez à finaliser votre commande avant ce délai.
@@ -288,7 +294,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                 <div className="eyebrow">Vendeur · Demande entrante</div>
                 <b>Cette disponibilité est devenue une intention d'achat</b>
                 <p className="tiny muted">
-                  Valider verrouille la transaction comme un scan de QR et ouvre la suite du parcours avec l'acheteur.
+                  Valider verrouille la transaction comme un scan de QR de transaction, applique la remise promise et déduit votre allocation Omni.
                 </p>
                 <div className="kv mt-6">
                   <span>Montant</span>
@@ -313,11 +319,11 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                 <div className="room-qr-head">
                   <div>
                     <div className="eyebrow">Votre QR de transaction</div>
-                    <p className="tiny muted">Utilisable en boutique (QR) ou en ligne (code ci-dessous).</p>
+                    <p className="tiny muted">{QR_ROLE_DEFINITIONS.transaction.summary}</p>
                   </div>
                   <OmniLogo size={26} />
                 </div>
-                <div className="code-pill-omni" aria-label={`Code Omni ${omniCode}`}>
+                <div className="code-pill-omni mono-code" aria-label={`Code Omni ${omniCode}`}>
                   <span>{omniCode}</span>
                   <button type="button" className="code-pill-copy" onClick={() => void copyOmniCode()}>
                     <Copy size={12} /> {codeCopied ? 'Copié' : 'Copier'}

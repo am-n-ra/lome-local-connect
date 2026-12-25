@@ -32,6 +32,17 @@ export const PIN_RADIUS_PX = 7;
 export const PIN_RING_WIDTH_PX = 3;
 export const PIN_SELECTED_SCALE = 1.3;
 export const PIN_DIM_OPACITY = 0.15;
+export const PIN_HALO_COLOR = '#ffffff';
+export const PIN_RING_UNCLAIMED_COLOR = '#8c9290';
+export const PIN_RING_MOBILE_COLOR = '#d4a017';
+export const PIN_RING_SELECTED_COLOR = '#143d30';
+export const PIN_DIM_SELECTION_OPACITY = 0.42;
+
+export function pinFeatureSignature(facilities: readonly PublicFacility[], ownedFacilityIds?: readonly string[] | null): string {
+  const owned = ownedFacilityIds && ownedFacilityIds.length > 0 ? [...ownedFacilityIds].sort().join(',') : '';
+  const items = facilities.map((f) => `${f.id}:${f.latitude.toFixed(5)}:${f.longitude.toFixed(5)}:${f.trust}:${f.facilityType ?? ''}:${f.availabilityState ?? ''}:${f.productCount}`).join('|');
+  return `${facilities.length}|${owned}|${items}`;
+}
 
 export type PinDimMode =
   | { kind: 'selection'; selectedId: string }

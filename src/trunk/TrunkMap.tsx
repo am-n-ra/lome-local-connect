@@ -17,7 +17,7 @@ import { boundsOfPoints, computeSearchFlight, DEFAULT_ARRIVAL_TARGET, labelForZo
 import { isUsableViewportBounds } from './viewport-bounds';
 import { pickFrenchVoice, speakRoute, stopRouteVoice, voiceCapability } from './route-voice';
 import type { TileTapPoint } from './tile-place-resolve';
-import { pinFeatureCollection, pinIdSetForMode, pinRadiusPx, pinRingWidthPx, PIN_CORE_COLOR, PIN_DIM_OPACITY, PIN_RING_OWNED_COLOR, PIN_RING_THIRD_PARTY_COLOR } from './map-pins';
+import { pinFeatureCollection, pinFeatureSignature, pinIdSetForMode, pinRadiusPx, pinRingWidthPx, PIN_CORE_COLOR, PIN_DIM_SELECTION_OPACITY, PIN_HALO_COLOR, PIN_RING_MOBILE_COLOR, PIN_RING_OWNED_COLOR, PIN_RING_SELECTED_COLOR, PIN_RING_UNCLAIMED_COLOR } from './map-pins';
 import { bearingForGlobeAxisDrag, centerForGlobeAxisDrag } from './globe-axis';
 import { loadBoundariesForZoom, highlightBoundaryAtTarget, clearHighlight } from '../lib/boundaries/loader';
 import { createGlyphTransformRequest, hideIrrelevantShieldLayers, loadGlobeStyleWithFallback } from '../lib/maplibre';
@@ -90,7 +90,7 @@ const SOURCE = 'omni-v2-facilities';
 // routing API, no network call. Trace styling follows the v3 aesthetic: Evergreen
 // #234D40, dashed, rendered UNDER the pin layers so facilities stay tappable.
 const ROUTE_SOURCE = 'omni-v2-route';
-const ROUTE_COLOR = '#234D40';
+const ROUTE_COLOR = '#143D30';
 const EMPTY_ROUTE = { type: 'FeatureCollection' as const, features: [] };
 // Rule 7 (v3 spec): a soft shadow under the selected pin (ombre 12 %).
 // MapLibre circles have no box-shadow, so this is a blurred black circle
@@ -151,27 +151,32 @@ function routeDistanceLabel(origin: RevealPoint, target: RouteTarget) {
 }
 
 function applyCanopyPalette(map: MapEngine) {
-  // Positron is already vector-native: preserve its neutral land treatment and
-  // explicitly tune only the geographic primitives needed by the Omni reference.
+  // Original Omni ocean/land contrast (#0b0e0d oceans, crisp white continents, #111614 borders)
+  // paired with pure white outer map sky (#ffffff).
   const paints: Array<[string, string, unknown]> = [
     ['background', 'background-color', '#ffffff'],
-    ['background', 'background-opacity', 0],
-    ['water', 'fill-color', '#e7ecef'],
-    ['park', 'fill-color', '#fafafa'],
-    ['park_outline', 'line-color', '#d2d2d2'],
+    ['background', 'background-opacity', 1],
+    ['water', 'fill-color', '#0b0e0d'],
+    ['waterway', 'line-color', '#141a18'],
+    ['water_name_point_label', 'text-color', 'rgba(255,255,255,0.72)'],
+    ['water_name_point_label', 'text-halo-color', '#0b0e0d'],
+    ['water_name_line_label', 'text-color', 'rgba(255,255,255,0.72)'],
+    ['water_name_line_label', 'text-halo-color', '#0b0e0d'],
+    ['park', 'fill-color', '#f7f8f6'],
+    ['park_outline', 'line-color', '#d6d2c9'],
     ['landuse_residential', 'fill-color', '#ffffff'],
     ['landcover_grass', 'fill-color', '#ffffff'],
-    ['landcover_wood', 'fill-color', '#f5f5f5'],
+    ['landcover_wood', 'fill-color', '#f4f6f3'],
     ['landcover_ice', 'fill-color', '#ffffff'],
-    ['landcover_wetland', 'fill-color', '#f7f7f7'],
-    ['landcover_sand', 'fill-color', '#fafafa'],
-    ['boundary_2', 'line-color', '#2b2b2b'],
-    ['boundary_3', 'line-color', '#6d6d6d'],
-    ['boundary_disputed', 'line-color', '#6d6d6d'],
-    ['road_minor', 'line-color', '#d4d4d4'],
-    ['road_secondary_tertiary', 'line-color', '#b5b5b5'],
-    ['road_trunk_primary', 'line-color', '#8d8d8d'],
-    ['road_motorway', 'line-color', '#5f5f5f'],
+    ['landcover_wetland', 'fill-color', '#f5f6f5'],
+    ['landcover_sand', 'fill-color', '#faf9f5'],
+    ['boundary_2', 'line-color', '#111614'],
+    ['boundary_3', 'line-color', '#2f3532'],
+    ['boundary_disputed', 'line-color', '#2f3532'],
+    ['road_minor', 'line-color', '#d7d4cc'],
+    ['road_secondary_tertiary', 'line-color', '#b5b1a8'],
+    ['road_trunk_primary', 'line-color', '#7c807c'],
+    ['road_motorway', 'line-color', '#434946'],
   ];
   for (const [layerId, property, value] of paints) {
     try {
@@ -373,17 +378,34 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
   }, [userPosition, scheduleUserPosition]);
 
   // Pins contextuels: dès qu'une surface est ouverte, les pins hors-contexte
-  // s'estompent (dim mode; jamais pendant le vol de révélation qui pilote l'opacité.
+  // s'estompent (dim mode) sans jamais disparaître sur fond blanc; jamais pendant
+  // le vol de révélation qui pilote l'opacité.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || revealRunningRef.current || !map.getLayer('omni-pins')) return;
     if (dimMode && dimMode.active) {
       const vivid = pinIdSetForMode(dimMode.mode, facilities.map((f) => f.id));
-      map.setPaintProperty('omni-pins', 'circle-opacity', ['case', ['in', ['get', 'id'], ['literal', Array.from(vivid)]], 1, PIN_DIM_OPACITY]);
+      const opacityExpr = ['case', ['in', ['get', 'id'], ['literal', Array.from(vivid)]], 1, PIN_DIM_SELECTION_OPACITY] as const;
+      map.setPaintProperty('omni-pins', 'circle-opacity', opacityExpr as never);
+      if (map.getLayer('omni-pin-halo')) map.setPaintProperty('omni-pin-halo', 'circle-opacity', opacityExpr as never);
+      if (map.getLayer('omni-pin-shadow')) map.setPaintProperty('omni-pin-shadow', 'circle-opacity', ['case', ['in', ['get', 'id'], ['literal', Array.from(vivid)]], PIN_SHADOW_OPACITY, 0.04]);
     } else {
-      map.setPaintProperty('omni-pins', 'circle-opacity', 1);
+      map.setPaintProperty('omni-pins', 'circle-opacity', ['case', ['==', ['get', 'trust'], 'unclaimed'], 0.9, 1]);
+      if (map.getLayer('omni-pin-halo')) map.setPaintProperty('omni-pin-halo', 'circle-opacity', 0.96);
+      if (map.getLayer('omni-pin-shadow')) map.setPaintProperty('omni-pin-shadow', 'circle-opacity', ['case', SELECTED_STATE, PIN_SHADOW_OPACITY, 0.14]);
     }
+    if (map.getLayer('omni-cluster-rings')) map.setPaintProperty('omni-cluster-rings', 'circle-opacity', 0.18);
+    if (map.getLayer('omni-clusters')) map.setPaintProperty('omni-clusters', 'circle-opacity', 0.96);
   }, [dimMode, facilities, revealRunning]);
+
+  const restorePinOpacity = (target: MapEngine | null) => {
+    if (!target) return;
+    if (target.getLayer('omni-pins')) target.setPaintProperty('omni-pins', 'circle-opacity', ['case', ['==', ['get', 'trust'], 'unclaimed'], 0.9, 1]);
+    if (target.getLayer('omni-pin-halo')) target.setPaintProperty('omni-pin-halo', 'circle-opacity', 0.96);
+    if (target.getLayer('omni-pin-shadow')) target.setPaintProperty('omni-pin-shadow', 'circle-opacity', ['case', SELECTED_STATE, PIN_SHADOW_OPACITY, 0.14]);
+    if (target.getLayer('omni-cluster-rings')) target.setPaintProperty('omni-cluster-rings', 'circle-opacity', 0.18);
+    if (target.getLayer('omni-clusters')) target.setPaintProperty('omni-clusters', 'circle-opacity', 0.96);
+  };
 
   const cancelActiveReveal = () => {
     if (!revealRunningRef.current && !arrivalInProgressRef.current) return;
@@ -392,6 +414,7 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     arrivalInProgressRef.current = false;
     setRevealRunning(false);
     setRevealLabel(null);
+    restorePinOpacity(mapRef.current);
     cameraMode.current = 'manual_navigation';
     setCameraModeState('manual_navigation');
   };
@@ -967,13 +990,13 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       configureStyle();
       try {
         (map as Map).setSky({
-          'sky-color': '#f4f5f6',
-          'horizon-color': '#e6eaee',
-          'fog-color': '#eef2f4',
-          'sky-horizon-blend': 0.55,
-          'horizon-fog-blend': 0.6,
-          'fog-ground-blend': 0.35,
-          'atmosphere-blend': 0.85,
+          'sky-color': '#ffffff',
+          'horizon-color': '#f6f5f0',
+          'fog-color': '#ffffff',
+          'sky-horizon-blend': 0.4,
+          'horizon-fog-blend': 0.5,
+          'fog-ground-blend': 0.25,
+          'atmosphere-blend': 0.28,
         });
       } catch { /* fallback engines or older WebGL contexts skip sky gracefully */ }
       const wantsGlobe = projectionForZoom(map.getZoom()) === 'globe';
@@ -1044,13 +1067,37 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       // Facilities and clusters are visible MapLibre features, so the basemap and public presence
       // reproject in the same render cycle during drag, rotate and zoom. The accessible HTML list
       // below is only the keyboard fallback; it is not a second visual marker renderer.
-      target.addLayer({ id: 'omni-cluster-rings', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#1d2427', 'circle-radius': ['step', ['get', 'point_count'], 27, 10, 35, 30, 44], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.2, 'circle-stroke-opacity': 0.32, 'circle-opacity': 0.16 } });
-      target.addLayer({ id: 'omni-clusters', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#0f0f0f', 'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 30, 24], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.2, 'circle-opacity': 0.96 } });
-      target.addLayer({ id: 'omni-cluster-count', type: 'symbol', source: SOURCE, filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 11, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#0f0f0f', 'text-halo-width': 0.6 } });
+      target.addLayer({ id: 'omni-cluster-rings', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#143d30', 'circle-radius': ['step', ['get', 'point_count'], 27, 10, 35, 30, 44], 'circle-stroke-color': '#b8860b', 'circle-stroke-width': 1.2, 'circle-stroke-opacity': 0.45, 'circle-opacity': 0.14 } });
+      target.addLayer({ id: 'omni-clusters', type: 'circle', source: SOURCE, filter: ['has', 'point_count'], paint: { 'circle-color': '#143d30', 'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 30, 24], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.2, 'circle-opacity': 0.96 } });
+      target.addLayer({ id: 'omni-cluster-count', type: 'symbol', source: SOURCE, filter: ['has', 'point_count'], layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 11, 'text-font': ['Noto Sans Bold'] }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#143d30', 'text-halo-width': 0.6 } });
       // Rule 7 (v3 spec): pin visual hierarchy without clutter.
       // Selected scales 1.3x with soft shadow. Mobile wears amber.
       // Owned or confirmed places wear the #2e8b6f trust ring; unclaimed stay muted.
-      target.addLayer({ id: 'omni-pin-shadow', type: 'circle', source: SOURCE, filter: ['!', ['has', 'point_count']], paint: { 'circle-color': PIN_SHADOW_COLOR, 'circle-radius': ['case', SELECTED_STATE, pinRadiusPx(true) + 3, pinRadiusPx(false) + 2], 'circle-blur': 0.85, 'circle-translate': [0, 2], 'circle-opacity': ['case', SELECTED_STATE, PIN_SHADOW_OPACITY, 0.08] } });
+      target.addLayer({ id: 'omni-pin-shadow', type: 'circle', source: SOURCE, filter: ['!', ['has', 'point_count']], paint: { 'circle-color': PIN_SHADOW_COLOR, 'circle-radius': ['case', SELECTED_STATE, pinRadiusPx(true) + 5, pinRadiusPx(false) + 4], 'circle-blur': 0.8, 'circle-translate': [0, 2], 'circle-opacity': ['case', SELECTED_STATE, 0.24, 0.14] } });
+      target.addLayer({
+        id: 'omni-pin-halo',
+        type: 'circle',
+        source: SOURCE,
+        filter: ['!', ['has', 'point_count']],
+        paint: {
+          'circle-color': PIN_HALO_COLOR,
+          'circle-radius': [
+            'case',
+            SELECTED_STATE, pinRadiusPx(true) + 4.5,
+            ['==', ['get', 'trust'], 'unclaimed'], pinRadiusPx(false) + 2,
+            pinRadiusPx(false) + 3.2,
+          ],
+          'circle-stroke-color': [
+            'case',
+            SELECTED_STATE, '#b8860b',
+            ['==', ['get', 'facilityType'], 'mobile'], PIN_RING_MOBILE_COLOR,
+            ['any', ['boolean', ['get', 'owned'], false], ['==', ['get', 'trust'], 'confirmed']], 'rgba(20,61,48,0.28)',
+            'rgba(17,22,20,0.22)',
+          ],
+          'circle-stroke-width': ['case', SELECTED_STATE, 1.8, 1],
+          'circle-opacity': 0.96,
+        },
+      } as never);
       target.addLayer({
         id: 'omni-pins',
         type: 'circle',
@@ -1059,28 +1106,29 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
         paint: {
           'circle-color': [
             'case',
+            SELECTED_STATE, PIN_RING_SELECTED_COLOR,
             ['==', ['get', 'facilityType'], 'mobile'], PIN_MOBILE_CORE_COLOR,
-            ['==', ['get', 'trust'], 'unclaimed'], '#6e7375',
+            ['==', ['get', 'trust'], 'unclaimed'], '#5b615e',
             PIN_CORE_COLOR,
           ],
           'circle-radius': [
             'case',
             SELECTED_STATE, pinRadiusPx(true),
-            ['==', ['get', 'trust'], 'unclaimed'], pinRadiusPx(false) - 1,
+            ['==', ['get', 'trust'], 'unclaimed'], pinRadiusPx(false) - 0.5,
             pinRadiusPx(false),
           ],
           'circle-stroke-color': [
             'case',
-            SELECTED_STATE, PIN_RING_THIRD_PARTY_COLOR,
-            ['==', ['get', 'facilityType'], 'mobile'], PIN_MOBILE_CORE_COLOR,
+            SELECTED_STATE, PIN_RING_OWNED_COLOR,
+            ['==', ['get', 'facilityType'], 'mobile'], PIN_RING_MOBILE_COLOR,
             ['any', ['boolean', ['get', 'owned'], false], ['==', ['get', 'trust'], 'confirmed']], PIN_RING_OWNED_COLOR,
-            PIN_RING_THIRD_PARTY_COLOR,
+            PIN_RING_UNCLAIMED_COLOR,
           ],
           'circle-stroke-width': ['case', SELECTED_STATE, pinRingWidthPx(true), pinRingWidthPx(false)],
-          'circle-opacity': ['case', ['==', ['get', 'trust'], 'unclaimed'], 0.82, 1],
+          'circle-opacity': ['case', ['==', ['get', 'trust'], 'unclaimed'], 0.9, 1],
         },
       } as never);
-      (target as Map).on('click', 'omni-clusters', (event: MapLayerMouseEvent) => {
+      const handleClusterClick = (event: MapLayerMouseEvent) => {
         // En fallback les couches sont vides: pas de clics synthétiques.
         if (!(target instanceof Map)) return;
         const feature = event.features?.[0] as MapGeoJSONFeature | undefined;
@@ -1089,9 +1137,11 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
         const source = target.getSource(SOURCE) as GeoJSONSource;
         source.getClusterExpansionZoom(Number(clusterId)).then((nextZoom) => {
           const coords = (feature.geometry as { type: 'Point'; coordinates: number[] }).coordinates as [number, number];
-          safeEaseTo(target, { center: coords, zoom: nextZoom });
+          safeEaseTo(target, { center: coords, zoom: Math.max(nextZoom, 11.5) });
         }).catch(() => undefined);
-      });
+      };
+      (target as Map).on('click', 'omni-clusters', handleClusterClick);
+      (target as Map).on('click', 'omni-cluster-count', handleClusterClick);
       (target as Map).on('click', 'omni-pins', (event: MapLayerMouseEvent) => {
         if (!(target instanceof Map)) return;
         const id = String(event.features?.[0]?.properties?.id ?? '');
@@ -1253,24 +1303,24 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
 
     const revealPinsStaggered = () => {
       const pins = map.getLayer('omni-pins');
+      const halo = map.getLayer('omni-pin-halo');
       const rings = map.getLayer('omni-cluster-rings');
       const clusters = map.getLayer('omni-clusters');
       if (reduced) {
-        if (pins) map.setPaintProperty('omni-pins', 'circle-opacity', 1);
-        if (rings) map.setPaintProperty('omni-cluster-rings', 'circle-opacity', 0.2);
-        if (clusters) map.setPaintProperty('omni-clusters', 'circle-opacity', 0.96);
+        restorePinOpacity(map);
         finish();
         return;
       }
-      // V1.3 pave C — montée échelonnée (stagger-like(canvas approximation( : 3 vagues
-      // de 60ms, puis cadrage final. (Spec: stagger 50ms pop-in(.
+      // V1.3 pave C — montée échelonnée (stagger-like canvas approximation) : 3 vagues
+      // de 60ms, puis cadrage final. (Spec: stagger 50ms pop-in.)
       let wave = 0;
       const tick = () => {
-        wave +=  1;
+        wave += 1;
         if (pins) map.setPaintProperty('omni-pins', 'circle-opacity', Math.min(wave / 3, 1));
-        if (rings) map.setPaintProperty('omni-cluster-rings', 'circle-opacity', Math.min(wave /  3, 0.2));
-        if (clusters) map.setPaintProperty('omni-clusters', 'circle-opacity', Math.min(wave /  3, 0.96));
-        if (wave < 3) window.setTimeout(tick, 60); else finish();
+        if (halo) map.setPaintProperty('omni-pin-halo', 'circle-opacity', Math.min(wave / 3, 0.96));
+        if (rings) map.setPaintProperty('omni-cluster-rings', 'circle-opacity', Math.min(wave / 3, 0.2));
+        if (clusters) map.setPaintProperty('omni-clusters', 'circle-opacity', Math.min(wave / 3, 0.96));
+        if (wave < 3) window.setTimeout(tick, 60); else { restorePinOpacity(map); finish(); }
       };
       tick();
     };
@@ -1348,9 +1398,10 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
       })();
     };
 
-    // Masque les pins pendant le vol — leveil arrive à la toute fin. (Spec 1.2:C(.
+    // Masque les pins pendant le vol — l'éveil arrive à la toute fin. (Spec 1.2:C.)
     if (!reduced) {
       if (map.getLayer('omni-pins')) map.setPaintProperty('omni-pins', 'circle-opacity', 0);
+      if (map.getLayer('omni-pin-halo')) map.setPaintProperty('omni-pin-halo', 'circle-opacity', 0);
       if (map.getLayer('omni-cluster-rings')) map.setPaintProperty('omni-cluster-rings', 'circle-opacity', 0);
       if (map.getLayer('omni-clusters')) map.setPaintProperty('omni-clusters', 'circle-opacity', 0);
     }
@@ -1360,8 +1411,8 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
   useEffect(() => {
     const source = mapRef.current?.getSource(SOURCE) as GeoJSONSource | undefined;
     if (!source) return;
-    // Skip setData if facilities haven't actually changed (avoid redundant re-renders)
-    const key = `${facilities.length}-${facilities[0]?.id ?? ''}-${ownedFacilityIds?.length ?? 0}`;
+    // Skip setData only when the full pin signature is unchanged.
+    const key = pinFeatureSignature(facilities, ownedFacilityIds);
     if (key === facilitiesKeyRef.current) return;
     facilitiesKeyRef.current = key;
     source.setData(pinFeatureCollection(facilities, ownedFacilityIds));
@@ -1375,7 +1426,6 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     // emphasis (and clear the previous pin). Re-runs on data changes too,
     // because a GeoJSON setData can drop per-feature state.
     lastEmphasizedIdRef.current = applyPinEmphasis(map, selectedId, lastEmphasizedIdRef.current);
-    if (map.getLayer('omni-pins')) map.setPaintProperty('omni-pins', 'circle-color', PIN_CORE_COLOR);
     if (!selectedId) return;
     const selected = facilities.find((facility) => facility.id === selectedId);
     if (!selected) return;

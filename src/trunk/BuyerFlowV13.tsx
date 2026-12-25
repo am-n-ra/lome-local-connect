@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Clock, MessageSquare, Minus, Plus, ShieldCheck, Truck, Store, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Check, Clock, MessageSquare, Minus, Plus, QrCode, ShieldCheck, Sparkles, Store, Truck, X } from 'lucide-react';
 import { getAuthToken } from '../auth';
 import { createPurchaseIntent, getAvailabilityResponses, getBuyerAvailabilityRequests, getBuyerCreditSummary, requestAvailability } from './api';
 import type { BuyerCreditSummary } from './types';
@@ -10,6 +10,7 @@ import { requestCountdownLabel } from './transaction-time';
 import { budgetFieldToMinor } from './search-constraints';
 import type { PendingAction } from './ui-helpers';
 import { formatMoney } from '../domain/currency';
+import { evaluateInstantAvailabilityVerdict, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 
 type FlowProduct = { id: string; name: string; priceKind?: string | null; listedPriceMinor?: number | null };
 type FlowFacility = { id: string; name: string; latitude?: number | null; longitude?: number | null };
@@ -27,7 +28,7 @@ type BuyerFlowV13Props = {
 };
 
 const STEPS: Array<{ id: Stage; label: string }> = [
-  { id: 'avail', label: 'Dispo' },
+  { id: 'avail', label: 'Dispo à l’instant' },
   { id: 'intent', label: 'Intention' },
 ];
 
@@ -53,12 +54,29 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   useEffect(() => {
-    if (stage !== 'pending') return;
+    if (stage !== 'pending' && stage !== 'result') return;
     const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
     return () => window.clearInterval(id);
   }, [stage]);
 
   const freshness = useFreshnessTimer(liveResponse?.observedAt ?? null);
+
+  const instantVerdict = useMemo(() => {
+    if (!liveResponse) return null;
+    const observedMs = liveResponse.observedAt ? Date.parse(liveResponse.observedAt) : NaN;
+    const ageMin = Number.isFinite(observedMs) ? Math.max(0, Math.round((nowTick - observedMs) / 60_000)) : 0;
+    return evaluateInstantAvailabilityVerdict({
+      operationalState: 'ouvert',
+      availabilityState: liveResponse.status === 'unavailable' ? 'bientot' : 'en_stock',
+      signalOrigin: liveResponse.responderKind === 'automation' ? 'pro_ai_assistant' : 'manual_reply',
+      signalAgeMinutes: ageMin,
+      availableStock: liveResponse.quantityAvailable,
+      requestedQty: quantityValue,
+      sellerProActive: liveResponse.responderKind === 'automation',
+      expiresAt: liveResponse.responderKind === 'automation' ? new Date(nowTick + 3_600_000).toISOString() : null,
+      nowMs: nowTick,
+    });
+  }, [liveResponse, quantityValue, nowTick]);
 
   const refreshCredits = useCallback(async () => {
     const token = await getAuthToken();
@@ -222,10 +240,20 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
 
       {stage === 'avail' && (
         <form className="sheet-stack" onSubmit={request}>
+          <div className="avail-honest-box confirm">
+            <div className="avail-honest-head">
+              <span className="status gold">Signal temps réel requis</span>
+              <span className="ai-ready-pill"><Sparkles size={11} /> Suivi Pro temps réel</span>
+            </div>
+            <p className="avail-honest-copy">
+              Omni ne se fie jamais à une réponse vieille de 2 heures : cette vérification interroge directement le vendeur (ou son stock connecté Pro) pour votre quantité exacte de <b>×{quantityValue}</b>.
+            </p>
+          </div>
+
           <div className="cardbox">
             <div className="flow-row-head">
               <div>
-                <label className="label" htmlFor="flow-qty">Quantité souhaitée</label>
+                <label className="label" htmlFor="flow-qty">Quantité exacte souhaitée</label>
                 {product.listedPriceMinor ? (
                   <p className="tiny muted tabular">Prix affiché : {formatMoney(product.listedPriceMinor, 'XOF')} / unité</p>
                 ) : null}
@@ -282,7 +310,7 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
                 <p className="tiny muted mt-6">Le vendeur répond librement avec son prix confirmé.</p>
               </div>
             ) : (
-              <p className="tiny muted mt-10">{product.priceKind === 'fixe' ? 'Offre à prix fixe : le prix affiché s’applique.' : 'Cette offre n’est pas marquée négociable.'}</p>
+              <p className="tiny muted mt-10">{product.priceKind === 'fixe' ? 'Offre à prix fixe : la remise Omni s’applique via votre QR de transaction.' : 'Cette offre n’est pas marquée négociable.'}</p>
             )}
 
             <div className="field-group mt-12">
@@ -294,14 +322,14 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           {creditSummary && (
             <div className="flow-meta-row">
               <span className="tiny muted">Solde bulk : {creditSummary.creditsRemaining} crédit{creditSummary.creditsRemaining > 1 ? 's' : ''}</span>
-              <span className="status ok">Vérification manuelle gratuite</span>
+              <span className="status ok">Vérification unitaire gratuite</span>
             </div>
           )}
 
           <button className="btn" type="submit" disabled={busy}>
-            {busy ? 'Envoi en cours…' : 'Demander la disponibilité'} <ArrowRight size={15} />
+            {busy ? 'Vérification en cours…' : `Vérifier à l’instant pour ×${quantityValue}`} <ArrowRight size={15} />
           </button>
-          <p className="flow-foot"><ShieldCheck size={13} /> Aucun paiement maintenant : le vendeur confirme d'abord.</p>
+          <p className="flow-foot"><ShieldCheck size={13} /> Aucun paiement maintenant. Fermer la fenêtre met en pause sans annuler.</p>
         </form>
       )}
 
@@ -310,13 +338,13 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
           <div className="cardbox flow-status-card">
             <div className="flow-status-icon" aria-hidden="true"><Clock size={20} /></div>
             <div className="flow-status-body">
-              <b>{requestClosed === 'expired' ? 'Demande expirée' : requestClosed === 'cancelled' ? 'Demande retirée' : 'En attente du vendeur'}</b>
+              <b>{requestClosed === 'expired' ? 'Demande expirée' : requestClosed === 'cancelled' ? 'Demande retirée' : 'Confirmation à l’instant en cours'}</b>
               <p className="tiny muted">
                 {requestClosed === 'expired'
                   ? 'Le délai est écoulé. Aucun montant n’a été débité et le stock réservé a été libéré.'
                   : requestClosed === 'cancelled'
                     ? 'Vous avez retiré cette demande. Aucune réponse n’est plus attendue.'
-                    : 'Dès que le commerce confirme son stock, vous pouvez ouvrir la salle de chat & QR.'}
+                    : 'Dès que le vendeur confirme votre quantité exacte, vous débloquez le chat, l’itinéraire et le QR de transaction.'}
               </p>
             </div>
           </div>
@@ -327,30 +355,40 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
               <div className="kv"><span>Réponse attendue</span><b className="status gray">{requestCountdownLabel(requestExpiresAt, nowTick)}</b></div>
             )}
           </div>
-          <p className="tiny muted text-center">Mise à jour automatique dès que le vendeur répond.</p>
+          <p className="tiny muted text-center">Vous pouvez fermer et reprendre cette demande à tout moment depuis « Mon activité ».</p>
         </div>
       )}
 
       {stage === 'result' && liveResponse && (
         <div className="sheet-stack">
+          <div className={`avail-honest-box ${instantVerdict?.status === 'verified_instant' ? 'live' : 'confirm'}`}>
+            <div className="avail-honest-head">
+              <span className={`status ${instantVerdict?.status === 'verified_instant' ? 'ok' : 'warn'}`}>
+                {instantVerdict?.shortLabel ?? `${liveResponse.quantityAvailable} dispo`}
+              </span>
+              <span className="tiny muted">{availabilitySourceLabel(liveResponse.responderKind)}</span>
+            </div>
+            {instantVerdict && <p className="avail-honest-copy">{instantVerdict.detail}</p>}
+          </div>
+
           <div className="cardbox flow-result-card">
             <div className="flow-result-head">
-              <span className="status ok tabular">{liveResponse.quantityAvailable} dispo</span>
-              <span className="tiny muted">{availabilitySourceLabel(liveResponse.responderKind)}</span>
+              <span className="status ok tabular">{liveResponse.quantityAvailable} unité{liveResponse.quantityAvailable > 1 ? 's' : ''} confirmée{liveResponse.quantityAvailable > 1 ? 's' : ''}</span>
+              <span className="gold-pill-badge">Remise Omni prête</span>
             </div>
             <div className="flow-result-price tabular">{formatMoney(liveResponse.priceMinor * quantityValue, 'XOF')}</div>
             <p className="tiny muted tabular">{product.name} ×{quantityValue} ({formatMoney(liveResponse.priceMinor, 'XOF')} / unité)</p>
             <div className={`freshbar mt-10${freshness.level === 'stale' ? ' stale' : freshness.level === 'expired' ? ' expired' : ''}`}>
               <span className="fdot" />
-              Fraîcheur : {freshness.text || "à l'instant"} · allocation Omni
+              Fraîcheur : {freshness.text || 'à l’instant'} · allocation Omni
             </div>
           </div>
           <button className="btn" type="button" onClick={() => setStage('intent')}>
-            Je veux acheter <ArrowRight size={15} />
+            Je veux acheter · Ouvrir chat &amp; QR <ArrowRight size={15} />
           </button>
           <div className="btnrow">
-            <button className="btn ghost sm" type="button" onClick={() => setStage('intent')}>Comparer</button>
-            <button className="btn ghost sm" type="button" onClick={() => setStage('pending')}>Voir d’autres facilités</button>
+            <button className="btn ghost sm" type="button" onClick={() => setStage('avail')}>Ajuster la quantité</button>
+            <button className="btn ghost sm" type="button" onClick={() => setStage('pending')}>Suivi d’attente</button>
           </div>
         </div>
       )}
@@ -365,10 +403,17 @@ export function BuyerFlowV13({ facility, product, onClose, onGate, onEngagement,
             <div className="kv"><span>Prix unitaire</span><b className="tabular">{formatMoney(liveResponse.priceMinor, 'XOF')}</b></div>
             <div className="kv"><span>Total estimé</span><b className="tabular">{formatMoney(liveResponse.priceMinor * quantityValue, 'XOF')}</b></div>
           </div>
+          <div className="qr-role-card tx">
+            <div className="inline-row-between">
+              <b><QrCode size={13} /> {QR_ROLE_DEFINITIONS.transaction.title}</b>
+              <span className="status ok">{QR_ROLE_DEFINITIONS.transaction.badge}</span>
+            </div>
+            <p>{QR_ROLE_DEFINITIONS.transaction.summary}</p>
+          </div>
           <div className="auth-value-card">
             <div className="auth-value-row">
               <MessageSquare size={15} />
-              <span><b>Salle dédiée :</b> contact vendeur, itinéraire, chat complet et QR débloqués immédiatement.</span>
+              <span><b>Salle dédiée :</b> contact vendeur, itinéraire, chat complet et code OMN débloqués immédiatement. Elle reste reprenable sans annulation.</span>
             </div>
           </div>
           <button className="btn" type="button" disabled={busy} onClick={() => void createIntent()}>

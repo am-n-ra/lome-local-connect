@@ -3,13 +3,13 @@
   "name": "Omni - Globe",
   "projection": { "type": "globe" },
   "sky": {
-    "sky-color": "#f8fafb",
-    "horizon-color": "#e9eef2",
-    "fog-color": "#eef2f4",
-    "sky-horizon-blend": 0.5,
-    "horizon-fog-blend": 0.55,
-    "fog-ground-blend": 0.3,
-    "atmosphere-blend": 0.72
+    "sky-color": "#ffffff",
+    "horizon-color": "#f6f5f0",
+    "fog-color": "#ffffff",
+    "sky-horizon-blend": 0.4,
+    "horizon-fog-blend": 0.5,
+    "fog-ground-blend": 0.25,
+    "atmosphere-blend": 0.28
   },
   "sources": {
     "africa": {
@@ -25,7 +25,7 @@
     {
       "id": "background",
       "type": "background",
-      "paint": { "background-color": "#e7ecef" }
+      "paint": { "background-color": "#0b0e0d" }
     },
     {
       "id": "africa-land",
@@ -42,7 +42,7 @@
       "source": "africa",
       "filter": ["==", ["get", "ISO_A3"], "TGO"],
       "paint": {
-        "fill-color": "#f3faf7",
+        "fill-color": "#edf7f2",
         "fill-opacity": 1
       }
     },
@@ -55,9 +55,9 @@
         "line-cap": "round"
       },
       "paint": {
-        "line-color": "#c6cdd2",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.7, 5, 1.1, 10, 1.5],
-        "line-opacity": 0.9
+        "line-color": "#111614",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.9, 5, 1.35, 10, 1.8],
+        "line-opacity": 0.96
       }
     },
     {
@@ -70,9 +70,9 @@
         "line-cap": "round"
       },
       "paint": {
-        "line-color": "#2e8b6f",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.1, 6, 1.8, 10, 2.2],
-        "line-opacity": 0.85
+        "line-color": "#143d30",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 2, 1.2, 6, 1.9, 10, 2.3],
+        "line-opacity": 0.92
       }
     },
     {
@@ -85,10 +85,10 @@
         "line-cap": "round"
       },
       "paint": {
-        "line-color": "#d4d7d5",
-        "line-width": 0.9,
+        "line-color": "#1e8e6e",
+        "line-width": 1,
         "line-dasharray": [3, 2],
-        "line-opacity": 0.7
+        "line-opacity": 0.48
       }
     }
   ]

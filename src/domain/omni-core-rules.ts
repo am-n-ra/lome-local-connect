@@ -266,3 +266,180 @@ export function anonymizeLedgerRow(row: DataLedgerRawRow, minK = 5): AnonymizedD
     combien: cohortOk ? `${Math.max(0, Math.round(row.quantity))} unités` : 'Masqué',
   };
 }
+
+// ---------------------------------------------------------------------------
+// 3.0 Real-Time Quantity Availability, AI-Ready Pro Hook & Dual QR Roles
+// ---------------------------------------------------------------------------
+
+export type AvailabilitySignalOrigin =
+  | 'live_stock_ledger'
+  | 'pro_ai_assistant'
+  | 'manual_reply'
+  | 'declared_catalogue';
+
+export type InstantAvailabilityStatus =
+  | 'verified_instant'
+  | 'live_confirm_required'
+  | 'insufficient_qty'
+  | 'unavailable';
+
+export interface InstantAvailabilityVerdict {
+  status: InstantAvailabilityStatus;
+  shortLabel: string;
+  detail: string;
+  requiresDirectCheck: boolean;
+  aiAutomationReady: boolean;
+  signalAgeMinutes: number | null;
+}
+
+/** Max age (minutes) for a manual seller reply to remain valid without live telemetry. */
+export const INSTANT_MANUAL_REPLY_WINDOW_MIN = 15;
+
+export function evaluateInstantAvailabilityVerdict(input: {
+  operationalState?: string | null;
+  availabilityState?: string | null;
+  signalOrigin?: AvailabilitySignalOrigin;
+  signalAgeMinutes?: number | null;
+  availableStock?: number | null;
+  requestedQty?: number;
+  unansweredPings?: number;
+  expiresAt?: string | null;
+  sellerProActive?: boolean;
+  nowMs?: number;
+}): InstantAvailabilityVerdict {
+  const requestedQty = Math.max(1, Math.floor(input.requestedQty ?? 1));
+  const aiAutomationReady = Boolean(input.sellerProActive);
+  const ageMin = typeof input.signalAgeMinutes === 'number' && Number.isFinite(input.signalAgeMinutes)
+    ? Math.max(0, Math.round(input.signalAgeMinutes))
+    : null;
+
+  if (input.operationalState === 'ferme') {
+    return {
+      status: 'unavailable',
+      shortLabel: 'Fermé',
+      detail: 'L’établissement est actuellement fermé.',
+      requiresDirectCheck: false,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin,
+    };
+  }
+  if (input.operationalState === 'pause') {
+    return {
+      status: 'unavailable',
+      shortLabel: 'En pause',
+      detail: 'Le vendeur a mis ses réponses en pause temporaire.',
+      requiresDirectCheck: false,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin,
+    };
+  }
+  if (input.availabilityState === 'bientot') {
+    return {
+      status: 'unavailable',
+      shortLabel: 'Bientôt',
+      detail: 'Réapprovisionnement annoncé : indisponible à l’instant.',
+      requiresDirectCheck: false,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin,
+    };
+  }
+  if (shouldAutoDegradeOnSilence(input.unansweredPings ?? 0)) {
+    return {
+      status: 'live_confirm_required',
+      shortLabel: `À vérifier (×${requestedQty})`,
+      detail: 'Deux demandes récentes sont restées sans réponse : confirmation directe requise avant déplacement.',
+      requiresDirectCheck: true,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin,
+    };
+  }
+
+  if (typeof input.availableStock === 'number' && Number.isFinite(input.availableStock) && input.availableStock < requestedQty) {
+    return {
+      status: 'insufficient_qty',
+      shortLabel: `Stock insuffisant (${Math.max(0, input.availableStock)}/${requestedQty})`,
+      detail: `Le stock déclaré (${Math.max(0, input.availableStock)}) ne couvre pas votre besoin exact de ×${requestedQty}. Demandez au vendeur s’il peut compléter.`,
+      requiresDirectCheck: true,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin,
+    };
+  }
+
+  const now = input.nowMs ?? Date.now();
+  const expMs = input.expiresAt ? Date.parse(input.expiresAt) : NaN;
+  const ttlValid = Number.isFinite(expMs) ? expMs > now : false;
+  const origin = input.signalOrigin ?? 'declared_catalogue';
+  const isManualFresh = origin === 'manual_reply' && ageMin !== null && ageMin <= INSTANT_MANUAL_REPLY_WINDOW_MIN;
+  const isProLive = (origin === 'live_stock_ledger' || origin === 'pro_ai_assistant')
+    && input.availabilityState === 'en_stock'
+    && ttlValid
+    && typeof input.availableStock === 'number'
+    && input.availableStock >= requestedQty;
+
+  if (isProLive) {
+    return {
+      status: 'verified_instant',
+      shortLabel: `Dispo à l’instant · ×${requestedQty}`,
+      detail: origin === 'pro_ai_assistant'
+        ? `Confirmé automatiquement à l’instant pour ×${requestedQty} via suivi Pro.`
+        : `Stock suivi en direct (${input.availableStock} dispo) pour votre besoin de ×${requestedQty}.`,
+      requiresDirectCheck: false,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin ?? 0,
+    };
+  }
+
+  if (isManualFresh && input.availabilityState === 'en_stock') {
+    return {
+      status: 'verified_instant',
+      shortLabel: `Confirmé · il y a ${ageMin} min`,
+      detail: `Confirmation récente du vendeur il y a ${ageMin} min pour cette quantité.`,
+      requiresDirectCheck: false,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin,
+    };
+  }
+
+  const ageText = ageMin !== null
+    ? ageMin >= 60
+      ? `il y a ${Math.floor(ageMin / 60)} h`
+      : `il y a ${ageMin} min`
+    : 'non horodaté';
+
+  return {
+    status: 'live_confirm_required',
+    shortLabel: `Vérifier en direct (×${requestedQty})`,
+    detail: ageMin !== null && ageMin > INSTANT_MANUAL_REPLY_WINDOW_MIN
+      ? `Dernier signal ${ageText} : insuffisant pour garantir l’article à la seconde près. Lancez une vérification directe pour ×${requestedQty}.`
+      : `Aucune preuve temps réel pour ×${requestedQty} : envoyez une demande directe en un geste.`,
+    requiresDirectCheck: true,
+    aiAutomationReady,
+    signalAgeMinutes: ageMin,
+  };
+}
+
+export const QR_ROLE_DEFINITIONS = {
+  entity: {
+    title: 'QR d’Entité (Vitrine & Comptoir)',
+    badge: 'QR permanent',
+    summary: 'Affiché en boutique ou sur le stand : prouve votre passage sur place, ouvre les offres et remises du lieu et lance une intention d’achat.',
+  },
+  transaction: {
+    title: 'QR de Transaction & Code Express',
+    badge: 'Usage unique · OMN-XXXX',
+    summary: 'Présenté par l’acheteur à la caisse : déduit le stock à l’instant, applique la remise Omni garantie et valide la vente traçable.',
+  },
+} as const;
+
+export const OMNI_DISCOUNT_MODEL = {
+  headline: 'Pourquoi chaque offre porte une remise comptoir Omni',
+  summary: 'Proposer un avantage comptoir (-1 % à -30 %) donne à l’acheteur une raison concrète de présenter son QR de Transaction plutôt que de payer sans trace. Chaque scan met à jour votre stock réel et construit vos paliers de confiance 0 à 4.',
+} as const;
+
+export const HOLIDAY_SEARCH_PRESETS: readonly { label: string; query: string }[] = [
+  { label: 'Coffrets Fêtes', query: 'coffret' },
+  { label: 'Épicerie Noël', query: 'riz' },
+  { label: 'Boissons & Table', query: 'huile' },
+  { label: 'Cadeaux Tech', query: 'telephone' },
+];
+

@@ -25,6 +25,19 @@ export function NotificationCenterV13({ notifications, state, error, onOpen, onC
         </div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
+      {state === 'idle' && notifications.length > 0 && (() => {
+        const unreadCount = notifications.filter((n) => n.seenAt === null).length;
+        return (
+          <div className="editorial-banner mt-8">
+            <div className="editorial-banner-head">
+              <span className={unreadCount > 0 ? 'holiday-pill-badge' : 'gold-pill-badge'}>
+                {unreadCount > 0 ? `${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Tout est lu'}
+              </span>
+              <span className="tiny muted tabular">{notifications.length} événement{notifications.length > 1 ? 's' : ''}</span>
+            </div>
+          </div>
+        );
+      })()}
       {state === 'loading' && <Skeleton variant="pitem" count={3} />}
       {state === 'error' && <p className="sub" role="alert">{error || 'Vos notifications ne peuvent pas être chargées pour le moment.'}</p>}
       {state === 'idle' && notifications.length === 0 && (

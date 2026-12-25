@@ -4,6 +4,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { getAuthToken } from '../auth';
 import { verifyQrToken } from './api';
 import { cameraStatusLabel } from '../lib/camera-scanner';
+import { QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 import { OmniLogo } from './OmniLogo';
 
 interface Props {
@@ -136,6 +137,11 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
         </div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
+      <div className="qr-role-card mt-8">
+        <span className="holiday-pill-badge">{QR_ROLE_DEFINITIONS.transaction.badge}</span>
+        <h4>{QR_ROLE_DEFINITIONS.transaction.title}</h4>
+        <p>{QR_ROLE_DEFINITIONS.transaction.summary}</p>
+      </div>
       {error && <p className="sheet-alert" role="alert">{error}</p>}
       {result && (
         <p className={result.accepted ? 'sheet-notice' : 'sheet-alert'} role="status">
@@ -172,15 +178,15 @@ export function SellerQrScannerSheet({ onClose, onVerified, onScanned }: Props) 
         )}
       </div>
       <div className="cardbox mt-10">
-        <label className="tiny muted" htmlFor="omni-seller-qr-manual">Finder express (code QR complet ou jeton)</label>
+        <label className="tiny muted" htmlFor="omni-seller-qr-manual">Code Express ou jeton transaction (usage unique)</label>
         <div className="qrscan-manual">
-          <input id="omni-seller-qr-manual" value={manual} onChange={(event) => setManual(event.target.value)} placeholder="Collez le code client" aria-label="Code QR" />
+          <input id="omni-seller-qr-manual" className="mono-code" value={manual} onChange={(event) => setManual(event.target.value)} placeholder="OMN-XXXX-XXXX ou code client" aria-label="Code QR" />
           <button className="btn sm" type="button" disabled={busy || manual.trim().length < 8} onClick={() => void verify(manual)}><ScanLine size={14} /> Vérifier</button>
         </div>
       </div>
       <p className="qrscan-foot">
         <ShieldCheck size={14} aria-hidden="true" />
-        <span>Le scan marque la transaction vérifiée côté caisse, preuve d'encaissement.</span>
+        <span>Le scan valide ce passage unique en caisse, applique la remise Omni et déduit le stock. (Distinct du QR vitrine d’entité.)</span>
       </p>
     </section>
   );

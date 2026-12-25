@@ -3,6 +3,7 @@ import {
   anonymizeLedgerRow,
   calibrateBulkCredits,
   computeSharedAssetFingerprint,
+  evaluateInstantAvailabilityVerdict,
   formatOmniTransactionCode,
   normalizeOmniCode,
   rankSharedAssetListings,
@@ -73,6 +74,56 @@ describe('omni core V2.5 rules', () => {
     expect(resolveHonestAvailabilityBadge({ operationalState: 'pause', availabilityState: 'en_stock', nowMs: now }).level).toBe('paused');
   });
 
+  it('refuses stale 2h-old manual replies for instant quantity assurance and exposes AI-ready Pro signal', () => {
+    const now = Date.parse('2026-12-21T12:00:00Z');
+    const in1h = new Date(now + 3_600_000).toISOString();
+
+    // 2 hours old manual reply must NOT confirm instant stock
+    const staleManual = evaluateInstantAvailabilityVerdict({
+      operationalState: 'ouvert',
+      availabilityState: 'en_stock',
+      signalOrigin: 'manual_reply',
+      signalAgeMinutes: 120,
+      availableStock: 10,
+      requestedQty: 3,
+      expiresAt: in1h,
+      sellerProActive: false,
+      nowMs: now,
+    });
+    expect(staleManual.status).toBe('live_confirm_required');
+    expect(staleManual.requiresDirectCheck).toBe(true);
+
+    // Live Pro AI or stock ledger with exact quantity confirms instantly
+    const proAiReady = evaluateInstantAvailabilityVerdict({
+      operationalState: 'ouvert',
+      availabilityState: 'en_stock',
+      signalOrigin: 'pro_ai_assistant',
+      signalAgeMinutes: 1,
+      availableStock: 8,
+      requestedQty: 5,
+      expiresAt: in1h,
+      sellerProActive: true,
+      nowMs: now,
+    });
+    expect(proAiReady.status).toBe('verified_instant');
+    expect(proAiReady.aiAutomationReady).toBe(true);
+    expect(proAiReady.requiresDirectCheck).toBe(false);
+
+    // Insufficient quantity never falsely says available
+    const insufficient = evaluateInstantAvailabilityVerdict({
+      operationalState: 'ouvert',
+      availabilityState: 'en_stock',
+      signalOrigin: 'live_stock_ledger',
+      availableStock: 2,
+      requestedQty: 5,
+      expiresAt: in1h,
+      sellerProActive: true,
+      nowMs: now,
+    });
+    expect(insufficient.status).toBe('insufficient_qty');
+    expect(insufficient.requiresDirectCheck).toBe(true);
+  });
+
   it('enforces k-anonymat threshold on Data Graph ledger exports', () => {
     expect(anonymizeLedgerRow({ actorKind: 'commerces', category: 'Alimentation', windowLabel: '10h-12h', zoneLabel: 'Tokoin', quantity: 42, cohortSize: 8 })).toEqual({
       cohortOk: true,
@@ -85,3 +136,4 @@ describe('omni core V2.5 rules', () => {
     expect(anonymizeLedgerRow({ actorKind: 'particuliers', category: 'Moto', windowLabel: '14h-16h', zoneLabel: 'Bè', quantity: 2, cohortSize: 3 }).cohortOk).toBe(false);
   });
 });
+

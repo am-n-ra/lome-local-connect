@@ -61,6 +61,13 @@ export function OperatorEntitySideV13({ visitId, onBack }: Props) {
         <div><div className="eyebrow">Aperçu · lecture seule</div><h1>Ce que voit l'entité</h1></div>
         <button type="button" className="sheet-close" onClick={onBack} aria-label="Retour à la tournée"><ArrowLeft size={15} /></button>
       </div>
+      <div className="editorial-banner mt-8">
+        <div className="editorial-banner-head">
+          <span className="gold-pill-badge">Dossier terrain</span>
+          <span className="ai-ready-pill">Lecture seule</span>
+        </div>
+        <p className="tiny muted">Vérifiez la cohérence entre le QR d’Entité affiché en boutique et ce que voit le vendeur.</p>
+      </div>
       {state === 'loading' && <Skeleton variant="kv" count={3} />}
       {state === 'error' && (
         <div role="alert" className="sheet-alert">

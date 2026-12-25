@@ -253,7 +253,7 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
               name="code"
               inputMode="numeric"
               autoComplete="one-time-code"
-              className="field auth-code-input"
+              className="field auth-code-input mono-code"
               placeholder="123456"
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -291,6 +291,10 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
 
           {isSignup && (
             <div className="auth-value-card">
+              <div className="editorial-banner-head mb-6">
+                <span className="holiday-pill-badge">Édition Fêtes</span>
+                <span className="gold-pill-badge">Zéro frais cachés</span>
+              </div>
               <div className="auth-value-row">
                 <MapPin size={15} />
                 <span><b>Stock vérifié</b> et itinéraire exact avant de sortir.</span>

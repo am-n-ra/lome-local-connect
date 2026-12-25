@@ -25,6 +25,8 @@ export interface PlacementInput {
   gap?: number;
   /** Marge minimale par rapport aux bords (px). */
   margin?: number;
+  /** Plancher minimal (px) lorsqu'un autre bandeau fixe (ex. filtres carte) occupe la zone sous l'anneau. */
+  avoidBottomY?: number;
 }
 
 export interface Placement {
@@ -38,9 +40,10 @@ export interface Placement {
  * Calcule la position de la bulle : sous l'anneau si possible, sinon au-dessus, sinon
  * ancrée en bas. Toujours bornée à la fenêtre (jamais hors écran, ni en X ni en Y).
  */
-export function placeSpotlightCard({ ring, cardWidth = 300, cardHeight, viewport, gap = 10, margin = 12 }: PlacementInput): Placement {
+export function placeSpotlightCard({ ring, cardWidth = 300, cardHeight, viewport, gap = 10, margin = 12, avoidBottomY }: PlacementInput): Placement {
   const maxTop = Math.max(margin, viewport.height - cardHeight - margin);
-  const belowTop = ring.top + ring.height + gap;
+  const rawBelowTop = ring.top + ring.height + gap;
+  const belowTop = typeof avoidBottomY === 'number' ? Math.max(rawBelowTop, avoidBottomY + gap) : rawBelowTop;
   const aboveTop = ring.top - gap - cardHeight;
 
   let top: number;

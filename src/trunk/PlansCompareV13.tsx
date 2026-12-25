@@ -1,23 +1,7 @@
-import { planPriceLabel } from '../domain/plan-labels';
+import { annualSellerProPriceLabel, planPriceLabel } from '../domain/plan-labels';
 import { COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO, FREE_OFFER_LIMIT } from '../domain/invariants';
 import { AUTO_RESPONSE_ABSTENTION } from './auto-response';
 import type { ResolvedCurrency } from '../domain/currency';
-
-/**
- * Comparatif Free vs Pro, acheteur ET vendeur.
- *
- * Deux exigences fondateur (2026-10-07) :
- *  1. « que le tableau comparatif soit clair … qu'il comprenne dans quoi il s'engage et ce
- *     que ça peut lui apporter » — donc **deux colonnes distinctes** (Gratuit | Pro), pas
- *     une seule ligne `free · pro` où l'on ne sait plus quel chiffre appartient à quel plan.
- *  2. **S'adapter au réel** : chaque ligne est adossée au comportement appliqué, jamais une
- *     promesse. Les valeurs chiffrées viennent des constantes du domaine (`invariants.ts`)
- *     pour que le tableau et le code ne puissent plus diverger (le comparateur affichait
- *     1/5 alors que le Seed porte 3/10).
- *
- * Ce composant est une TABLE (présentation) : les états (actif/expiré/boutons) restent aux
- * cartes existantes de la sheet Plans. Pas de mur : informer, jamais gater.
- */
 
 type PlanRole = 'buyer' | 'seller';
 
@@ -39,8 +23,8 @@ const BUYER_ROWS: PlanRow[] = [
 const SELLER_ROWS: PlanRow[] = [
   { label: 'Offres publiées', free: `${FREE_OFFER_LIMIT} max`, pro: 'Illimitées', explain: `Publiez jusqu’à ${FREE_OFFER_LIMIT} offres par lieu en gratuit, sans plafond en Pro.` },
   { label: 'Emplacements (lieux)', free: '1 inclus', pro: 'Additionnels', explain: 'Le premier lieu est inclus. Ajoutez d’autres succursales selon vos besoins.' },
-  { label: 'Disponibilité en direct', free: 'Manuelle', pro: 'Automatique', explain: 'Manuelle : vous confirmez chaque demande. Automatique : Omni répond depuis votre stock alloué.' },
-  { label: 'Avantage Omni par offre', free: 'Paramétrable', pro: 'Paramétrable', explain: 'Chaque offre inclut un avantage (remise, bonus ou livraison) débloqué via Code/QR Omni.' },
+  { label: 'Disponibilité en direct', free: 'Manuelle', pro: 'Automatique', explain: 'Manuelle : vous confirmez sous 15 min. Automatique : Omni répond depuis votre stock alloué et prépare le relais assistant Pro.' },
+  { label: 'Avantage Omni par offre', free: 'Paramétrable', pro: 'Paramétrable', explain: 'Chaque offre inclut un avantage (-1 % à -30 %) débloqué via Code/QR de Transaction Omni.' },
   { label: 'Analytics & suivi', free: 'Essentiel', pro: 'Complet', explain: 'Demandes reçues, temps de réponse, ventes validées par Code Omni et impact de vos remises.' },
   { label: 'Campagnes sponsorisées', free: 'Non', pro: '✓', explain: 'Mettez une offre ou un lieu en avant avec l’étiquette claire « Sponsorisé ».' },
   { label: 'Bonus confiance 20 $', free: '✓', pro: '✓', explain: 'Crédité après 3 ventes qualifiantes auprès d’acheteurs distincts.' },
@@ -51,7 +35,22 @@ export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: 
   const proKey = role === 'buyer' ? 'buyerPro' : 'sellerPro';
   return (
     <div className="cardbox mt-10">
-      <div className="plans-head" aria-hidden="true"><span /><span>Gratuit</span><span className="tabular">Pro · {planPriceLabel(proKey, currency)}</span></div>
+      <div className="editorial-banner holiday mt-0">
+        <div className="editorial-banner-head">
+          <span className="holiday-pill-badge">{role === 'buyer' ? 'Acheteur · Édition Fêtes' : 'Vendeur · Édition Fêtes'}</span>
+          {role === 'seller' && <span className="ai-ready-pill">Option annuelle · {annualSellerProPriceLabel(currency)}</span>}
+          {role === 'buyer' && <span className="gold-pill-badge">Zéro pub en Pro</span>}
+        </div>
+        <div className="editorial-banner-title">
+          {role === 'buyer' ? 'Gratuit complet, Pro sans limites' : 'Vendre plus vite avec preuve temps réel'}
+        </div>
+        <p className="tiny muted">
+          {role === 'buyer'
+            ? 'La recherche et la reprise sans annulation restent gratuites. Pro étend le comparateur à 10 lieux et 100 besoins groupés.'
+            : 'Le suivi automatique Pro prépare l’assistant temps réel pour vos demandes de disponibilité tout en gardant vos transactions tracées.'}
+        </p>
+      </div>
+      <div className="plans-head mt-8" aria-hidden="true"><span /><span>Gratuit</span><span className="tabular">Pro · {planPriceLabel(proKey, currency)}</span></div>
       {rows.map((row) => (
         <div className="plans-item" key={row.label}>
           <div className="plans-row">

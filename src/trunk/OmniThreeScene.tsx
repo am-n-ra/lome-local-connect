@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Pause, Play, RotateCcw } from 'lucide-react';
+import { mountOmni3dShowcase, type Omni3dController, type Omni3dPresetId } from './omni3d-scene';
+
+const PRESETS: Array<{ id: Omni3dPresetId; label: string }> = [
+  { id: 'globe', label: 'Globe' },
+  { id: 'west_africa', label: 'Afrique Ouest' },
+  { id: 'lome_hub', label: 'Hub Lomé' },
+  { id: 'eye_pin', label: 'Eye-Pin 3D' },
+];
+
+export function OmniThreeScene() {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef<Omni3dController | null>(null);
+  const [preset, setPreset] = useState<Omni3dPresetId>('west_africa');
+  const [paused, setPaused] = useState(false);
+  const [dockOpen, setDockOpen] = useState(true);
+  const [contextLost, setContextLost] = useState(false);
+
+  useEffect(() => {
+    const el = mountRef.current;
+    if (!el) return;
+    const ctrl = mountOmni3dShowcase(el, {
+      onContextLossChange: (lost) => setContextLost(lost),
+    });
+    controllerRef.current = ctrl;
+    return () => {
+      ctrl.dispose();
+      controllerRef.current = null;
+    };
+  }, []);
+
+  const choosePreset = (id: Omni3dPresetId) => {
+    setPreset(id);
+    controllerRef.current?.setPreset(id);
+  };
+
+  const togglePaused = () => {
+    setPaused((cur) => {
+      const next = !cur;
+      controllerRef.current?.setPaused(next);
+      return next;
+    });
+  };
+
+  const resetCamera = () => {
+    setPreset('west_africa');
+    controllerRef.current?.resetView();
+  };
+
+  return (
+    <div className="omni3d-viewport" role="region" aria-label="Scène 3D interactive Omni">
+      <div ref={mountRef} className="omni3d-canvas-host" />
+      <div className="omni3d-hud-top">
+        <span className="omni3d-badge">Vue 3D · Édition Fêtes</span>
+        <button
+          type="button"
+          className="omni3d-dock-toggle"
+          aria-expanded={dockOpen}
+          aria-label={dockOpen ? 'Masquer les contrôles 3D' : 'Afficher les contrôles 3D'}
+          onClick={() => setDockOpen((v) => !v)}
+        >
+          {dockOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          <span>{dockOpen ? 'Masquer' : 'Contrôles'}</span>
+        </button>
+      </div>
+      {contextLost && (
+        <div className="omni3d-lost" role="alert">
+          Contexte graphique interrompu : rétablissement automatique en cours.
+        </div>
+      )}
+      {dockOpen && (
+        <div className="omni3d-dock" role="toolbar" aria-label="Angles de caméra 3D">
+          <div className="omni3d-presets">
+            {PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={preset === p.id ? 'omni3d-preset on' : 'omni3d-preset'}
+                aria-pressed={preset === p.id}
+                onClick={() => choosePreset(p.id)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="omni3d-actions">
+            <button
+              type="button"
+              className="omni3d-iconbtn"
+              aria-label={paused ? 'Reprendre la rotation' : 'Mettre en pause'}
+              onClick={togglePaused}
+            >
+              {paused ? <Play size={14} /> : <Pause size={14} />}
+            </button>
+            <button
+              type="button"
+              className="omni3d-iconbtn"
+              aria-label="Recentrer la vue 3D"
+              onClick={resetCamera}
+            >
+              <RotateCcw size={14} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

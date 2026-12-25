@@ -85,12 +85,22 @@ export function MapSpotlightV13({ stage, onDone }: { stage: HTMLElement | null; 
   const viewportWidth = stage ? stage.clientWidth || window.innerWidth : window.innerWidth;
   const viewportHeight = stage ? stage.clientHeight || window.innerHeight : window.innerHeight;
 
+  const filterRailBottom = (() => {
+    if (!stage || step.spot !== 'rolepill' || viewportWidth >= 1040) return undefined;
+    const rail = stage.querySelector<HTMLElement>('[data-spot="filterrail"]');
+    if (!rail) return undefined;
+    const stageBox = stage.getBoundingClientRect();
+    const box = rail.getBoundingClientRect();
+    return box.height > 0 ? box.bottom - stageBox.top : undefined;
+  })();
+
   const placement = rect
     ? placeSpotlightCard({
         ring: rect,
         cardWidth: cardSize.width,
         cardHeight: cardSize.height,
         viewport: { width: viewportWidth, height: viewportHeight },
+        avoidBottomY: filterRailBottom,
       })
     : null;
 

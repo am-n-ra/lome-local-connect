@@ -1,7 +1,7 @@
 import { FormEvent, type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, Camera, CheckCircle2, ChevronRight, Clock3,
-  Compass, Download, History, Home, Inbox, LogOut, MapPin, Menu, Mic, Navigation, PackageSearch, Plus, QrCode, RefreshCw, ScanLine, Search, Share, ShieldCheck,
+  Compass, Download, Film, History, Home, Inbox, LogOut, MapPin, Menu, Mic, Navigation, PackageSearch, Plus, QrCode, RefreshCw, ScanLine, Search, Share, ShieldCheck,
   Smartphone, Store,
   Star, Trash2, User, Wallet, WifiOff, X,
 } from 'lucide-react';
@@ -62,6 +62,7 @@ const AdminV13 = lazy(() => import('./AdminV13').then((m) => ({ default: m.Admin
 const PublicQrScannerSheet = lazy(() => import('../components/ui/PublicQrScannerSheet').then((m) => ({ default: m.PublicQrScannerSheet })));
 const SellerQrScannerSheet = lazy(() => import('./SellerQrScannerSheet').then((m) => ({ default: m.SellerQrScannerSheet })));
 const LegalSheetV13 = lazy(() => import('./LegalSheetV13').then((m) => ({ default: m.LegalSheetV13 })));
+const DemoShowcaseSheet = lazy(() => import('./DemoShowcaseSheet').then((m) => ({ default: m.DemoShowcaseSheet })));
 import { WelcomeV13 } from './WelcomeV13';
 import { HowItWorksBody } from './HowItWorksV13';
 import { MapSpotlightV13, MAP_SPOTLIGHT_STORAGE_KEY } from './MapSpotlightV13';
@@ -76,18 +77,19 @@ import { worstFreshness, freshnessLabel } from './offer-freshness';
 import { EXISTENCE_LEVELS, primaryOfferVisual } from './offer-existence';
 import { priceDisplay } from './price-display';
 import { compareFacilities } from './v13-compare';
-import { OMNI_BASE_CURRENCY, OMNI_PLAN_PRICES_USD_MINOR, convertUsdMinorToLocal } from '../domain/pricing';
+import { OMNI_BASE_CURRENCY, OMNI_PLAN_PRICES_USD_MINOR, WALLET_RECHARGE_PRESETS_XOF, convertUsdMinorToLocal } from '../domain/pricing';
 import { resolveUserCurrency, formatMoney, type ResolvedCurrency } from '../domain/currency';
-import { planPriceLabel, localPlanPriceLabel } from '../domain/plan-labels';
+import { planPriceLabel, localPlanPriceLabel, annualSellerProPriceLabel } from '../domain/plan-labels';
 import { normalizeTogoPhone, phoneDeclarationLabel, whatsappDeclareLink } from '../domain/phone';
 import { shouldRenderAdSlot } from '../domain/ads';
-import { calibrateBulkCredits } from '../domain/omni-core-rules';
+import { calibrateBulkCredits, evaluateInstantAvailabilityVerdict, HOLIDAY_SEARCH_PRESETS, OMNI_DISCOUNT_MODEL, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 import { isNativeApp } from '../platform/capacitor-bridge';
 import { OmniLogo } from './OmniLogo';
 import { AdSlotCard } from './AdSlotCard';
+import { FestiveSnowOverlay } from './FestiveSnowOverlay';
 import './ui-v13.css';
 
-type Sheet = 'none' | 'search' | 'results' | 'facility' | 'bulk' | 'compare' | 'menu' | 'account' | 'auth' | 'admin' | 'flow' | 'seller' | 'seller-reply' | 'seller-qr' | 'home' | 'wallet' | 'plans' | 'saved' | 'favorites' | 'claim' | 'qr' | 'products' | 'stockevent' | 'company' | 'entity' | 'tile-place' | 'receipt' | 'notifs' | 'recovery' | 'signal' | 'tour' | 'freshness' |   'op-side' | 'verification' | 'room' | 'install' | 'legal' | 'welcome' | 'how-it-works';
+type Sheet = 'none' | 'search' | 'results' | 'facility' | 'bulk' | 'compare' | 'menu' | 'account' | 'auth' | 'admin' | 'flow' | 'seller' | 'seller-reply' | 'seller-qr' | 'home' | 'wallet' | 'plans' | 'saved' | 'favorites' | 'claim' | 'qr' | 'products' | 'stockevent' | 'company' | 'entity' | 'tile-place' | 'receipt' | 'notifs' | 'recovery' | 'signal' | 'tour' | 'freshness' |   'op-side' | 'verification' | 'room' | 'install' | 'legal' | 'welcome' | 'how-it-works' | 'demo';
 type Role = 'buyer' | 'seller' | 'admin' | 'operator';
 type MapState = 'loading' | 'ready' | 'error' | 'empty';
 
@@ -545,12 +547,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
   const [notifsError, setNotifsError] = useState('');
   const [pendingResumeRequestId, setPendingResumeRequestId] = useState<string | null>(null);
   const [homeFocus, setHomeFocus] = useState<'top' | 'historique'>('top');
+  const [homeTab, setHomeTab] = useState<'active' | 'history' | 'recovery'>('active');
   const homeHistoriqueRef = useRef<HTMLDivElement | null>(null);
   // Wallet
   const [wallet, setWallet] = useState<WalletOverviewResult | null>(null);
   const [walletState, setWalletState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [walletError, setWalletError] = useState('');
-  const [rechargeAmount, setRechargeAmount] = useState('100');
+  const [rechargeAmount, setRechargeAmount] = useState('1000');
   const [rechargeState, setRechargeState] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [rechargeError, setRechargeError] = useState('');
   const [rechargeResult, setRechargeResult] = useState<WalletRechargeResult | null>(null);
@@ -620,7 +623,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
   // Le rail gauche n'apparaît que pendant une session « parcours » (results/facility/bulk/compare/flow/claim/seller —
   // exactement la règle du tiroir gauche de la maquette : destination ≠ étape du parcours actuel.
 
-  const journeySheets = useMemo<Set<Sheet>>(() => new Set(['results', 'facility', 'bulk', 'compare', 'flow', 'claim', 'tile-place', 'receipt', 'notifs', 'recovery', 'signal', 'tour', 'op-side', 'seller', 'seller-reply', 'freshness', 'verification', 'menu', 'account', 'home', 'wallet', 'plans', 'saved', 'favorites', 'auth', 'entity', 'room', 'install', 'welcome', 'how-it-works']), []);
+  const journeySheets = useMemo<Set<Sheet>>(() => new Set(['results', 'facility', 'bulk', 'compare', 'flow', 'claim', 'tile-place', 'receipt', 'notifs', 'recovery', 'signal', 'tour', 'op-side', 'seller', 'seller-reply', 'freshness', 'verification', 'menu', 'account', 'home', 'wallet', 'plans', 'saved', 'favorites', 'auth', 'entity', 'room', 'install', 'welcome', 'how-it-works', 'legal', 'demo']), []);
   const isJourney = journeySheets.has(sheet);
   useEffect(() => {
     const mq = window.matchMedia?.('(min-width:1040px)');
@@ -1256,10 +1259,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       // indisponible, on n'ouvre PAS l'écran d'auth (ce serait la boucle) et on ne
       // laisse pas non plus un tap mort : on ouvre l'espace avec un état d'erreur
       // honnête, que « Réessayer » recharge.
-      if (sessionUser) { setHomeFocus(focus); setSheet('home'); setBuyerRequestsState('error'); setBuyerRequestsError('Vos demandes ne peuvent pas être chargées pour le moment. Réessayez.'); }
+      if (sessionUser) { setHomeFocus(focus); setHomeTab(focus === 'historique' ? 'history' : 'active'); setSheet('home'); setBuyerRequestsState('error'); setBuyerRequestsError('Vos demandes ne peuvent pas être chargées pour le moment. Réessayez.'); }
       return;
     }
     setHomeFocus(focus);
+    setHomeTab(focus === 'historique' ? 'history' : 'active');
     setSheet('home'); setBuyerRequestsState('loading'); setBuyerRequestsError('');
     setOpenTxnState('loading');
     void listOpenTransactions({ token }).then((res) => {
@@ -2508,7 +2512,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       if (sheet === 'receipt') { setSheet('home'); return; }
       if (sheet === 'notifs') { setSheet('menu'); return; }
       if (sheet === 'recovery') { setSheet('home'); return; }
-      if (sheet === 'account' || sheet === 'wallet' || sheet === 'plans' || sheet === 'saved' || sheet === 'auth' || sheet === 'install' || sheet === 'legal') { setSheet('menu'); return; }
+      if (sheet === 'account' || sheet === 'wallet' || sheet === 'plans' || sheet === 'saved' || sheet === 'auth' || sheet === 'install' || sheet === 'legal' || sheet === 'demo') { setSheet('menu'); return; }
       if (sheet === 'products' || sheet === 'stockevent' || sheet === 'company' || sheet === 'seller-reply' || sheet === 'freshness' || sheet === 'verification') { setSheet('seller'); return; }
       if (sheet === 'op-side') { setOpSideVisitId(null); setSheet('tour'); return; }
       setSheet('none');
@@ -2825,6 +2829,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
         )}
       </section>
+      <FestiveSnowOverlay />
       {mapState === 'error' && <div className="map-legend" role="alert"><span>{error}</span></div>}
       {mapState === 'empty' && <div className="map-legend" role="status"><span>Aucun lieu dans cette vue.</span></div>}
       {mapState === 'ready' && mapFilter !== 'tout' && visibleFacilities.length === 0 && (
@@ -2940,6 +2945,31 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <button className="btn ghost sm search-submit-btn" type="submit" aria-label="Rechercher"><ArrowRight size={15} /></button>
             </div>
           </div>
+          {!desktop && role === 'buyer' && searchLevel !== 'entity' && (
+            <div className="holiday-presets-row" role="group" aria-label="Idées Fêtes de fin d’année">
+              <span className="holiday-pill-badge">Fêtes</span>
+              {HOLIDAY_SEARCH_PRESETS.map((preset) => (
+                <button
+                  key={preset.query}
+                  type="button"
+                  className="sortchip"
+                  onClick={() => {
+                    setQuery(preset.query);
+                    setSearchLevel('offer');
+                    if (!sessionUser) {
+                      setPendingAction({ kind: 'search', returnTo: 'search', query: preset.query, level: 'offer' });
+                      setAuthMode('signup');
+                      setSheet('auth');
+                      return;
+                    }
+                    void runSearch(preset.query, currentSearchOptions());
+                  }}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          )}
           {constraintsOpen && !(role === 'buyer' && searchLevel === 'entity') && (
             <div className="constraint-zone">
               {role === 'buyer' ? (
@@ -3099,6 +3129,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     currency: facility.priceCurrency ?? null,
                   })
                 : null;
+              const verdict = evaluateInstantAvailabilityVerdict({
+                availabilityState: facility.availabilityState ?? null,
+                signalOrigin: facility.plan === 'pro_active' ? 'live_stock_ledger' : 'declared_catalogue',
+                availableStock: facility.productCount > 0 ? Math.max(1, searchConstraints.quantiteMin ?? 1) : 0,
+                requestedQty: searchConstraints.quantiteMin ?? 1,
+                expiresAt: facility.availabilityExpiresAt ?? null,
+                sellerProActive: facility.plan === 'pro_active',
+                nowMs: freshnessTick,
+              });
+              const hasHolidayPromo = (facility.maxDiscountPercent ?? 0) >= 15;
               return (
               <button key={facility.id} data-fid={facility.id} type="button" className={`hcard${resultsFollowId === facility.id ? ' focused' : ''}`} onClick={() => void handlePinSelect(facility)}>
                 <div className={`thumb${facility.trust === 'unconfirmed' ? ' unclaimed' : ''}`}>
@@ -3111,10 +3151,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     <span className="pr price-row">
                       <span>dès {facilityCardPrice.price}</span>
                       {facilityCardPrice.original && <span className="old">{facilityCardPrice.original}</span>}
-                      {facilityCardPrice.promo && <span className="promo">{facilityCardPrice.promo}</span>}
+                      {facilityCardPrice.promo && <span className={`promo${hasHolidayPromo ? ' holiday' : ''}`}>{facilityCardPrice.promo}</span>}
                     </span>
                   )}
-                  {facility.sponsored && <span className="status ok mt-6">Sponsorisé</span>}
+                  <span className="inline-row-gap mt-4">
+                    <span className={`status ${verdict.status === 'verified_instant' ? 'ok' : verdict.status === 'unavailable' ? 'gray' : 'warn'}`}>{verdict.shortLabel}</span>
+                    {facility.sponsored && <span className="status gold">Sponsorisé</span>}
+                  </span>
                 </div>
               </button>
               );
@@ -3131,6 +3174,15 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               </div>
             );
           })()}
+          {!resultsLoading && !error && results.length > 0 && (
+            <div className="avail-honest-box confirm" role="note">
+              <div className="avail-honest-head">
+                <b className="tiny">Vérification exacte avant déplacement</b>
+                <span className="ai-ready-pill">Suivi Pro compatible IA</span>
+              </div>
+              <p className="avail-honest-copy">Une réponse ancienne ne garantit pas la quantité exacte à la seconde près. Lancez une confirmation directe (ou groupée) pour verrouiller votre besoin et profiter des remises comptoir Omni.</p>
+            </div>
+          )}
           {shouldRenderAdSlot({ surface: 'results', isProSubscriber: buyerProStatus?.plan === 'pro_active', isOnline }) && (
             <AdSlotCard creative={null} />
           )}
@@ -3166,15 +3218,15 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div className={`cardbox mt-8 ${bulkCost.cost > (bulkCreditSummary?.creditsRemaining ?? 0) ? 'dash' : ''}`}>
               <div className="inline-row-between">
                 <div>
-                  <b className="tabular">{bulkCost.count} facilité(s) sélectionnée(s)</b><br />
-                  <span className="tiny muted tabular">coût : <b>{bulkCost.cost} crédit(s) bulk</b></span>
+                  <b className="tabular">{bulkCost.count} commerce{bulkCost.count > 1 ? 's' : ''} sélectionné{bulkCost.count > 1 ? 's' : ''}</b><br />
+                  <span className="tiny muted tabular">Coût estimé : <b>{bulkCost.cost} crédit{bulkCost.cost > 1 ? 's' : ''} groupé{bulkCost.cost > 1 ? 's' : ''}</b></span>
                 </div>
-                <span className="status ok tabular">solde : {bulkCreditSummary?.creditsRemaining ?? 0} · après envoi : {bulkCost.remaining}</span>
+                <span className="status ok tabular">Solde : {bulkCreditSummary?.creditsRemaining ?? 0} · après envoi : {bulkCost.remaining}</span>
               </div>
               {bulkCost.remaining < 0 && (
                 <p className="sub mt-6" role="alert">
-                  Crédits insuffisants : il manque {-bulkCost.remaining} crédit(s).{' '}
-                  <button type="button" className="textbtn text-link-btn" onClick={() => void openWallet()}>Rechargez en packs</button> pour envoyer ce bulk.
+                  Solde insuffisant : il manque {-bulkCost.remaining} crédit{-bulkCost.remaining > 1 ? 's' : ''}.{' '}
+                  <button type="button" className="textbtn text-link-btn" onClick={() => void openWallet()}>Ajoutez un pack de crédits</button> pour lancer votre demande groupée.
                 </p>
               )}
             </div>
@@ -3220,7 +3272,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           )}
           {!bulkLoading && !bulkResults && (
             <button className="btn ok mt-10" type="button" disabled={bulkSending || bulkCost.count === 0 || (bulkCost.remaining < 0 && bulkCost.cost > 0)} onClick={() => void sendBulk()}>
-              {bulkSending ? 'Envoi en cours…' : bulkCost.count === 0 ? 'Aucune facilité sélectionnée' : `Envoyer la demande bulk (${bulkCost.count} commerces = ${bulkCost.cost} crédit(s))`}
+              {bulkSending ? 'Envoi en cours…' : bulkCost.count === 0 ? 'Sélectionnez au moins un commerce' : `Envoyer la demande groupée (${bulkCost.count} lieux · ${bulkCost.cost} crédit${bulkCost.cost > 1 ? 's' : ''})`}
             </button>
           )}
           {!bulkLoading && bulkResults && (
@@ -3265,10 +3317,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   </tbody>
                 </table>
               </div>
-              <div className="freshbar"><span className="fdot" />Fraîcheur : reflète l'allocation Omni, pas l'inventaire total du vendeur</div>
+              <div className="freshbar"><span className="fdot" />Stock vérifié à l’instant : reflète la quantité réservable via Omni, jamais une promesse vague</div>
               <div className="btnrow">
-                <button className="btn ghost sm" type="button" onClick={() => { setBulkResults(null);}}>Voir d'autres facilités</button>
-                <button className="btn ok sm" type="button" disabled={bulkSending || bulkResults.every((r) => r.status !== 'available' && r.status !== 'partial')} onClick={() => { const pick = bulkResults.find((r) => r.status === 'available' || r.status === 'partial'); if (pick) { startFlow({ id: pick.facilityId, name: pick.facilityName }, { id: pick.productId, name: pick.productName }); } }}>Je veux acheter</button>
+                <button className="btn ghost sm" type="button" onClick={() => { setBulkResults(null);}}>Choisir d’autres lieux</button>
+                <button className="btn ok sm" type="button" disabled={bulkSending || bulkResults.every((r) => r.status !== 'available' && r.status !== 'partial')} onClick={() => { const pick = bulkResults.find((r) => r.status === 'available' || r.status === 'partial'); if (pick) { startFlow({ id: pick.facilityId, name: pick.facilityName }, { id: pick.productId, name: pick.productName }); } }}>Poursuivre vers l’achat</button>
               </div>
             </>
           )}
@@ -3278,7 +3330,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-mid" data-sheet="compare" role="region" aria-label="Comparer">
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Comparer</div><h1>Facilités candidates</h1></div>
+            <div><div className="eyebrow">Comparateur</div><h1>Commerces à comparer</h1></div>
           </div>
           <div className="sortbar">
             {([['match', 'Meilleur match'], ['distance', 'Plus proche'], ['price', 'Prix le plus bas'], ['remise', 'Remise Omni']] as const).map(([key, label]) => (
@@ -3318,7 +3370,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-mid" data-sheet="qr" role="dialog" aria-modal="true" aria-label="Scanner un QR">
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Scanner un QR</div><h1>{qrTarget === 'entity' ? 'Entité publique' : 'Facilité publique'}</h1></div>
+            <div><div className="eyebrow">Scanner un QR Omni</div><h1>{qrTarget === 'entity' ? 'QR d’Entité (vitrine)' : 'QR du lieu sur la carte'}</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           {qrError && <p className="sheet-alert" role="alert">{qrError}</p>}
@@ -3343,7 +3395,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-full" data-sheet="facility" role="region" aria-label="Facilité">
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Facilité</div><h1>{selectedFacility?.name ?? 'N/D'}</h1></div>
+            <div><div className="eyebrow">Lieu vérifiable</div><h1>{selectedFacility?.name ?? 'Lieu inconnu'}</h1></div>
             {selectedFacility && (
               <button type="button" className={`iconbtn fav-icon-btn${favoriteFacilityIds.has(selectedFacility.id) ? ' on' : ''}`} aria-label={favoriteFacilityIds.has(selectedFacility.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'} title={favoriteFacilityIds.has(selectedFacility.id) ? 'Retirer des favoris' : 'Ajouter aux favoris'} onClick={() => void toggleFavorite(selectedFacility.id)}>
                 <Star size={20} fill={favoriteFacilityIds.has(selectedFacility.id) ? 'currentColor' : 'none'} />
@@ -3383,6 +3435,38 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   {facilityFormLabel(selectedFacility) && (
                     <div className="kv"><span>Forme</span><b>{facilityFormLabel(selectedFacility)}</b></div>
                   )}
+                </div>
+                {(() => {
+                  const facVerdict = evaluateInstantAvailabilityVerdict({
+                    availabilityState: selectedFacility.availabilityState ?? null,
+                    signalOrigin: selectedFacility.plan === 'pro_active' ? 'live_stock_ledger' : 'declared_catalogue',
+                    availableStock: selectedFacility.products.reduce((acc, item) => acc + Math.max(0, item.stockLoueOmni), 0),
+                    requestedQty: searchConstraints.quantiteMin ?? 1,
+                    expiresAt: selectedFacility.availabilityExpiresAt ?? null,
+                    sellerProActive: selectedFacility.plan === 'pro_active',
+                    nowMs: freshnessTick,
+                  });
+                  return (
+                    <div className={`avail-honest-box ${facVerdict.status === 'verified_instant' ? 'live' : 'confirm'}`}>
+                      <div className="avail-honest-head">
+                        <span className={`status ${facVerdict.status === 'verified_instant' ? 'ok' : 'warn'}`}>{facVerdict.shortLabel}</span>
+                        {facVerdict.aiAutomationReady && <span className="ai-ready-pill">Pro · Automatisation prête</span>}
+                      </div>
+                      <p className="avail-honest-copy">{facVerdict.detail}</p>
+                    </div>
+                  );
+                })()}
+                <div className="qr-dual-grid">
+                  <div className="qr-role-card">
+                    <b>{QR_ROLE_DEFINITIONS.entity.title}</b>
+                    <span className="gold-pill-badge">{QR_ROLE_DEFINITIONS.entity.badge}</span>
+                    <p>{QR_ROLE_DEFINITIONS.entity.summary}</p>
+                  </div>
+                  <div className="qr-role-card tx">
+                    <b>{QR_ROLE_DEFINITIONS.transaction.title}</b>
+                    <span className="status ok">{QR_ROLE_DEFINITIONS.transaction.badge}</span>
+                    <p>{QR_ROLE_DEFINITIONS.transaction.summary}</p>
+                  </div>
                 </div>
                 </>
               )}
@@ -3467,33 +3551,33 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               )}
               {isOwnFacility && (
                 <div className="cardbox">
-                  <p className="sub">Vous gérez ce lieu. Pour ses offres, son stock et sa disponibilité, ouvrez votre espace vendeur.</p>
+                  <p className="sub">Ce lieu vous appartient. Retrouvez vos offres, vos quantités et vos demandes en cours dans votre espace vendeur.</p>
                   <button className="btn mt-8 w-full" type="button" onClick={() => { setRole('seller'); setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}>Gérer ce lieu dans mon espace</button>
                 </div>
               )}
               {role === 'admin' && adminTools && (
                 <div className="cardbox mt-8">
-                  <p className="sub">Un pin d'équipe ouvre un objet de revue, jamais une fiche d'achat.</p>
-                  <button className="btn mt-8 w-full" type="button" onClick={() => setSheet('admin')}>Ouvrir la console de revue</button>
+                  <p className="sub">En mode équipe, ce point s’ouvre en dossier de contrôle et jamais en parcours d’achat.</p>
+                  <button className="btn mt-8 w-full" type="button" onClick={() => setSheet('admin')}>Ouvrir la console de contrôle</button>
                 </div>
               )}
               {role === 'operator' && (
                 <div className="cardbox mt-8">
-                  <p className="sub">{adminTools ? 'Vous êtes en tournée. Le constat et l\'aperçu côté entité vivent dans votre tournée du jour ; la gouvernance (rôles, revue) est dans la console.' : 'Vous êtes en tournée : le constat et l\'aperçu côté entité vivent dans votre tournée du jour, pas dans la console de gouvernance.'}</p>
+                  <p className="sub">{adminTools ? 'Votre tournée rassemble les constats terrain et la vue entité ; les décisions de revue et de rôles restent dans la console.' : 'Votre tournée rassemble les constats terrain et la vue entité, en toute autonomie.'}</p>
                   <div className="btnrow mt-8">
                     <button className="btn" type="button" onClick={() => void openTour()}>Ouvrir ma tournée</button>
-                    {adminTools && <button className="btn ghost" type="button" onClick={() => setSheet('admin')}>Console de revue</button>}
+                    {adminTools && <button className="btn ghost" type="button" onClick={() => setSheet('admin')}>Console de contrôle</button>}
                   </div>
                 </div>
               )}
               {claimState === 'error' && <p className="sheet-alert" role="alert">{claimError}</p>}
               {selectedFacility.products.length === 0 && selectedFacility.trust !== 'unclaimed' && (
                 <div className="cardbox mt-8">
-                  <p className="sub">Aucune offre publiée pour le moment.</p>
-                  <p className="tiny muted">Ce lieu sera visible dans les résultats dès que le vendeur ajoutera ses articles.</p>
+                  <p className="sub">Aucune offre publiée ici pour l’instant.</p>
+                  <p className="tiny muted">Dès que le commerce ajoutera ses articles avec leur remise Omni, ils apparaîtront immédiatement dans les recherches.</p>
                 </div>
               )}
-              {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label mt-8">{buyerControlsVisible ? 'Produits · sélectionnez (panier de demande propre à cette facilité)' : 'Produits de ce lieu'}</div>}
+              {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label mt-8">{buyerControlsVisible ? 'Sélectionnez les articles à vérifier ensemble ici' : 'Offres publiées par ce lieu'}</div>}
               {highlightedProductId && <p className="tiny mt-4"><span className="status ink">Produit recherché</span> mis en avant pour « {searchedTerm} ».</p>}
               {typeof selectedFacility.existenceLevel === 'number' && (
                 <div className="mt-8">
@@ -3520,7 +3604,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     <span className="pr price-row">
                       <span>{pd.price}</span>
                       {pd.original && <span className="old">{pd.original}</span>}
-                      {pd.promo && <span className="promo">{pd.promo}</span>}
+                      {pd.promo && <span className={`promo${product.pourcentageReduction >= 15 ? ' holiday' : ''}`}>{pd.promo}</span>}
                     </span>
                     {buyerControlsVisible && (
                       <div className="pitem-foot">
@@ -3598,15 +3682,26 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             const benefit = entityBenefitLabel(selectedEntity.offers);
             if (!benefit) return null;
             return (
-              <div className="entity-benefit-banner" data-testid="entity-benefit">
-                <div className="entity-benefit-top">
-                  <strong>Vos avantages Omni ici</strong>
-                  <span className="status ok">{benefit}</span>
+              <div className="editorial-banner holiday" data-testid="entity-benefit">
+                <div className="editorial-banner-head">
+                  <span className="editorial-banner-title">Vos avantages Omni ici</span>
+                  <span className="holiday-pill-badge">{benefit}</span>
                 </div>
-                <p>Payer via Omni applique automatiquement la remise et associe votre achat à un code traçable.</p>
+                <p className="tiny muted">{OMNI_DISCOUNT_MODEL.summary}</p>
               </div>
             );
           })()}
+
+          <div className="qr-dual-grid">
+            <div className="qr-role-card">
+              <b>{QR_ROLE_DEFINITIONS.entity.title}</b>
+              <p>{QR_ROLE_DEFINITIONS.entity.summary}</p>
+            </div>
+            <div className="qr-role-card tx">
+              <b>{QR_ROLE_DEFINITIONS.transaction.title}</b>
+              <p>{QR_ROLE_DEFINITIONS.transaction.summary}</p>
+            </div>
+          </div>
 
           {selectedEntity.offers.length === 0 ? (
             <div className="list-card-modern mt-10">
@@ -3620,6 +3715,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   const carac = offerCharacteristics(offer);
                   const pd = priceDisplay(offer);
                   const inStock = offer.stockLoueOmni > 0;
+                  const holidayPromo = offer.pourcentageReduction >= 15;
                   return (
                     <button
                       type="button"
@@ -3640,7 +3736,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                       <span className="offer-card-price">
                         <strong>{pd.price}</strong>
                         {pd.original && <span className="offer-card-old">{pd.original}</span>}
-                        {pd.promo && <span className="offer-card-promo">{pd.promo}</span>}
+                        {pd.promo && <span className={`offer-card-promo${holidayPromo ? ' holiday' : ''}`}>{pd.promo}</span>}
                       </span>
                       <ChevronRight size={15} className="offer-card-chevron" aria-hidden="true" />
                     </button>
@@ -3703,6 +3799,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
 
           <div className="menu-sections">
+            <div className="editorial-banner holiday">
+              <div className="editorial-banner-head">
+                <span className="editorial-banner-title">Omni · Édition Fêtes</span>
+                <span className="holiday-pill-badge">Noël &amp; Fin d’année</span>
+              </div>
+              <p className="tiny muted">Disponibilité exacte avant déplacement, double QR clair et reprise garantie sans annulation.</p>
+            </div>
+
             {!sessionUser && (
               <button className="btn" type="button" onClick={() => { setAuthMode('signup'); setSheet('auth'); }}>
                 <User size={16} /> Créer un compte / se connecter
@@ -3711,15 +3815,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
 
             {sessionUser && role === 'buyer' && (
               <div className="menu-section">
-                <div className="menu-section-label">Mon activité</div>
+                <div className="menu-section-label">Mon activité acheteur</div>
                 <div className="menugrid">
-                  <button className="menuitem" type="button" onClick={() => void openHome()}><span className="mi"><Home size={15} /></span><span><b>Accueil</b><small>tableau de suivi acheteur</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
-                  <button className="menuitem" type="button" onClick={() => void openHome()}><span className="mi"><Inbox size={15} /></span><span><b>Mes demandes</b><small>disponibilités en attente & en cours</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
-                  <button className="menuitem" type="button" onClick={() => void openHome('historique')}><span className="mi"><Clock3 size={15} /></span><span><b>Historique des transactions</b><small>reçus et transactions terminées</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openHome()}><span className="mi"><Home size={15} /></span><span><b>Mon activité</b><small>demandes, reprises sans annuler &amp; reçus</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => void openFavorites()}><span className="mi"><Star size={15} /></span><span><b>Favoris</b><small>lieux et vendeurs enregistrés</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => void openSaved()}><span className="mi"><Compass size={15} /></span><span><b>Recherches sauvegardées</b><small>surveiller un produit ou prix</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => void openNotifs()}><span className="mi"><Bell size={15} /></span><span><b>Notifications</b><small>réponses et mises à jour</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
-                  <button className="menuitem" type="button" onClick={() => void openWallet()}><span className="mi"><Wallet size={15} /></span><span><b>Portefeuille & Plans</b><small>crédits bulk, abonnement Pro, recharges</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => void openWallet()}><span className="mi"><Wallet size={15} /></span><span><b>Portefeuille &amp; Plans</b><small>crédits bulk, abonnement Pro, recharges</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => setSheet('account')}><span className="mi"><User size={15} /></span><span><b>Mon compte</b><small>identité, téléphone et réglages</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                 </div>
               </div>
@@ -3818,6 +3920,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <span><b>Visite guidée de la carte</b><small>filtres, recherche et raccourcis</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
+                <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
+                  <span className="mi"><Film size={15} /></span>
+                  <span><b>Découvrir en vidéo & 3D</b><small>scène interactive et démo complète</small></span>
+                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
+                </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>
                   <span className="mi"><ShieldCheck size={15} /></span>
                   <span><b>Informations légales</b><small>confidentialité, conditions et vos droits</small></span>
@@ -3891,7 +3998,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           )}
           <div className="cardbox mt-8">
             <div className="kv"><span>Solde disponible</span><b className="tabular">{walletState === 'idle' && wallet ? formatMoney(wallet.balanceMinor ?? 0, wallet.currency ?? userCurrency.currency) : 'N/D'}</b></div>
-            <button className="btn ghost sm btn-xs-auto mt-6" type="button" onClick={() => setSheet('wallet')}>Recharger mon solde</button>
+            <div className="btnrow mt-6">
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => setSheet('wallet')}>Recharger mon solde</button>
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void openHome('historique')}>Historique des transactions</button>
+            </div>
           </div>
           <div className="cardbox mt-8">
             <div className="kv"><span>Notifications</span><b className="tabular">{pushActive > 0 ? `activées · ${pushActive} appareil${pushActive > 1 ? 's' : ''}` : 'désactivées'}</b></div>
@@ -4024,108 +4134,148 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'home' && (
-        <section className="sheet h-mid" data-sheet="home" role="dialog" aria-modal="false" aria-label="Mon espace" onKeyDown={trapDrawerFocus}>
+        <section className="sheet h-mid" data-sheet="home" role="dialog" aria-modal="false" aria-label="Mon activité" onKeyDown={trapDrawerFocus}>
           <div className="handle" />
           <div className="sheet-head">
             <div className="menu-head-brand">
               <OmniLogo size={28} />
-              <div><div className="eyebrow">Espace acheteur</div><h1>Demandes & achats</h1></div>
+              <div><div className="eyebrow">Espace acheteur</div><h1>Mon activité Omni</h1></div>
             </div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
-          {/* MENU-02 — « Reprendre où j'étais » (extra app, absent des 8 entrées maquette) reste
-              atteignable depuis l'Accueil : sa fonction n'est pas supprimée avec son entrée de menu. */}
-          <button className="menuitem" type="button" onClick={() => void openRecovery()}><span className="mi"><History size={15} /></span><span><b>Reprendre où j'étais</b><small>panier, recherche, transactions</small></span></button>
+          {(openTxn.length > 0 || buyerRequests.some((r) => r.requestStatus === 'submitted' || r.requestStatus === 'responding') || Object.keys(carts).length > 0) && (
+            <div className="resume-card" role="region" aria-label="Reprendre sans annuler">
+              <div className="resume-card-head">
+                <b className="tiny">Continuité garantie</b>
+                <span className="gold-pill-badge">Reprendre sans annuler</span>
+              </div>
+              <p className="tiny muted">Vos demandes, sélections et transactions avec Code Omni restent intactes ici en cas de coupure ou de pause.</p>
+              <div className="btnrow">
+                <button className="btn sm" type="button" onClick={() => { if (openTxn.length > 0) { void resumeTransaction(openTxn[0]); } else { void openRecovery(); } }}>
+                  <History size={14} /> Reprendre où j’en étais
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="workspace-tabs tabs-3" role="tablist" aria-label="Sections activité acheteur">
+            <button type="button" role="tab" aria-selected={homeTab === 'active'} className={`workspace-tab${homeTab === 'active' ? ' active' : ''}`} onClick={() => setHomeTab('active')}>
+              En cours ({buyerRequests.length + openTxn.length})
+            </button>
+            <button type="button" role="tab" aria-selected={homeTab === 'history'} className={`workspace-tab${homeTab === 'history' ? ' active' : ''}`} onClick={() => setHomeTab('history')}>
+              Historique ({closedTxn.length})
+            </button>
+            <button type="button" role="tab" aria-selected={homeTab === 'recovery'} className={`workspace-tab${homeTab === 'recovery' ? ' active' : ''}`} onClick={() => setHomeTab('recovery')}>
+              Panier &amp; Reprise
+            </button>
+          </div>
           {buyerRequestsState === 'loading' && <Skeleton variant="kv" count={3} />}
           {buyerRequestsState === 'error' && (
-            <div role="alert">
+            <div role="alert" className="mt-8">
               <p className="sub">{buyerRequestsError}</p>
               <button className="btn ghost sm btn-xs-auto" onClick={() => void openHome()}><RefreshCw size={14} /> Réessayer</button>
             </div>
           )}
-          {buyerRequestsState === 'idle' && (
-            <div className="stat">
-              <div className="tile"><small>Demandes</small><strong className="tabular">{buyerRequests.length}</strong></div>
-              <div className="tile ok"><small>En attente</small><strong className="tabular">{buyerRequests.filter((r) => r.requestStatus === 'submitted' || r.requestStatus === 'responding').length}</strong></div>
-            </div>
-          )}
-          {buyerRequestsState === 'idle' && buyerRequests.length === 0 && (
-            <p className="sub mt-8">Aucune demande enregistrée. Lancez une recherche, puis demandez la dispo d’un produit.</p>
-          )}
-          {buyerRequests.map((request) => {
-            const cancellable = request.requestStatus === 'submitted' || request.requestStatus === 'responding';
-            return (
-            <div key={request.id} className="cardbox w-full mt-6">
-              {/* BRANCHES — la ligne « Mes demandes » ROUVRE LE SUIVI DE LA DEMANDE (attente
-                  de réponse ou résultat), pas la fiche de l'entité. Voir le vendeur reste
-                  une action secondaire explicite. */}
-              <button type="button" className="plain-btn" onClick={() => resumeAvailabilityRequest({ requestId: request.id, facilityId: request.facilityId, facilityName: request.facilityName, productId: request.productId, productName: request.productName })}>
-                <div className="inline-row-between">
-                  <div><b>{request.productName}</b><br /><span className="tiny muted tabular">{request.facilityName} · {request.requestedQuantity} unité{request.requestedQuantity === 1 ? '' : 's'}</span></div>
-                  <span className="status gray">{statusLabel(request.requestStatus)}</span>
+          {homeTab === 'active' && (
+            <>
+              {buyerRequestsState === 'idle' && (
+                <div className="stat mt-8">
+                  <div className="tile"><small>Demandes</small><strong className="tabular">{buyerRequests.length}</strong></div>
+                  <div className="tile ok"><small>En attente</small><strong className="tabular">{buyerRequests.filter((r) => r.requestStatus === 'submitted' || r.requestStatus === 'responding').length}</strong></div>
                 </div>
-                <div className="inline-row-gap mt-4">
-                  <span className="chip chip-compact">{request.deliveryMode === 'livraison' ? 'Livraison' : 'Retrait'}</span>
-                  {request.budgetMinor !== null && <span className="chip chip-compact tabular">≤ {formatMoney(request.budgetMinor, 'XOF')}</span>}
+              )}
+              {buyerRequestsState === 'idle' && buyerRequests.length === 0 && openTxn.length === 0 && (
+                <p className="sub mt-8">Aucune demande en cours. Lancez une recherche, puis demandez la disponibilité à la quantité souhaitée.</p>
+              )}
+              {buyerRequests.map((request) => {
+                const cancellable = request.requestStatus === 'submitted' || request.requestStatus === 'responding';
+                return (
+                <div key={request.id} className="cardbox w-full mt-6">
+                  <button type="button" className="plain-btn" onClick={() => resumeAvailabilityRequest({ requestId: request.id, facilityId: request.facilityId, facilityName: request.facilityName, productId: request.productId, productName: request.productName })}>
+                    <div className="inline-row-between">
+                      <div><b>{request.productName}</b><br /><span className="tiny muted tabular">{request.facilityName} · {request.requestedQuantity} unité{request.requestedQuantity === 1 ? '' : 's'}</span></div>
+                      <span className="status gray">{statusLabel(request.requestStatus)}</span>
+                    </div>
+                    <div className="inline-row-gap mt-4">
+                      <span className="chip chip-compact">{request.deliveryMode === 'livraison' ? 'Livraison' : 'Retrait'}</span>
+                      {request.budgetMinor !== null && <span className="chip chip-compact tabular">≤ {formatMoney(request.budgetMinor, 'XOF')}</span>}
+                    </div>
+                    {request.note && <p className="tiny muted mt-4">{request.note}</p>}
+                    <span className="tiny muted tabular">{request.responseCount} réponse{request.responseCount === 1 ? '' : 's'} · {new Date(request.createdAt).toLocaleDateString('fr-FR')}</span>
+                    <span className="tiny muted bold-block mt-4">Reprendre le suivi ›</span>
+                  </button>
+                  <div className="btnrow mt-6">
+                    <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => { setSelectedId(request.facilityId); setSheet('facility'); void handlePinSelect({ id: request.facilityId, name: request.facilityName, category: request.facilityCategory, address: null, latitude: request.latitude, longitude: request.longitude, trust: 'unclaimed', plan: 'free', productCount: 0 } as PublicFacility); }}>Voir le vendeur</button>
+                    {cancellable && (
+                      <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void cancelBuyerRequest(request.id)}>Annuler la demande</button>
+                    )}
+                  </div>
                 </div>
-                {request.note && <p className="tiny muted mt-4">{request.note}</p>}
-                <span className="tiny muted tabular">{request.responseCount} réponse{request.responseCount === 1 ? '' : 's'} · {new Date(request.createdAt).toLocaleDateString('fr-FR')}</span>
-                <span className="tiny muted bold-block mt-4">Revoir le suivi ›</span>
-              </button>
-              <div className="btnrow mt-6">
-                <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => { setSelectedId(request.facilityId); setSheet('facility'); void handlePinSelect({ id: request.facilityId, name: request.facilityName, category: request.facilityCategory, address: null, latitude: request.latitude, longitude: request.longitude, trust: 'unclaimed', plan: 'free', productCount: 0 } as PublicFacility); }}>Voir le vendeur</button>
-                {cancellable && (
-                  <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void cancelBuyerRequest(request.id)}>Annuler la demande</button>
-                )}
-              </div>
-            </div>
-            );
-          })}
-          <div className="eyebrow mt-14">Transactions en cours</div>
-          {openTxnState === 'loading' && <Skeleton variant="kv" count={2} />}
-          {openTxnState === 'error' && (
-            <div role="alert"><p className="tiny muted mt-6">Vos transactions ne peuvent pas être chargées pour le moment.</p></div>
-          )}
-          {openTxnState === 'idle' && openTxn.length === 0 && (
-            <p className="sub mt-6">Aucune transaction en cours. Vous pouvez annuler librement avant confirmation ou paiement ; une fois lancée avec un Code/QR Omni, votre commande reste traçable et reprenable ici.</p>
-          )}
-          {openTxn.map((transaction) => (
-            <div key={transaction.transactionId} className="mt-6">
-              <button type="button" className="cardbox card-btn" onClick={() => void resumeTransaction(transaction)}>
-                <div className="inline-row-between">
-                  <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
-                  <span className="status gray">{transactionStateLabel(transaction.state)}</span>
+                );
+              })}
+              <div className="eyebrow mt-14">Transactions en cours</div>
+              {openTxnState === 'loading' && <Skeleton variant="kv" count={2} />}
+              {openTxnState === 'error' && (
+                <div role="alert"><p className="tiny muted mt-6">Vos transactions ne peuvent pas être chargées pour le moment.</p></div>
+              )}
+              {openTxnState === 'idle' && openTxn.length === 0 && (
+                <p className="sub mt-6">Aucune transaction en cours. Une fois lancée avec un Code/QR Omni, votre commande ne s’annule plus par accident : elle se reprend ici.</p>
+              )}
+              {openTxn.map((transaction) => (
+                <div key={transaction.transactionId} className="mt-6">
+                  <button type="button" className="cardbox card-btn" onClick={() => void resumeTransaction(transaction)}>
+                    <div className="inline-row-between">
+                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+                      <span className="status ok">{transactionStateLabel(transaction.state)}</span>
+                    </div>
+                    <span className="tiny muted mt-4 block">Reprendre dans la Room · {relativeAge(transaction.lastEventAt)}</span>
+                  </button>
                 </div>
-                <span className="tiny muted mt-4 block">Reprendre · {relativeAge(transaction.lastEventAt)}</span>
-              </button>
-            </div>
-          ))}
-          <div className="eyebrow mt-14" ref={homeHistoriqueRef}>Terminées</div>
-          {closedTxnState === 'loading' && <Skeleton variant="kv" count={3} />}
-          {closedTxnState === 'error' && (
-            <div role="alert"><p className="tiny muted mt-6">Votre historique ne peut pas être chargé pour le moment.</p></div>
+              ))}
+            </>
           )}
-          {closedTxnState === 'idle' && closedTxn.length === 0 && (
-            <p className="sub mt-6">Aucune transaction terminée. Vos achats et vos tentatives expirées apparaîtront ici.</p>
-          )}
-          {closedTxn.map((transaction) => {
-            // GAP-1 (TXN-G1) : une expirée est terminale mais n'est PAS un achat.
-            // Elle apparaît ici (sinon elle disparaîtrait), sans reçu : il n'y a rien
-            // à compter, et le message dit qu'aucun argent n'a bougé.
-            const expired = transaction.state === 'expired';
-            return (
-            <div key={transaction.transactionId} className="mt-6">
-              <button type="button" className="cardbox card-btn" onClick={() => { if (expired) { void openRoom(transaction); return; } setReceiptTx(transaction); setSheet('receipt'); }}>
-                <div className="inline-row-between">
-                  <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
-                  <span className={`status ${expired ? 'gray' : 'ok'}`}>{expired ? 'Expirée' : 'Clôturée'}</span>
+          {homeTab === 'history' && (
+            <>
+              <div className="eyebrow mt-12" ref={homeHistoriqueRef}>Historique &amp; reçus</div>
+              {closedTxnState === 'loading' && <Skeleton variant="kv" count={3} />}
+              {closedTxnState === 'error' && (
+                <div role="alert"><p className="tiny muted mt-6">Votre historique ne peut pas être chargé pour le moment.</p></div>
+              )}
+              {closedTxnState === 'idle' && closedTxn.length === 0 && (
+                <p className="sub mt-6">Aucune transaction terminée. Vos achats validés et tentatives expirées apparaîtront ici.</p>
+              )}
+              {closedTxn.map((transaction) => {
+                const expired = transaction.state === 'expired';
+                return (
+                <div key={transaction.transactionId} className="mt-6">
+                  <button type="button" className="cardbox card-btn" onClick={() => { if (expired) { void openRoom(transaction); return; } setReceiptTx(transaction); setSheet('receipt'); }}>
+                    <div className="inline-row-between">
+                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.facilityName ?? 'N/D'} · {transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+                      <span className={`status ${expired ? 'gray' : 'ok'}`}>{expired ? 'Expirée' : 'Clôturée'}</span>
+                    </div>
+                    <span className="tiny muted mt-4 block">{expired ? 'Aucun débit · ' : 'Reçu · '}{relativeAge(transaction.lastEventAt)}</span>
+                  </button>
+                  <button className="btn ghost sm mt-4" type="button" onClick={() => void openRoom(transaction)}>Ouvrir le suivi</button>
                 </div>
-                <span className="tiny muted mt-4 block">{expired ? 'Aucun débit · ' : 'Reçu · '}{relativeAge(transaction.lastEventAt)}</span>
-              </button>
-              <button className="btn ghost sm mt-4" type="button" onClick={() => void openRoom(transaction)}>Ouvrir le suivi</button>
-            </div>
-            );
-          })}
+                );
+              })}
+            </>
+          )}
+          {homeTab === 'recovery' && (
+            <>
+              <RecoveryCartRow carts={carts} facilities={facilities} onOpenFacility={(facility) => void handlePinSelect(facility)} />
+              <RecoverySearchRow
+                lastQuery={lastSearchRef.current.query}
+                lastLevel={lastSearchRef.current.level}
+                onResume={(resumeQuery, level) => {
+                  setQuery(resumeQuery);
+                  if (level === 'entity') { setSearchLevel('entity'); void runEntitySearch(resumeQuery); }
+                  else { setSearchLevel('offer'); void runSearch(resumeQuery, currentSearchOptions()); }
+                }}
+              />
+              <RecoveryTxnsRow transactions={openTxn} state={openTxnState} onResume={(transaction) => void resumeTransaction(transaction)} />
+              <button className="menuitem mt-8" type="button" onClick={() => void openRecovery()}><span className="mi"><History size={15} /></span><span><b>Vue reprise complète</b><small>panier, recherche et transactions en cours</small></span></button>
+            </>
+          )}
           <div className="btnrow mt-10">
             <button className="btn ghost" type="button" onClick={() => void openWallet()}><Wallet size={15} /> Portefeuille</button>
             <button className="btn ghost" type="button" onClick={() => setSheet('plans')}>Plans</button>
@@ -4171,10 +4321,22 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <div className="cardbox mt-8">
                 <div className="eyebrow">Recharger mon solde</div>
                 <p className="tiny muted">Ajoutez des crédits Omni pour les services et demandes groupées. Confirmation automatique par Mobile Money.</p>
-                <div className="inline-row-gap mt-8">
-                  {[50,100,250].map((amount) => (
-                    <button key={amount} type="button" disabled={rechargeState === 'success'} className={rechargeAmount === String(amount) ? 'btn sm btn-xs-auto tabular' : 'btn ghost sm btn-xs-auto tabular'} onClick={() => setRechargeAmount(String(amount))}>{amount} F</button>
-                  ))}
+                <div className="wallet-recharge-grid">
+                  {WALLET_RECHARGE_PRESETS_XOF.map((preset) => {
+                    const francs = String(Math.round(preset.amountMinor / 100));
+                    return (
+                      <button
+                        key={preset.amountMinor}
+                        type="button"
+                        disabled={rechargeState === 'success'}
+                        className={`wallet-pack-card${rechargeAmount === francs ? ' on' : ''}`}
+                        onClick={() => setRechargeAmount(francs)}
+                      >
+                        <b>{preset.label}</b>
+                        <small>{preset.hint}</small>
+                      </button>
+                    );
+                  })}
                 </div>
                 <label className="label" htmlFor="v13-recharge">Montant en FCFA</label>
                 <input id="v13-recharge" className="field tabular" type="number" min="1" step="1" inputMode="numeric" disabled={rechargeState === 'success'} value={rechargeAmount} onChange={(event) => setRechargeAmount(event.target.value)} />
@@ -4183,7 +4345,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <div className="cardbox mt-8">
                     <p className="sub tabular" role="status">Recharge créée · {formatMoney(rechargeResult.amountMinor, rechargeResult.currency)} en attente de confirmation.</p>
                     <button className="btn mt-8" type="button" onClick={() => { goToCheckout(rechargeResult.checkoutUrl); }}>Continuer le paiement <ArrowRight size={15} /></button>
-                    <button className="btn ghost sm mt-8" type="button" onClick={() => { setRechargeState('idle'); setRechargeResult(null); setRechargeAmount('100'); }}>Nouvelle recharge</button>
+                    <button className="btn ghost sm mt-8" type="button" onClick={() => { setRechargeState('idle'); setRechargeResult(null); setRechargeAmount('1000'); }}>Nouvelle recharge</button>
                   </div>
                 ) : (
                   <button className="btn mt-10" type="button" disabled={rechargeState === 'loading'} onClick={() => void startRecharge()}>{rechargeState === 'loading' ? 'Préparation…' : 'Préparer la recharge'}</button>
@@ -4234,10 +4396,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 )}
               </div>
               <div className="cardbox mt-8">
-                <div className="eyebrow">Packs crédits bulk</div>
-                <p className="tiny muted">Des crédits en plus pour vos demandes multi-commerces. Payables par Mobile Money.</p>
+                <div className="eyebrow">Packs de demandes groupées</div>
+                <p className="tiny muted">Interrogez plusieurs commerces en une seule requête pour gagner du temps pendant vos achats. Payables par Mobile Money.</p>
                 {bulkCreditSummary && (
-                  <p className="sub mt-4 tabular">Solde actuel : <b>{bulkCreditSummary.creditsRemaining} crédit(s)</b> {bulkCreditSummary.plan === 'pro' ? '· plan Pro' : '· plan Gratuit (3/mois)'}</p>
+                  <p className="sub mt-4 tabular">Solde actuel : <b>{bulkCreditSummary.creditsRemaining} crédit{bulkCreditSummary.creditsRemaining > 1 ? 's' : ''}</b> {bulkCreditSummary.plan === 'pro' ? '· plan Pro' : '· plan Découverte (3/mois)'}</p>
                 )}
                 {bulkPacksState === 'loading' && <Skeleton variant="kv" count={3} />}
                 {bulkPacksState === 'error' && <p className="sub" role="alert">{bulkPacksError}</p>}
@@ -4245,7 +4407,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <div className="seller-list-stack">
                     {bulkPacks.map((pack) => (
                       <div className="kv gap-8" key={pack.id}>
-                        <span><b className="tabular">{pack.credits} crédit(s)</b><span className="tiny muted block">surplus de crédits bulk</span></span>
+                        <span><b className="tabular">{pack.credits} crédit{pack.credits > 1 ? 's' : ''}</b><span className="tiny muted block">pack de demandes groupées</span></span>
                         <button className="btn sm btn-xs-auto tabular" type="button" disabled={packBuyingId !== null} onClick={() => void purchasePack(pack)}>{packBuyingId === pack.id ? 'Préparation…' : `Acheter ${formatMoney(pack.priceMinor, pack.billingCurrency)}`}</button>
                       </div>
                     ))}
@@ -4358,9 +4520,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <div className="plan-summary-card pro">
                   <div className="plan-summary-top">
                     <b>Vendeur Pro</b>
+                    <span className="gold-pill-badge">IA prête</span>
                   </div>
                   <div className="plan-summary-price tabular">{planPriceLabel('sellerPro', userCurrency)}</div>
-                  <p className="plan-summary-desc">Offres illimitées, dispo auto, analytics et campagnes.</p>
+                  <p className="plan-summary-desc">Ou {annualSellerProPriceLabel(userCurrency)} (2 mois offerts). Offres illimitées, dispo auto, analytics et campagnes.</p>
                   <button className="btn plan-cta-light" type="button" onClick={() => void openWallet()}>Activer Pro</button>
                 </div>
               </div>
@@ -4543,11 +4706,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <div className="sheet-head">
             <div className="menu-head-brand">
               <OmniLogo size={28} />
-              <div><div className="eyebrow">Reprise</div><h1>Reprendre où j’en étais</h1></div>
+              <div><div className="eyebrow">Reprise immédiate</div><h1>Reprendre sans rien perdre</h1></div>
             </div>
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
-          <p className="sub">Retrouvez votre panier, votre dernière recherche et vos transactions en cours en un clic.</p>
+          <p className="sub">Une transaction lancée sur Omni ne s’annule pas de force : retrouvez ici votre sélection, votre dernière recherche et vos échanges prêts à reprendre.</p>
           <RecoveryCartRow carts={carts} facilities={facilities} onOpenFacility={(facility) => void handlePinSelect(facility)} />
           <RecoverySearchRow
             lastQuery={lastSearchRef.current.query}
@@ -4698,11 +4861,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-mid" data-sheet="claim" role="region" aria-label="Revendiquer">
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Revendiquer</div><h1>Vérifier une facilité</h1></div>
+            <div><div className="eyebrow">Revendication officielle</div><h1>Vérifier ce lieu</h1></div>
             <button type="button" className="sheet-close" onClick={() => setSheet('facility')} aria-label="Fermer"><X size={15} /></button>
           </div>
-          <p className="tiny muted tabular">{selectedFacility?.name ?? 'Facilité sélectionnée'} · draft v{claimResult.version}</p>
-          <p className="sub">Ce parcours prépare une vérification représentant, société, lieu et activité. Il ne certifie jamais une personne au moment du clic.</p>
+          <p className="tiny muted tabular">{selectedFacility?.name ?? 'Lieu sélectionné'} · brouillon v{claimResult.version}</p>
+          <p className="sub">Rassemblez vos preuves de représentant, d’activité et de présence sur place. La confirmation intervient après contrôle de notre équipe.</p>
           <div className="plist">
             {CLAIM_KINDS.map(([kind, label]) => {
               const count = claimEvidence.filter((item) => item.evidenceKind === kind).length;
@@ -4744,6 +4907,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <LegalSheetV13 initialSection={legalSection} onClose={() => setSheet('menu')} />
         </Suspense>
       )}
+      {sheet === 'demo' && (
+        <Suspense fallback={<SkeletonDetail />}>
+          <DemoShowcaseSheet onClose={() => setSheet('menu')} />
+        </Suspense>
+      )}
       {sheet === 'welcome' && (
         <WelcomeV13
           firstName={welcomeName}
@@ -4757,6 +4925,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           }}
           onTrySearch={(query) => { void runSearch(query); }}
           onOpenPlans={() => setSheet('plans')}
+          onOpenDemo={() => setSheet('demo')}
           onShare={() => shareOmni()}
           onExplore={() => setSheet('none')}
           onPublish={() => { setRole('seller'); setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}

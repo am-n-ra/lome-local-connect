@@ -2,6 +2,7 @@ import { ArrowLeft, Package } from 'lucide-react';
 import { Skeleton } from './Skeleton';
 import { OmniQr } from './OmniQr';
 import { entityQrPayload } from './entity-qr';
+import { QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 import type { SellerCatalogueProduct, SellerCatalogueResult } from './types';
 
 type CompanyV13Props = { onClose: () => void; onProducts: () => void; catalogue: SellerCatalogueResult | null };
@@ -42,6 +43,13 @@ export function CompanyV13({ onClose, onProducts, catalogue }: CompanyV13Props) 
       <div className="sheet-head">
         <div><div className="eyebrow">Fiche de l’entité</div><h1>Mon entité</h1></div>
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><ArrowLeft size={15} /></button>
+      </div>
+      <div className="editorial-banner holiday mt-8">
+        <div>
+          <span className="holiday-pill-badge">{QR_ROLE_DEFINITIONS.entity.badge}</span>
+          <h3>{QR_ROLE_DEFINITIONS.entity.title}</h3>
+          <p>{QR_ROLE_DEFINITIONS.entity.summary} Distinct du {QR_ROLE_DEFINITIONS.transaction.title} présenté en caisse.</p>
+        </div>
       </div>
       <div className="cardbox mt-10">
         <div className="inline-action-row">

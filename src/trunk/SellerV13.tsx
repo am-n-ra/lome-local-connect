@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LocateFixed, RefreshCw, ScanLine } from 'lucide-react';
+import { LocateFixed, RefreshCw, ScanLine, X } from 'lucide-react';
 import { getAuthToken } from '../auth';
 import { createSellerProductDraft, createSellerFacility, createFacilityAdCampaign, declareSellerFacilityPosition, getFacilityAnalytics, getFacilityBonusStatus, getFacilityRenewalStatus, getSellerCatalogue, getSellerAvailabilityQueue, getSellerSlots, listClosedTransactions, listFacilityAdCampaigns, listTransactions, lookupOmniCodeRoom, purchaseSellerSlot, refreshProductAvailability, renewFacilityPro, setFacilityRenewalOptIn, setProductAutoAvailability, setSellerFacilityOperationalState, unlockFacilityBonus, updateSellerFacilityContact, updateSellerPaymentMethods } from './api';
 import { buildSellerWorkspace, sellerRouteLabels } from './seller-workspace';
@@ -8,7 +8,9 @@ import { Skeleton, SkeletonDetail } from './Skeleton';
 import type { AdCampaignListResult, ExpressRoomLookupResult, FacilityBonusStatus, FacilityOperationalState, FacilityRenewalStatus, FacilityType, PublicFacility, SellerAdCampaign, SellerAvailabilityRequest, SellerCatalogueResult, SellerFacilityAnalytics, SellerSlotStandingResult, OpenTransactionSummary, ClosedTransactionSummary, OfferPositionKind, OfferUniquenessKind, OfferHandoverKind, OfferPriceKind, OfferConditionKind, OfferOwnerKind } from './types';
 import { relativeAge, transactionStateLabel } from './transaction-time';
 import { formatMoney, formatUsdSticker, resolveUserCurrency } from '../domain/currency';
+import { annualSellerProPriceLabel } from '../domain/plan-labels';
 import { SELLER_BONUS_USD_MINOR } from '../domain/pricing';
+import { OMNI_DISCOUNT_MODEL, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 import { evaluateShopGeofence, type GeofenceEvaluation } from '../domain/geofence';
 
 const SELLER_AVAILABILITY_LABELS: Record<string, string> = { en_stock: 'En stock', verifie: 'Vérifié', a_valider: 'À valider', bientot: 'Bientôt' };
@@ -47,6 +49,7 @@ const BONUS_LABEL = formatUsdSticker(SELLER_BONUS_USD_MINOR);
 
 export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, onScan, onMap, onClaim, onClaimExisting, onOpenTransaction, startInCreate = false, onConsumeCreateIntent, catalogue: propsCatalogue, queue: propsQueue = [], publicFacilities = [], ownedIds = [], onEngagement }: SellerV13Props) {
   const [error, setError] = useState('');
+  const [sellerTab, setSellerTab] = useState<'today' | 'catalogue' | 'trust' | 'growth'>('today');
   const [showCreateForm, setShowCreateForm] = useState(startInCreate);
   const [busy, setBusy] = useState(false);
   const [catalogue, setCatalogue] = useState<SellerCatalogueResult | null>(null);
@@ -693,7 +696,10 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
       <div className="handle" />
       <div className="sheet-head">
         <div><div className="eyebrow">Espace vendeur</div><h1>Ce qui demande votre attention.</h1></div>
-        <button type="button" className="btn ghost sm btn-auto" onClick={() => { if (onRefresh) onRefresh(); else void load(); }}><RefreshCw size={14} /> Actualiser</button>
+        <div className="inline-row-gap">
+          <button type="button" className="btn ghost sm btn-auto" onClick={() => { if (onRefresh) onRefresh(); else void load(); }}><RefreshCw size={14} /> Actualiser</button>
+          <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
+        </div>
       </div>
       {error && <p className="sheet-alert" role="alert">{error}</p>}
       {toast && <p className="sheet-notice" role="status">{toast}</p>}
@@ -772,477 +778,518 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
           {showCreateForm && renderCreateForm()}
         </div>
       )}
-      {hasFacility && renderStrip()}
-      {/* BRANCHES-SLOT — un vendeur déjà installé voit aussi son solde d'emplacements, et peut
-          en acheter un pour ouvrir une facilité supplémentaire (D-J : multi-facilités = slots payés). */}
-      {hasFacility && slots && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div className="eyebrow">Emplacements</div>
-            <span className="tiny muted tabular">{slots.standing.freeUsed + slots.standing.paidUsed} occupé{slots.standing.freeUsed + slots.standing.paidUsed > 1 ? 's' : ''}</span>
-          </div>
-          <p className="sub mt-4 tabular">
-            {slots.standing.freeUsed} / {Math.max(slots.standing.freeTotal, 1)} gratuit
-            {slots.standing.paidTotal > 0 ? ` · ${slots.standing.paidUsed} payant${slots.standing.paidUsed > 1 ? 's' : ''}` : ''}
-            {slots.standing.canCreate ? ` · ${slots.standing.freeAvailable + slots.standing.paidAvailable} libre${slots.standing.freeAvailable + slots.standing.paidAvailable > 1 ? 's' : ''}` : ' · aucun libre'}
-          </p>
-          {slotError && <p className="sub" role="alert">{slotError}</p>}
-          <div className="btnrow mt-7">
-            <button className="btn ghost" type="button" disabled={slotBusy} onClick={() => void buySlot()}>
-              {slotBusy ? 'Achat…' : `Acheter un emplacement · ${formatMoney(slots.slotPriceMinor, slots.billingCurrency)}`}
-            </button>
-            <button className="btn ghost" type="button" onClick={() => { setCreateError(''); setShowCreateForm((v) => !v); }}>{showCreateForm ? 'Fermer le formulaire' : 'Créer une facilité'}</button>
-          </div>
-          {showCreateForm && renderCreateForm()}
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div><b>{ws.selFacilityCatalogue?.name}</b><br /><span className="tiny muted">{stockSignal}</span></div>
-            <button className="btn ghost sm btn-auto" type="button" onClick={onCompany}>Ouvrir</button>
-          </div>
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className={`cardbox mt-9${bonusStatus?.status === 'eligible' ? ' cardbox-accent' : ''}`}>
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Bonus confiance</b>
-              {bonusStatus?.status === 'granted' ? (
-                <span className="tiny seller-accent-text">✓ {BONUS_LABEL} crédités dans le portefeuille. Merci pour votre confiance.</span>
-              ) : bonusStatus?.status === 'eligible' ? (
-                <span className="tiny seller-accent-text">3/3 acheteurs distincts : le bonus {BONUS_LABEL} est débloqué.</span>
-              ) : (
-                <span className="tiny muted tabular">{bonusStatus?.distinctBuyerCount ?? 0}/3 acheteurs distincts · {BONUS_LABEL} verrouillé (ventes QR)</span>
-              )}
-            </div>
-            {bonusStatus?.status === 'eligible' && (
-              <button className="btn sm btn-auto" type="button" disabled={bonusBusy} onClick={() => void claimBonus()}>{bonusBusy ? '…' : 'Débloquer'}</button>
-            )}
-          </div>
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Contact vendeur</b>
-              {activeFacility?.contactPhone || activeFacility?.contactWhatsapp ? (
-                <span className="tiny muted tabular">
-                  {activeFacility?.contactPhone && <b>{activeFacility.contactPhone}</b>}
-                  {activeFacility?.contactPhone && activeFacility?.contactWhatsapp && ' · '}
-                  {activeFacility?.contactWhatsapp && <b>WhatsApp {activeFacility.contactWhatsapp}</b>}
-                </span>
-              ) : (
-                <span className="tiny muted">Aucun contact renseigné</span>
-              )}
-              <br />
-              <span className="tiny muted">Visible par les acheteurs après intention d'achat.</span>
-            </div>
-            <button className="btn ghost sm btn-auto" type="button" onClick={() => setContactEditOpen((v) => !v)}>{contactEditOpen ? 'Fermer' : 'Modifier'}</button>
-          </div>
-          {contactEditOpen && (
-            <div className="form-stack">
-              <div className="form-field">
-                <label className="tiny muted">Téléphone</label>
-                <input className="input input-full" type="tel" value={contactPhoneDraft} onChange={(e) => setContactPhoneDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
-              </div>
-              <div className="form-field">
-                <label className="tiny muted">WhatsApp</label>
-                <input className="input input-full" type="tel" value={contactWhatsappDraft} onChange={(e) => setContactWhatsappDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
-              </div>
-              <div className="form-field">
-                <label className="tiny muted">Moyens de paiement acceptés au point de remise</label>
-                <div className="inline-row-gap mt-4">
-                  <button
-                    className={`chip ${paymentCash ? 'on' : ''}`}
-                    type="button"
-                    aria-pressed={paymentCash}
-                    onClick={() => setPaymentCash((v) => !v)}
-                  >Espèces</button>
-                  <button
-                    className={`chip ${paymentMobile ? 'on' : ''}`}
-                    type="button"
-                    aria-pressed={paymentMobile}
-                    onClick={() => setPaymentMobile((v) => !v)}
-                  >Mobile Money</button>
-                </div>
-                <span className="tiny muted mt-4">Rien de coché = non déclaré : l'acheteur verra les deux. Les deux cochés = les deux acceptés.</span>
-              </div>
-              <button className="btn sm" type="button" disabled={contactBusy} onClick={() => void saveContact()}>{contactBusy ? 'Enregistrement…' : 'Enregistrer le contact'}</button>
-            </div>
-          )}
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && activeFacility?.facilityType !== 'digital' && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">{activeFacility?.facilityType === 'mobile' ? 'Ma position · ambulant' : 'Position du lieu'}</b>
-              {activeFacility?.positionDeclaredAt ? (
-                <span className="tiny muted tabular">Déclarée · {new Date(activeFacility.positionDeclaredAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Jamais vérifiée.</span>
-              ) : (
-                <span className="tiny muted">{activeFacility?.facilityType === 'mobile' ? 'Vous vous déplacez : dites où vous êtes maintenant.' : 'Corrigez le point du lieu si besoin.'}</span>
-              )}
-            </div>
-            <button className="btn ghost sm btn-auto" type="button" disabled={positionBusy} onClick={declarePosition}><LocateFixed size={13} /> {positionBusy ? '…' : 'Je suis ici'}</button>
-          </div>
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Mes offres</b>
-              <span className="tiny muted">Cette offre appartient à {ws.selFacilityCatalogue?.name} · l'entité. L'emplacement reste optionnel.</span>
-            </div>
-            {!showOfferForm && (
-              <button className="btn ghost sm btn-auto" type="button" onClick={() => setShowOfferForm(true)}>Ajouter une offre</button>
-            )}
-          </div>
-          {showOfferForm && (
-            <div className="form-stack mt-9">
-              {offerError && <p className="sheet-alert" role="alert">{offerError}</p>}
-              <div className="form-field">
-                <label className="tiny muted">Nom de l'offre</label>
-                <input className="input input-full" type="text" value={offerName} onChange={(e) => setOfferName(e.target.value)} maxLength={180} placeholder="Ex: Spaghetti 500 g" />
-              </div>
-              <div className="seller-form-grid-3">
-                <div className="form-field">
-                  <label className="tiny muted">Prix (F)</label>
-                  <input className="input input-full tabular" type="number" inputMode="numeric" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="1000" />
-                </div>
-                <div className="form-field">
-                  <label className="tiny muted">Avantage Omni (%)</label>
-                  <input className="input input-full tabular" type="number" inputMode="numeric" min={1} max={90} value={offerDiscount} onChange={(e) => setOfferDiscount(e.target.value)} />
-                </div>
-                <div className="form-field">
-                  <label className="tiny muted">{offerUnique ? 'Présence' : 'Quantité'}</label>
-                  {offerUnique ? (
-                    <div className="seg-buttons-tight">
-                      {([['1', 'Présente'], ['0', 'Retirée']] as const).map(([v, label]) => (
-                        <button key={v} type="button" className={offerQty === v ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferQty(v)}>{label}</button>
-                      ))}
-                    </div>
-                  ) : (
-                    <input className="input input-full tabular" type="number" inputMode="numeric" min={0} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} />
-                  )}
-                </div>
-              </div>
-              <div className="form-field">
-                <label className="tiny muted">Unité</label>
-                <input className="input input-full" type="text" value={offerUnit} onChange={(e) => setOfferUnit(e.target.value)} maxLength={40} placeholder="unit · sac · kg · heure" />
-              </div>
-              <div className="form-field">
-                <label className="tiny muted">Position</label>
-                <div className="seg-buttons-tight">
-                  {(['fixe', 'mobile', 'immaterielle'] as OfferPositionKind[]).map((k) => (
-                    <button key={k} type="button" className={offerPosition === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferPosition(k)}>{k === 'fixe' ? 'Fixe' : k === 'mobile' ? 'Mobile' : 'Immatérielle'}</button>
-                  ))}
-                </div>
-              </div>
-              <div className="form-field">
-                <label className="tiny muted">Unicité</label>
-                <div className="seg-buttons-tight">
-                  {(['renouvelable', 'piece_unique'] as OfferUniquenessKind[]).map((k) => (
-                    <button key={k} type="button" className={offerUniqueness === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferUniqueness(k)}>{k === 'renouvelable' ? 'Renouvelable' : 'Pièce unique'}</button>
-                  ))}
-                </div>
-                {offerUnique && <span className="tiny muted mt-4">Une pièce unique est une présence : elle se vend une fois, puis disparaît de la recherche.</span>}
-              </div>
-              <div className="form-field">
-                <label className="tiny muted">Remise</label>
-                <div className="seg-buttons-tight">
-                  {(['retrait', 'livraison', 'immateriel'] as OfferHandoverKind[]).map((k) => (
-                    <button key={k} type="button" className={offerHandover === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferHandover(k)}>{k === 'retrait' ? 'Retrait' : k === 'livraison' ? 'Livraison' : 'Immatériel'}</button>
-                  ))}
-                </div>
-              </div>
-              <div className="seller-form-grid-2">
-                <div className="form-field">
-                  <label className="tiny muted">État</label>
-                  <div className="seg-buttons-tight">
-                    {(['neuf', 'occasion'] as OfferConditionKind[]).map((k) => (
-                      <button key={k} type="button" className={offerCondition === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferCondition(k)}>{k === 'neuf' ? 'Neuf' : 'Occasion'}</button>
-                    ))}
-                  </div>
-                </div>
-                <div className="form-field">
-                  <label className="tiny muted">Prix</label>
-                  <div className="seg-buttons-tight">
-                    {(['fixe', 'negociable'] as OfferPriceKind[]).map((k) => (
-                      <button key={k} type="button" className={offerPriceKind === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferPriceKind(k)}>{k === 'fixe' ? 'Fixe' : 'À négocier'}</button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="btnrow mt-11">
-                <button className="btn" type="button" disabled={offerBusy} onClick={() => void submitOffer()}>{offerBusy ? 'Publication…' : 'Publier mon offre'}</button>
-                <button className="btn ghost" type="button" disabled={offerBusy} onClick={() => setShowOfferForm(false)}>Annuler</button>
-              </div>
-              <p className="tiny muted mt-6">L'offre est créée en brouillon : publiez-la depuis le catalogue. Le badge de confiance reste propre à l'entité, jamais à l'offre.</p>
-            </div>
-          )}
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && renewalStatus && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Pro · renouvellement</b>
-              {renewalStatus.plan === 'pro_active' ? (
-                <span className="tiny muted tabular">Actif · reste {renewalStatus.daysLeft} j · {formatUsdSticker(renewalStatus.baseProPriceUsdMinor)}/mois ≈ {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}</span>
-              ) : renewalStatus.plan === 'pro_expired' ? (
-                <span className="tiny muted">Expiré · renouvellement via portefeuille</span>
-              ) : (
-                <span className="tiny muted">Gratuit · le Pro débloque catalogue + dispo auto</span>
-              )}
-            </div>
-            {renewalStatus.plan !== 'free' && (
-              <div className="inline-row-gap">
-                <span className="tiny muted">{renewalStatus.renewalOptIn ? 'Auto ON' : 'Auto OFF'}</span>
-                <button className={`btn sm btn-auto ${renewalStatus.renewalOptIn ? '' : 'ghost'}`} type="button" disabled={renewalBusy || !ws.selFacilityId} onClick={() => void toggleRenewalOptIn()}>{renewalBusy ? '…' : renewalStatus.renewalOptIn ? 'Désactiver' : 'Activer'}</button>
-              </div>
-            )}
-          </div>
-          {renewalStatus.plan === 'pro_expired' && renewalStatus.renewalOptIn && !renewalStatus.sufficientFunds && (
-            <p className="tiny mt-6 seller-warn-text tabular">Solde insuffisant pour le renouvellement auto ({formatMoney(renewalStatus.walletBalanceMinor, renewalStatus.billingCurrency)} sur {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}). Rechargez votre portefeuille.</p>
-          )}
-          {renewalStatus.plan === 'pro_expired' && (
-            <button className="btn ghost sm btn-xs-auto mt-6" type="button" disabled={renewalBusy} onClick={() => void runRenewNow()}>{renewalBusy ? '…' : 'Renouveler Pro maintenant'}</button>
-          )}
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Automatisation · disponibilité (Pro)</b>
-              <span className="tiny muted">Le badge suit votre stock alloué, jamais l'acheteur à sa place.</span>
-            </div>
-          </div>
-          {!autoEligible ? (
-            <p className="tiny muted mt-6">Réservé aux facilités Pro actives. « Bientôt » reste toujours manuel.</p>
-          ) : facilityProducts.length === 0 ? (
-            <p className="tiny muted mt-6">Aucune offre publiée sur cette facilité.</p>
-          ) : (
-            <div className="mt-6">
-              {facilityProducts.map((p) => {
-                const autoOn = autoOverride[p.id] ?? p.autoAvailability;
-                return (
-                <div key={p.id} className="seller-auto-row">
-                  <span className="tiny seller-auto-name">{p.name} · {availabilityLabel(String(p.availabilityState))}</span>
-                  <span className="tiny muted">{autoOn ? 'Auto ON' : 'Auto OFF'}</span>
-                  <button className={`btn sm btn-xs-auto ${autoOn ? '' : 'ghost'}`} type="button" disabled={autoBusyId === p.id} onClick={() => void toggleAuto(p.id, !autoOn)}>{autoBusyId === p.id ? '…' : autoOn ? 'Désactiver' : 'Activer'}</button>
-                  {autoOn && (
-                    <button className="btn ghost sm btn-xs-auto" type="button" disabled={autoBusyId === p.id} onClick={() => void refreshAuto(p.id)}>Actualiser</button>
-                  )}
-                </div>
-                );
-              })}
-            </div>
-          )}
-          <p className="tiny muted mt-6">« À valider / En stock » dérivent du stock (alloué − réservé). « Vérifié » reste un palier de confiance, jamais automatique.</p>
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Performance</b>
-              <span className="tiny muted">{ws.selFacilityCatalogue.name}</span>
-            </div>
-            <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadAnalytics()}>Actualiser</button>
-          </div>
-          {!analytics ? (
-            <div className="mt-9"><Skeleton variant="stat" count={2} /></div>
-          ) : (
-            <div className="seller-kpi-grid">
-              <div className="seller-kpi">
-                <small>Demandes reçues</small>
-                <strong className="seller-kpi-val">{analytics.requests}</strong>
-              </div>
-              <div className="seller-kpi">
-                <small>Transactions</small>
-                <strong className="seller-kpi-val">{analytics.transactionsStarted}<small className="fs-7 muted"> · {analytics.transactionsClosed} clôturées</small></strong>
-              </div>
-              <div className="seller-kpi">
-                <small>Revenu</small>
-                <strong className="seller-kpi-val">{formatMoney(analytics.grossRevenueMinor, analytics.billingCurrency)}</strong>
-              </div>
-              <div className="seller-kpi">
-                <small>QR vérifiés</small>
-                <strong className="seller-kpi-val">{analytics.qrScansVerified}</strong>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-      {hasFacility && activeFacility?.facilityType === 'fixe' && (
-        <div className="geofence-banner mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Protection présence boutique</b>
-              <span className="tiny muted">
-                {geofenceStatus?.alert
-                  ? (geofenceStatus.message ?? `Vous semblez à ${geofenceStatus.distanceMeters} m de ${activeFacility.name}. Mettre en pause ?`)
-                  : geofenceStatus
-                    ? `Présence confirmée (${geofenceStatus.distanceMeters} m du point fixe).`
-                    : 'Vérifiez votre proximité avec le commerce pour garder le statut honnête.'}
-              </span>
-            </div>
-            <button className="btn ghost sm btn-xs-auto" type="button" disabled={geofenceBusy} onClick={checkGeofence}>
-              {geofenceBusy ? '…' : 'Contrôler GPS'}
-            </button>
-          </div>
-          {geofenceStatus?.alert && !geofenceDismissed && (
-            <div className="btnrow mt-6">
-              <button className="btn ghost sm" type="button" onClick={() => { setGeofenceDismissed(true); setToast('Statut maintenu : gérant signalé présent.'); }}>Rester ouvert (gérant)</button>
-              <button className="btn sm" type="button" disabled={toogleBusy} onClick={() => void toggleOpState('temporairement_indisponible')}>Pause 2 h</button>
-              <button className="btn ghost sm" type="button" disabled={toogleBusy} onClick={() => void toggleOpState('ferme')}>Fermer</button>
-            </div>
-          )}
-        </div>
-      )}
-      {hasFacility && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Retrouver un Code / QR Omni</b>
-              <span className="tiny muted">Saisie express : vérification et verrouillage à usage unique.</span>
-            </div>
-          </div>
-          <div className="express-finder-row mt-6">
-            <input className="fld tabular" value={expressCode} onChange={(e) => { setExpressCode(e.target.value.toUpperCase()); setExpressErr(''); }} placeholder="OMN-XXXX-XXXX" aria-label="Code Omni à vérifier" />
-            <button className="btn ghost sm btn-auto" type="button" disabled={expressBusy} onClick={() => void runExpressLookup(false)}>{expressBusy ? '…' : 'Vérifier'}</button>
-            <button className="btn ok sm btn-auto" type="button" disabled={expressBusy} onClick={() => void runExpressLookup(true)}>Valider remise</button>
-          </div>
-          {expressErr && <p className="sheet-alert" role="alert">{expressErr}</p>}
-          {expressFound && (
-            <div className="nested-card">
-              <div className="inline-row-between">
-                <div>
-                  <b className="tabular">{expressFound.normalizedCode}</b>
-                  <span className="tiny muted block">{expressFound.productName} · {expressFound.facilityName} · {expressFound.benefitLabel}</span>
-                </div>
-                <span className={`status ${expressFound.status === 'consumed' ? 'ok' : 'ink'}`}>{expressFound.status === 'consumed' ? 'Consommé' : 'Prêt'}</span>
-              </div>
-              {expressFound.transactionId && (
-                <button className="btn ghost sm mt-6" type="button" onClick={() => onOpenTransaction?.({ transactionId: expressFound.transactionId!, counterparty: expressFound.buyerLabel, actorRole: 'seller' })}>Ouvrir la Room</button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-      {hasFacility && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Transactions</b>
-              <span className="tiny muted">Vos ventes Omni : conversation, paiement et remise par transaction.</span>
-            </div>
-            <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadSellerTransactions()}>Actualiser</button>
-          </div>
-          {sellerTxnState === 'loading' && <div className="mt-9"><Skeleton variant="kv" count={2} /></div>}
-          {sellerTxnState === 'error' && <p className="tiny muted mt-6">Vos transactions ne peuvent pas être chargées pour le moment.</p>}
-          {sellerTxnState === 'idle' && (
-            <>
-              {sellerTxn.open.length === 0 && sellerTxn.closed.length === 0 && (
-                <p className="tiny muted mt-6">Aucune transaction pour l'instant. Elle apparaît ici dès qu'un acheteur vérifie votre QR.</p>
-              )}
-              {sellerTxn.open.map((transaction) => (
-                <div key={transaction.transactionId} className="mt-6">
-                  <button type="button" className="cardbox card-btn" onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
-                    <div className="inline-row-between">
-                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
-                      <span className="status gray">{transactionStateLabel(transaction.state)}</span>
-                    </div>
-                    <span className="tiny muted mt-4 block">Ouvrir la Room · {relativeAge(transaction.lastEventAt)}</span>
-                  </button>
-                </div>
-              ))}
-              {sellerTxn.closed.map((transaction) => {
-                const expired = transaction.state === 'expired';
-                return (
-                <div key={transaction.transactionId} className="mt-6">
-                  <button type="button" className="cardbox card-btn" onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
-                    <div className="inline-row-between">
-                      <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
-                      <span className={`status ${expired ? 'gray' : 'ok'}`}>{expired ? 'Expirée' : 'Clôturée'}</span>
-                    </div>
-                    <span className="tiny muted mt-4 block">Conversation · {relativeAge(transaction.lastEventAt)}</span>
-                  </button>
-                </div>
-                );
-              })}
-            </>
-          )}
-        </div>
-      )}
-      {hasFacility && ws.selFacilityCatalogue?.name && renewalStatus && (
-        <div className="cardbox mt-9">
-          <div className="inline-row-between">
-            <div>
-              <b className="tiny block">Campagnes sponsorisées</b>
-              <span className="tiny muted tabular">
-                {renewalStatus.plan === 'pro_active'
-                  ? `Budget portefeuille restant ${adBudgetRemaining === null ? '…' : formatMoney(adBudgetRemaining, 'XOF')}`
-                  : 'Réservé aux facilités Pro actives'}
-              </span>
-            </div>
-            {renewalStatus.plan === 'pro_active' && (
-              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadAdCampaigns()}>Actualiser</button>
-            )}
-          </div>
-          {renewalStatus.plan !== 'pro_active' ? (
-            <p className="tiny muted mt-6">Activez Omni Pro pour lancer une campagne sponsorisée : votre facilité apparaît en premier dans la recherche avec le badge « Sponsorisé ».</p>
-          ) : (
-            <div className="mt-9">
-              <div className="seller-ad-form">
-                <input className="fld" value={adName} onChange={(e) => setAdName(e.target.value)} placeholder="Nom de la campagne" disabled={adBusy} />
-                <input className="fld tabular" type="number" min="0" step="0.01" value={adBudget} onChange={(e) => setAdBudget(e.target.value)} placeholder="Budget (XOF)" disabled={adBusy} />
-                <button className="btn sm btn-auto" type="button" disabled={adBusy || !adName.trim() || adBudget.trim() === ''} onClick={() => void createCampaign()}>{adBusy ? '…' : 'Lancer'}</button>
-              </div>
-              {(!adCampaigns || adCampaigns.length === 0) ? (
-                <p className="tiny muted">Aucune campagne. Budget réservé dans le portefeuille au lancement (30 jours).</p>
-              ) : (
-                <div className="seller-list-stack">
-                  {adCampaigns.map((c) => (
-                    <div key={c.id} className="seller-ad-row">
-                      <div>
-                        <b className="tiny block">{c.name}</b>
-                        <span className="tiny muted tabular">{formatMoney(c.budgetMinor, 'XOF')} · dépensé {formatMoney(c.spentMinor, 'XOF')} · du {new Date(c.startsAt).toLocaleDateString('fr-FR')} au {new Date(c.endsAt).toLocaleDateString('fr-FR')}</span>
-                      </div>
-                      <span className={`status ${c.status === 'active' ? 'ok' : c.status === 'terminee' ? 'dash' : 'warn'}`}>{c.status === 'active' ? 'Active' : c.status === 'planifiee' ? 'Planifiée' : c.status === 'pausee' ? 'En pause' : 'Terminée'}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
       {hasFacility && (
         <>
-          <div className="inline-row-between mt-9">
-            <span className="tiny muted">Je suis actif en ce moment</span>
-            <div className="seller-seg-toggle" role="group" aria-label="État d’activité">
-              <button type="button" className={opState === 'ouvert' ? 'active' : ''} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ouvert')}>ON</button>
-              <button type="button" className={opState !== 'ouvert' ? 'active' : ''} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ferme')}>OFF</button>
+          {renderStrip()}
+          <div className="workspace-tabs" role="tablist" aria-label="Sections espace vendeur">
+            <button type="button" role="tab" aria-selected={sellerTab === 'today'} className={`workspace-tab${sellerTab === 'today' ? ' active' : ''}`} onClick={() => setSellerTab('today')}>Aujourd’hui</button>
+            <button type="button" role="tab" aria-selected={sellerTab === 'catalogue'} className={`workspace-tab${sellerTab === 'catalogue' ? ' active' : ''}`} onClick={() => setSellerTab('catalogue')}>Catalogue</button>
+            <button type="button" role="tab" aria-selected={sellerTab === 'trust'} className={`workspace-tab${sellerTab === 'trust' ? ' active' : ''}`} onClick={() => setSellerTab('trust')}>Confiance</button>
+            <button type="button" role="tab" aria-selected={sellerTab === 'growth'} className={`workspace-tab${sellerTab === 'growth' ? ' active' : ''}`} onClick={() => setSellerTab('growth')}>Croissance</button>
+          </div>
+        </>
+      )}
+
+      {hasFacility && sellerTab === 'today' && (
+        <>
+          <div className="cardbox mt-9">
+            <div className="inline-row-between">
+              <span className="tiny muted">Je suis actif en ce moment</span>
+              <div className="seller-seg-toggle" role="group" aria-label="État d’activité">
+                <button type="button" className={opState === 'ouvert' ? 'active' : ''} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ouvert')}>ON</button>
+                <button type="button" className={opState !== 'ouvert' ? 'active' : ''} disabled={toogleBusy || !ws.selFacilityId} onClick={() => void toggleOpState('ferme')}>OFF</button>
+              </div>
             </div>
+            <div className="btnrow mt-8">
+              <button className="btn" type="button" onClick={onProducts}>{lang.catalogue}</button>
+              <button className="btn ghost" type="button" onClick={onScan}><ScanLine size={14} /> {lang.scanner}</button>
+            </div>
+            {((propsCatalogue ?? catalogue)?.products?.length ?? 0) > 0 && (
+              <p className={`tiny mt-6 ${(propsCatalogue ?? catalogue)?.catalogReady ? 'seller-accent-text' : 'seller-warn-text'}`}>
+                {(propsCatalogue ?? catalogue)?.catalogReady ? 'Catalogue prêt · offres visibles en ligne' : 'Catalogue incomplet pour la vente'}
+              </p>
+            )}
           </div>
-          <div className="btnrow mt-5">
-            <button className="btn" type="button" onClick={onProducts}>{lang.catalogue}</button>
+
+          <div className="cardbox mt-9">
+            <div className="inline-row-between">
+              <div>
+                <b className="tiny block">Retrouver un Code / QR de Transaction</b>
+                <span className="tiny muted">{QR_ROLE_DEFINITIONS.transaction.summary}</span>
+              </div>
+              <span className="status ok mono-code">OMN-XXXX</span>
+            </div>
+            <div className="express-finder-row mt-6">
+              <input className="fld tabular mono-code" value={expressCode} onChange={(e) => { setExpressCode(e.target.value.toUpperCase()); setExpressErr(''); }} placeholder="OMN-XXXX-XXXX" aria-label="Code Omni à vérifier" />
+              <button className="btn ghost sm btn-auto" type="button" disabled={expressBusy} onClick={() => void runExpressLookup(false)}>{expressBusy ? '…' : 'Vérifier'}</button>
+              <button className="btn ok sm btn-auto" type="button" disabled={expressBusy} onClick={() => void runExpressLookup(true)}>Valider remise</button>
+            </div>
+            {expressErr && <p className="sheet-alert" role="alert">{expressErr}</p>}
+            {expressFound && (
+              <div className="nested-card">
+                <div className="inline-row-between">
+                  <div>
+                    <b className="tabular mono-code">{expressFound.normalizedCode}</b>
+                    <span className="tiny muted block">{expressFound.productName} · {expressFound.facilityName} · {expressFound.benefitLabel}</span>
+                  </div>
+                  <span className={`status ${expressFound.status === 'consumed' ? 'ok' : 'ink'}`}>{expressFound.status === 'consumed' ? 'Consommé' : 'Prêt'}</span>
+                </div>
+                {expressFound.transactionId && (
+                  <button className="btn ghost sm mt-6" type="button" onClick={() => onOpenTransaction?.({ transactionId: expressFound.transactionId!, counterparty: expressFound.buyerLabel, actorRole: 'seller' })}>Ouvrir la Room</button>
+                )}
+              </div>
+            )}
           </div>
-          {((propsCatalogue ?? catalogue)?.products?.length ?? 0) > 0 && (
-            <p className={`tiny mt-3 ${(propsCatalogue ?? catalogue)?.catalogReady ? 'seller-accent-text' : 'seller-warn-text'}`}>
-              {(propsCatalogue ?? catalogue)?.catalogReady ? 'Catalogue prêt · produits visibles' : 'Catalogue incomplet pour la vente'}
-            </p>
+
+          {activeFacility?.facilityType === 'fixe' && (
+            <div className="geofence-banner mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Protection présence boutique</b>
+                  <span className="tiny muted">
+                    {geofenceStatus?.alert
+                      ? (geofenceStatus.message ?? `Vous semblez à ${geofenceStatus.distanceMeters} m de ${activeFacility.name}. Mettre en pause ?`)
+                      : geofenceStatus
+                        ? `Présence confirmée (${geofenceStatus.distanceMeters} m du point fixe).`
+                        : 'Vérifiez votre proximité avec le commerce pour garder le statut honnête.'}
+                  </span>
+                </div>
+                <button className="btn ghost sm btn-xs-auto" type="button" disabled={geofenceBusy} onClick={checkGeofence}>
+                  {geofenceBusy ? '…' : 'Contrôler GPS'}
+                </button>
+              </div>
+              {geofenceStatus?.alert && !geofenceDismissed && (
+                <div className="btnrow mt-6">
+                  <button className="btn ghost sm" type="button" onClick={() => { setGeofenceDismissed(true); setToast('Statut maintenu : gérant signalé présent.'); }}>Rester ouvert (gérant)</button>
+                  <button className="btn sm" type="button" disabled={toogleBusy} onClick={() => void toggleOpState('temporairement_indisponible')}>Pause 2 h</button>
+                  <button className="btn ghost sm" type="button" disabled={toogleBusy} onClick={() => void toggleOpState('ferme')}>Fermer</button>
+                </div>
+              )}
+            </div>
           )}
-          <div className="btnrow mt-7">
-            <button className="btn ghost" type="button" onClick={onScan}><ScanLine size={14} /> {lang.scanner}</button>
+
+          {ws.selFacilityCatalogue?.name && activeFacility?.facilityType !== 'digital' && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">{activeFacility?.facilityType === 'mobile' ? 'Ma position · ambulant' : 'Position du lieu'}</b>
+                  {activeFacility?.positionDeclaredAt ? (
+                    <span className="tiny muted tabular">Déclarée · {new Date(activeFacility.positionDeclaredAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Jamais vérifiée.</span>
+                  ) : (
+                    <span className="tiny muted">{activeFacility?.facilityType === 'mobile' ? 'Vous vous déplacez : dites où vous êtes maintenant.' : 'Corrigez le point du lieu si besoin.'}</span>
+                  )}
+                </div>
+                <button className="btn ghost sm btn-auto" type="button" disabled={positionBusy} onClick={declarePosition}><LocateFixed size={13} /> {positionBusy ? '…' : 'Je suis ici'}</button>
+              </div>
+            </div>
+          )}
+
+          <div className="cardbox mt-9">
+            <div className="inline-row-between">
+              <div>
+                <b className="tiny block">Transactions</b>
+                <span className="tiny muted">Vos ventes Omni : conversation, paiement et remise par transaction.</span>
+              </div>
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadSellerTransactions()}>Actualiser</button>
+            </div>
+            {sellerTxnState === 'loading' && <div className="mt-9"><Skeleton variant="kv" count={2} /></div>}
+            {sellerTxnState === 'error' && <p className="tiny muted mt-6">Vos transactions ne peuvent pas être chargées pour le moment.</p>}
+            {sellerTxnState === 'idle' && (
+              <>
+                {sellerTxn.open.length === 0 && sellerTxn.closed.length === 0 && (
+                  <p className="tiny muted mt-6">Aucune transaction pour l'instant. Elle apparaît ici dès qu'un acheteur vérifie votre QR.</p>
+                )}
+                {sellerTxn.open.map((transaction) => (
+                  <div key={transaction.transactionId} className="mt-6">
+                    <button type="button" className="cardbox card-btn" onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
+                      <div className="inline-row-between">
+                        <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+                        <span className="status gray">{transactionStateLabel(transaction.state)}</span>
+                      </div>
+                      <span className="tiny muted mt-4 block">Ouvrir la Room · {relativeAge(transaction.lastEventAt)}</span>
+                    </button>
+                  </div>
+                ))}
+                {sellerTxn.closed.map((transaction) => {
+                  const expired = transaction.state === 'expired';
+                  return (
+                  <div key={transaction.transactionId} className="mt-6">
+                    <button type="button" className="cardbox card-btn" onClick={() => onOpenTransaction?.({ transactionId: transaction.transactionId, counterparty: 'Acheteur', actorRole: 'seller', lastEventAt: transaction.lastEventAt })}>
+                      <div className="inline-row-between">
+                        <div><b>{transaction.productName ?? 'Transaction'}</b><br /><span className="tiny muted tabular">{transaction.quantity} unité{transaction.quantity === 1 ? '' : 's'}</span></div>
+                        <span className={`status ${expired ? 'gray' : 'ok'}`}>{expired ? 'Expirée' : 'Clôturée'}</span>
+                      </div>
+                      <span className="tiny muted mt-4 block">Conversation · {relativeAge(transaction.lastEventAt)}</span>
+                    </button>
+                  </div>
+                  );
+                })}
+              </>
+            )}
           </div>
+        </>
+      )}
+
+      {hasFacility && sellerTab === 'catalogue' && (
+        <>
+          <div className="editorial-banner holiday">
+            <div className="editorial-banner-head">
+              <span className="editorial-banner-title">{OMNI_DISCOUNT_MODEL.headline}</span>
+              <span className="holiday-pill-badge">Spécial Fêtes</span>
+            </div>
+            <p className="tiny muted">{OMNI_DISCOUNT_MODEL.summary}</p>
+          </div>
+
+          {ws.selFacilityCatalogue?.name && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Mes offres</b>
+                  <span className="tiny muted">Cette offre appartient à {ws.selFacilityCatalogue?.name} · l'entité. L'emplacement reste optionnel.</span>
+                </div>
+                {!showOfferForm && (
+                  <button className="btn ghost sm btn-auto" type="button" onClick={() => setShowOfferForm(true)}>Ajouter une offre</button>
+                )}
+              </div>
+              <div className="btnrow mt-8">
+                <button className="btn ghost sm" type="button" onClick={onProducts}>{lang.catalogue}</button>
+              </div>
+              {showOfferForm && (
+                <div className="form-stack mt-9">
+                  {offerError && <p className="sheet-alert" role="alert">{offerError}</p>}
+                  <div className="form-field">
+                    <label className="tiny muted">Nom de l'offre</label>
+                    <input className="input input-full" type="text" value={offerName} onChange={(e) => setOfferName(e.target.value)} maxLength={180} placeholder="Ex: Coffret épices de Noël 500 g" />
+                  </div>
+                  <div className="seller-form-grid-3">
+                    <div className="form-field">
+                      <label className="tiny muted">Prix (F)</label>
+                      <input className="input input-full tabular" type="number" inputMode="numeric" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="1000" />
+                    </div>
+                    <div className="form-field">
+                      <label className="tiny muted">Avantage Omni (%)</label>
+                      <input className="input input-full tabular" type="number" inputMode="numeric" min={1} max={90} value={offerDiscount} onChange={(e) => setOfferDiscount(e.target.value)} />
+                    </div>
+                    <div className="form-field">
+                      <label className="tiny muted">{offerUnique ? 'Présence' : 'Quantité'}</label>
+                      {offerUnique ? (
+                        <div className="seg-buttons-tight">
+                          {([['1', 'Présente'], ['0', 'Retirée']] as const).map(([v, label]) => (
+                            <button key={v} type="button" className={offerQty === v ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferQty(v)}>{label}</button>
+                          ))}
+                        </div>
+                      ) : (
+                        <input className="input input-full tabular" type="number" inputMode="numeric" min={0} value={offerQty} onChange={(e) => setOfferQty(e.target.value)} />
+                      )}
+                    </div>
+                  </div>
+                  <div className="form-field">
+                    <label className="tiny muted">Unité</label>
+                    <input className="input input-full" type="text" value={offerUnit} onChange={(e) => setOfferUnit(e.target.value)} maxLength={40} placeholder="unit · sac · kg · heure" />
+                  </div>
+                  <div className="form-field">
+                    <label className="tiny muted">Position</label>
+                    <div className="seg-buttons-tight">
+                      {(['fixe', 'mobile', 'immaterielle'] as OfferPositionKind[]).map((k) => (
+                        <button key={k} type="button" className={offerPosition === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferPosition(k)}>{k === 'fixe' ? 'Fixe' : k === 'mobile' ? 'Mobile' : 'Immatérielle'}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="form-field">
+                    <label className="tiny muted">Unicité</label>
+                    <div className="seg-buttons-tight">
+                      {(['renouvelable', 'piece_unique'] as OfferUniquenessKind[]).map((k) => (
+                        <button key={k} type="button" className={offerUniqueness === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferUniqueness(k)}>{k === 'renouvelable' ? 'Renouvelable' : 'Pièce unique'}</button>
+                      ))}
+                    </div>
+                    {offerUnique && <span className="tiny muted mt-4">Une pièce unique est une présence : elle se vend une fois, puis disparaît de la recherche.</span>}
+                  </div>
+                  <div className="form-field">
+                    <label className="tiny muted">Remise</label>
+                    <div className="seg-buttons-tight">
+                      {(['retrait', 'livraison', 'immateriel'] as OfferHandoverKind[]).map((k) => (
+                        <button key={k} type="button" className={offerHandover === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferHandover(k)}>{k === 'retrait' ? 'Retrait' : k === 'livraison' ? 'Livraison' : 'Immatériel'}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="seller-form-grid-2">
+                    <div className="form-field">
+                      <label className="tiny muted">État</label>
+                      <div className="seg-buttons-tight">
+                        {(['neuf', 'occasion'] as OfferConditionKind[]).map((k) => (
+                          <button key={k} type="button" className={offerCondition === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferCondition(k)}>{k === 'neuf' ? 'Neuf' : 'Occasion'}</button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="form-field">
+                      <label className="tiny muted">Prix</label>
+                      <div className="seg-buttons-tight">
+                        {(['fixe', 'negociable'] as OfferPriceKind[]).map((k) => (
+                          <button key={k} type="button" className={offerPriceKind === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferPriceKind(k)}>{k === 'fixe' ? 'Fixe' : 'À négocier'}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="btnrow mt-11">
+                    <button className="btn" type="button" disabled={offerBusy} onClick={() => void submitOffer()}>{offerBusy ? 'Publication…' : 'Publier mon offre'}</button>
+                    <button className="btn ghost" type="button" disabled={offerBusy} onClick={() => setShowOfferForm(false)}>Annuler</button>
+                  </div>
+                  <p className="tiny muted mt-6">L'offre est créée en brouillon : publiez-la depuis le catalogue. Le badge de confiance reste propre à l'entité, jamais à l'offre.</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {ws.selFacilityCatalogue?.name && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Automatisation · disponibilité (Pro)</b>
+                  <span className="tiny muted">Le badge suit votre stock alloué et prépare les futures réponses IA automatisées.</span>
+                </div>
+                <span className="ai-ready-pill">Prêt IA</span>
+              </div>
+              {!autoEligible ? (
+                <p className="tiny muted mt-6">Réservé aux facilités Pro actives. « Bientôt » reste toujours manuel.</p>
+              ) : facilityProducts.length === 0 ? (
+                <p className="tiny muted mt-6">Aucune offre publiée sur cette facilité.</p>
+              ) : (
+                <div className="mt-6">
+                  {facilityProducts.map((p) => {
+                    const autoOn = autoOverride[p.id] ?? p.autoAvailability;
+                    return (
+                    <div key={p.id} className="seller-auto-row">
+                      <span className="tiny seller-auto-name">{p.name} · {availabilityLabel(String(p.availabilityState))}</span>
+                      <span className="tiny muted">{autoOn ? 'Auto ON' : 'Auto OFF'}</span>
+                      <button className={`btn sm btn-xs-auto ${autoOn ? '' : 'ghost'}`} type="button" disabled={autoBusyId === p.id} onClick={() => void toggleAuto(p.id, !autoOn)}>{autoBusyId === p.id ? '…' : autoOn ? 'Désactiver' : 'Activer'}</button>
+                      {autoOn && (
+                        <button className="btn ghost sm btn-xs-auto" type="button" disabled={autoBusyId === p.id} onClick={() => void refreshAuto(p.id)}>Actualiser</button>
+                      )}
+                    </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="tiny muted mt-6">« À valider / En stock » dérivent du stock (alloué − réservé). « Vérifié » reste un palier de confiance, jamais automatique.</p>
+            </div>
+          )}
+        </>
+      )}
+
+      {hasFacility && sellerTab === 'trust' && (
+        <>
+          {ws.selFacilityCatalogue?.name && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div><b>{ws.selFacilityCatalogue?.name}</b><br /><span className="tiny muted">{stockSignal}</span></div>
+                <button className="btn ghost sm btn-auto" type="button" onClick={onCompany}>QR Vitrine &amp; fiche</button>
+              </div>
+              <p className="tiny muted mt-6">{QR_ROLE_DEFINITIONS.entity.summary}</p>
+            </div>
+          )}
+          {ws.selFacilityCatalogue?.name && (
+            <div className={`cardbox mt-9${bonusStatus?.status === 'eligible' ? ' cardbox-accent' : ''}`}>
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Bonus confiance</b>
+                  {bonusStatus?.status === 'granted' ? (
+                    <span className="tiny seller-accent-text">✓ {BONUS_LABEL} crédités dans le portefeuille. Merci pour votre confiance.</span>
+                  ) : bonusStatus?.status === 'eligible' ? (
+                    <span className="tiny seller-accent-text">3/3 acheteurs distincts : le bonus {BONUS_LABEL} est débloqué.</span>
+                  ) : (
+                    <span className="tiny muted tabular">{bonusStatus?.distinctBuyerCount ?? 0}/3 acheteurs distincts · {BONUS_LABEL} verrouillé (ventes QR)</span>
+                  )}
+                </div>
+                {bonusStatus?.status === 'eligible' && (
+                  <button className="btn sm btn-auto" type="button" disabled={bonusBusy} onClick={() => void claimBonus()}>{bonusBusy ? '…' : 'Débloquer'}</button>
+                )}
+              </div>
+            </div>
+          )}
+          {ws.selFacilityCatalogue?.name && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Contact vendeur</b>
+                  {activeFacility?.contactPhone || activeFacility?.contactWhatsapp ? (
+                    <span className="tiny muted tabular">
+                      {activeFacility?.contactPhone && <b>{activeFacility.contactPhone}</b>}
+                      {activeFacility?.contactPhone && activeFacility?.contactWhatsapp && ' · '}
+                      {activeFacility?.contactWhatsapp && <b>WhatsApp {activeFacility.contactWhatsapp}</b>}
+                    </span>
+                  ) : (
+                    <span className="tiny muted">Aucun contact renseigné</span>
+                  )}
+                  <br />
+                  <span className="tiny muted">Visible par les acheteurs après intention d'achat.</span>
+                </div>
+                <button className="btn ghost sm btn-auto" type="button" onClick={() => setContactEditOpen((v) => !v)}>{contactEditOpen ? 'Fermer' : 'Modifier'}</button>
+              </div>
+              {contactEditOpen && (
+                <div className="form-stack">
+                  <div className="form-field">
+                    <label className="tiny muted">Téléphone</label>
+                    <input className="input input-full" type="tel" value={contactPhoneDraft} onChange={(e) => setContactPhoneDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
+                  </div>
+                  <div className="form-field">
+                    <label className="tiny muted">WhatsApp</label>
+                    <input className="input input-full" type="tel" value={contactWhatsappDraft} onChange={(e) => setContactWhatsappDraft(e.target.value)} maxLength={40} placeholder="+228 90 00 00 00" />
+                  </div>
+                  <div className="form-field">
+                    <label className="tiny muted">Moyens de paiement acceptés au point de remise</label>
+                    <div className="inline-row-gap mt-4">
+                      <button
+                        className={`chip ${paymentCash ? 'on' : ''}`}
+                        type="button"
+                        aria-pressed={paymentCash}
+                        onClick={() => setPaymentCash((v) => !v)}
+                      >Espèces</button>
+                      <button
+                        className={`chip ${paymentMobile ? 'on' : ''}`}
+                        type="button"
+                        aria-pressed={paymentMobile}
+                        onClick={() => setPaymentMobile((v) => !v)}
+                      >Mobile Money</button>
+                    </div>
+                    <span className="tiny muted mt-4">Rien de coché = non déclaré : l'acheteur verra les deux. Les deux cochés = les deux acceptés.</span>
+                  </div>
+                  <button className="btn sm" type="button" disabled={contactBusy} onClick={() => void saveContact()}>{contactBusy ? 'Enregistrement…' : 'Enregistrer le contact'}</button>
+                </div>
+              )}
+            </div>
+          )}
+          {slots && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div className="eyebrow">Emplacements</div>
+                <span className="tiny muted tabular">{slots.standing.freeUsed + slots.standing.paidUsed} occupé{slots.standing.freeUsed + slots.standing.paidUsed > 1 ? 's' : ''}</span>
+              </div>
+              <p className="sub mt-4 tabular">
+                {slots.standing.freeUsed} / {Math.max(slots.standing.freeTotal, 1)} gratuit
+                {slots.standing.paidTotal > 0 ? ` · ${slots.standing.paidUsed} payant${slots.standing.paidUsed > 1 ? 's' : ''}` : ''}
+                {slots.standing.canCreate ? ` · ${slots.standing.freeAvailable + slots.standing.paidAvailable} libre${slots.standing.freeAvailable + slots.standing.paidAvailable > 1 ? 's' : ''}` : ' · aucun libre'}
+              </p>
+              {slotError && <p className="sub" role="alert">{slotError}</p>}
+              <div className="btnrow mt-7">
+                <button className="btn ghost" type="button" disabled={slotBusy} onClick={() => void buySlot()}>
+                  {slotBusy ? 'Achat…' : `Acheter un emplacement · ${formatMoney(slots.slotPriceMinor, slots.billingCurrency)}`}
+                </button>
+                <button className="btn ghost" type="button" onClick={() => { setCreateError(''); setShowCreateForm((v) => !v); }}>{showCreateForm ? 'Fermer le formulaire' : 'Créer une facilité'}</button>
+              </div>
+              {showCreateForm && renderCreateForm()}
+            </div>
+          )}
+        </>
+      )}
+
+      {hasFacility && sellerTab === 'growth' && (
+        <>
+          {ws.selFacilityCatalogue?.name && renewalStatus && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Pro · renouvellement</b>
+                  {renewalStatus.plan === 'pro_active' ? (
+                    <span className="tiny muted tabular">Actif · reste {renewalStatus.daysLeft} j · {formatUsdSticker(renewalStatus.baseProPriceUsdMinor)}/mois ≈ {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}</span>
+                  ) : renewalStatus.plan === 'pro_expired' ? (
+                    <span className="tiny muted">Expiré · renouvellement via portefeuille</span>
+                  ) : (
+                    <span className="tiny muted">Gratuit · {formatUsdSticker(renewalStatus.baseProPriceUsdMinor)}/mois ou {annualSellerProPriceLabel(resolveUserCurrency({}))}</span>
+                  )}
+                </div>
+                {renewalStatus.plan !== 'free' && (
+                  <div className="inline-row-gap">
+                    <span className="tiny muted">{renewalStatus.renewalOptIn ? 'Auto ON' : 'Auto OFF'}</span>
+                    <button className={`btn sm btn-auto ${renewalStatus.renewalOptIn ? '' : 'ghost'}`} type="button" disabled={renewalBusy || !ws.selFacilityId} onClick={() => void toggleRenewalOptIn()}>{renewalBusy ? '…' : renewalStatus.renewalOptIn ? 'Désactiver' : 'Activer'}</button>
+                  </div>
+                )}
+              </div>
+              {renewalStatus.plan === 'pro_expired' && renewalStatus.renewalOptIn && !renewalStatus.sufficientFunds && (
+                <p className="tiny mt-6 seller-warn-text tabular">Solde insuffisant pour le renouvellement auto ({formatMoney(renewalStatus.walletBalanceMinor, renewalStatus.billingCurrency)} sur {formatMoney(renewalStatus.proPriceMinor, renewalStatus.billingCurrency)}). Rechargez votre portefeuille.</p>
+              )}
+              {renewalStatus.plan === 'pro_expired' && (
+                <button className="btn ghost sm btn-xs-auto mt-6" type="button" disabled={renewalBusy} onClick={() => void runRenewNow()}>{renewalBusy ? '…' : 'Renouveler Pro maintenant'}</button>
+              )}
+            </div>
+          )}
+
+          {ws.selFacilityCatalogue?.name && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Performance</b>
+                  <span className="tiny muted">{ws.selFacilityCatalogue.name}</span>
+                </div>
+                <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadAnalytics()}>Actualiser</button>
+              </div>
+              {!analytics ? (
+                <div className="mt-9"><Skeleton variant="stat" count={2} /></div>
+              ) : (
+                <div className="seller-kpi-grid">
+                  <div className="seller-kpi">
+                    <small>Demandes reçues</small>
+                    <strong className="seller-kpi-val">{analytics.requests}</strong>
+                  </div>
+                  <div className="seller-kpi">
+                    <small>Transactions</small>
+                    <strong className="seller-kpi-val">{analytics.transactionsStarted}<small className="fs-7 muted"> · {analytics.transactionsClosed} clôturées</small></strong>
+                  </div>
+                  <div className="seller-kpi">
+                    <small>Revenu</small>
+                    <strong className="seller-kpi-val">{formatMoney(analytics.grossRevenueMinor, analytics.billingCurrency)}</strong>
+                  </div>
+                  <div className="seller-kpi">
+                    <small>QR vérifiés</small>
+                    <strong className="seller-kpi-val">{analytics.qrScansVerified}</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {ws.selFacilityCatalogue?.name && renewalStatus && (
+            <div className="cardbox mt-9">
+              <div className="inline-row-between">
+                <div>
+                  <b className="tiny block">Campagnes sponsorisées</b>
+                  <span className="tiny muted tabular">
+                    {renewalStatus.plan === 'pro_active'
+                      ? `Budget portefeuille restant ${adBudgetRemaining === null ? '…' : formatMoney(adBudgetRemaining, 'XOF')}`
+                      : 'Réservé aux facilités Pro actives'}
+                  </span>
+                </div>
+                {renewalStatus.plan === 'pro_active' && (
+                  <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => void loadAdCampaigns()}>Actualiser</button>
+                )}
+              </div>
+              {renewalStatus.plan !== 'pro_active' ? (
+                <p className="tiny muted mt-6">Activez Omni Pro pour lancer une campagne sponsorisée : votre facilité apparaît en tête de recherche avec le badge « Sponsorisé ».</p>
+              ) : (
+                <div className="mt-9">
+                  <div className="seller-ad-form">
+                    <input className="fld" value={adName} onChange={(e) => setAdName(e.target.value)} placeholder="Nom de la campagne" disabled={adBusy} />
+                    <input className="fld tabular" type="number" min="0" step="0.01" value={adBudget} onChange={(e) => setAdBudget(e.target.value)} placeholder="Budget (XOF)" disabled={adBusy} />
+                    <button className="btn sm btn-auto" type="button" disabled={adBusy || !adName.trim() || adBudget.trim() === ''} onClick={() => void createCampaign()}>{adBusy ? '…' : 'Lancer'}</button>
+                  </div>
+                  {(!adCampaigns || adCampaigns.length === 0) ? (
+                    <p className="tiny muted">Aucune campagne. Budget réservé dans le portefeuille au lancement (30 jours).</p>
+                  ) : (
+                    <div className="seller-list-stack">
+                      {adCampaigns.map((c) => (
+                        <div key={c.id} className="seller-ad-row">
+                          <div>
+                            <b className="tiny block">{c.name}</b>
+                            <span className="tiny muted tabular">{formatMoney(c.budgetMinor, 'XOF')} · dépensé {formatMoney(c.spentMinor, 'XOF')} · du {new Date(c.startsAt).toLocaleDateString('fr-FR')} au {new Date(c.endsAt).toLocaleDateString('fr-FR')}</span>
+                          </div>
+                          <span className={`status ${c.status === 'active' ? 'ok' : c.status === 'terminee' ? 'dash' : 'warn'}`}>{c.status === 'active' ? 'Active' : c.status === 'planifiee' ? 'Planifiée' : c.status === 'pausee' ? 'En pause' : 'Terminée'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <p className="tiny muted mt-6">{lang.wallet} : recharge depuis votre menu.</p>
         </>
       )}

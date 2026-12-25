@@ -10,6 +10,7 @@
  */
 
 import { OMNI_PLAN_PRICES_USD_MINOR, convertUsdMinorToLocal } from './pricing';
+import { SELLER_PRO_ANNUAL_PRICE_USD_MINOR } from './invariants';
 import { formatScaledAmount, formatUsdSticker, type ResolvedCurrency } from './currency';
 
 export type PlanKind = 'sellerPro' | 'buyerPro';
@@ -25,8 +26,16 @@ export function planPriceLabel(kind: PlanKind, resolved: ResolvedCurrency): stri
   return `${formatUsdSticker(usdMinor)}/mois${localMinor !== usdMinor ? ` ≈ ${formatScaledAmount(localMinor, resolved)}` : ''}`;
 }
 
+/** Annual Seller Pro billing option (100 $/an ≈ 50 000 F — 2 months saved vs monthly). */
+export function annualSellerProPriceLabel(resolved: ResolvedCurrency): string {
+  const usdMinor = SELLER_PRO_ANNUAL_PRICE_USD_MINOR;
+  const localMinor = convertUsdMinorToLocal(usdMinor, resolved.currency);
+  return `${formatUsdSticker(usdMinor)}/an${localMinor !== usdMinor ? ` ≈ ${formatScaledAmount(localMinor, resolved)}` : ''}`;
+}
+
 /** Compact local price for buttons and reminders ("5 000 F"). Same convention as `planPriceLabel`. */
 export function localPlanPriceLabel(kind: PlanKind, resolved: ResolvedCurrency): string {
   const localMinor = convertUsdMinorToLocal(OMNI_PLAN_PRICES_USD_MINOR[kind], resolved.currency);
   return formatScaledAmount(localMinor, resolved);
 }
+

@@ -51,11 +51,13 @@ export const LEGAL_SECTIONS: readonly LegalSection[] = [
     intro: "Ce qu'Omni fait, et ce qu'Omni ne fait pas.",
     rows: [
       ['Omni met en relation', 'Omni montre où une offre existe, garantit un avantage via le Code Omni et trace la transaction par QR.'],
+      ['Double QR (Entité / Caisse)', 'Le QR d’Entité ouvre la vitrine et prouve la présence sur place ; le QR de Transaction (OMN-XXXX) est à usage unique pour déduire le stock et appliquer la remise en caisse.'],
       ['Omni n’est pas le vendeur', 'Le vendeur est responsable de ce qu’il publie : prix, disponibilité, mandat et légalité du bien.'],
       ['Actifs partagés', 'Plusieurs annonceurs peuvent publier sur un même bien (propriétaire vérifié prioritaire, démarcheur mandaté ou annonceur déclaré).'],
       ['Pas de livraison', 'Omni n’exécute pas la livraison et n’est pas un service de transport.'],
       ['Paiement', 'Le portefeuille rechargeable passe par un prestataire de paiement agréé. Omni n’encaisse pas le prix des biens.'],
-      ['Vérifiez avant de conclure', 'La disponibilité n’apparaît comme confirmée qu’après validation explicite, jamais comme une promesse invérifiée.'],
+      ['Vérifiez avant de conclure', 'Une réponse manuelle de plus de 15 minutes ne garantit plus la quantité : exigez une confirmation en direct ou un stock suivi Pro.'],
+      ['Publicités sponsorisées', 'Les emplacements sponsorisés sont toujours marqués « Sponsorisé », absents du chat et des paiements, et désactivés pour Acheteur Pro.'],
       ['Usage acceptable', 'Pas de fraude, pas de faux avis, pas de double emploi de Code Omni, pas de contenu illégal.'],
     ],
     note: 'Version pilote publiée pour les tests terrain. Ces conditions sont opposables dès l’ouverture du compte.',
@@ -127,9 +129,15 @@ export function LegalSheetV13({ initialSection = 'confidentialite', onClose }: L
         <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
       </div>
 
-      <div className="legal-pilot-banner" role="note">
-        <ShieldCheck size={16} aria-hidden="true" />
-        <p><b>Information transparente (pilote) :</b> ce document décrit ce qu’Omni collecte, pourquoi et comment exercer vos droits sans frais ni compte obligatoire.</p>
+      <div className="editorial-banner holiday mt-8">
+        <div className="editorial-banner-head">
+          <span className="holiday-pill-badge">Cadre légal · Édition Fêtes</span>
+          <span className="gold-pill-badge">Loi Togo 2019-014</span>
+        </div>
+        <div className="legal-pilot-banner" role="note">
+          <ShieldCheck size={16} aria-hidden="true" />
+          <p><b>Information transparente (pilote) :</b> ce document décrit ce qu’Omni collecte, pourquoi et comment exercer vos droits sans frais ni compte obligatoire.</p>
+        </div>
       </div>
 
       <div className="legal-tabs" role="tablist" aria-label="Sections légales">
