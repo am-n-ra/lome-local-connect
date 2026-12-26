@@ -40,7 +40,7 @@ import { compareQuotaFor, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO, FREE_OFFER_LIMI
 import { NotificationCenterV13 } from './NotificationCenterV13';
 import { RecoveryCartRow, RecoverySearchRow, RecoveryTxnsRow } from './RecoveryV13';
 import { sessionUserFromAuthResult, type SessionUser } from './auth-session';
-import { detectInstallPlatform, installStateFor, installStepsFor, isStandalone, shouldOfferInstall, shouldShowInstallBanner, type InstallStep } from './pwa-install';
+import { detectInstallPlatform, installBannerActionFor, installStateFor, installStepsFor, isStandalone, shouldOfferInstall, shouldShowInstallBanner, type InstallStep } from './pwa-install';
 import { createPushSubscription, pushSupportFor, type PushSupport } from './push-subscribe';
 import { shouldAutoPromptPush, type PushTriggerAction } from './push-prompt';
 import { useViewportInsets } from '../hooks/use-viewport-insets';
@@ -2967,17 +2967,36 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           )}
         </div>
       )}
-      {shouldShowInstallBanner(installState, installBannerDismissed) && !spotlightOpen && (
-        <div className="installbanner" role="region" aria-label="Installer Omni">
-          <span className="ib-icon" aria-hidden="true"><Download size={16} /></span>
-          <div className="ib-body">
-            <b>Installer Omni</b>
-            <small>{installPlatform === 'ios-safari' ? 'Ajoutez Omni à votre écran d’accueil' : 'Ouvrez Omni comme une application'}</small>
+      {shouldShowInstallBanner(installState, installBannerDismissed) && !spotlightOpen && (() => {
+        const installAction = installBannerActionFor(installPlatform, installState, APK_DOWNLOAD_URL);
+        return (
+          <div className="installbanner" role="region" aria-label={installAction.title} data-install-mode={installAction.mode}>
+            <span className="ib-icon" aria-hidden="true"><Download size={16} /></span>
+            <div className="ib-body">
+              <b>{installAction.title}</b>
+              <small>{installAction.subtitle}</small>
+            </div>
+            {installAction.mode === 'android-apk' && installAction.href ? (
+              <a className="btn ok sm no-decor" href={installAction.href}>{installAction.buttonLabel}</a>
+            ) : (
+              <button
+                className="btn ok sm"
+                type="button"
+                onClick={() => {
+                  if (installAction.mode === 'desktop-pwa' || installState === 'installable') {
+                    void runInstall();
+                  } else {
+                    openInstall();
+                  }
+                }}
+              >
+                {installAction.buttonLabel}
+              </button>
+            )}
+            <button className="ib-x" type="button" aria-label="Ne plus proposer" onClick={dismissInstallBanner}><X size={14} /></button>
           </div>
-          <button className="btn ok sm" type="button" onClick={() => { if (installState === 'installable') { void runInstall(); } else { openInstall(); } }}>Installer</button>
-          <button className="ib-x" type="button" aria-label="Ne plus proposer" onClick={dismissInstallBanner}><X size={14} /></button>
-        </div>
-      )}
+        );
+      })()}
       </div>
       {/* DOCK-DUP — no key here. A role-dependent key (`key={role}`) made React leak the
           previous dock node on every role/sheet change, stacking identical `.navpill`
@@ -4505,8 +4524,25 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 : ' C’est aussi le prérequis pour recevoir les notifications de vos transactions.'}
             </p>
           </div>
+          {installPlatform === 'android' && (
+            <div className="cardbox mt-8">
+              <div className="inline-row-between">
+                <div>
+                  <div className="eyebrow">Recommandé sur Android</div>
+                  <b>Télécharger l’application Omni</b>
+                </div>
+                <span className="status ok">APK 1.0.1</span>
+              </div>
+              <p className="tiny muted mt-4">
+                Version signée téléchargée directement depuis la release officielle.
+              </p>
+              <div className="btnrow mt-8">
+                <a className="btn ok sm no-decor" href={APK_DOWNLOAD_URL}><Download size={14} /> Télécharger l’APK</a>
+              </div>
+            </div>
+          )}
           {installState === 'installable' && (
-            <button className="btn ok mt-10 w-full" type="button" onClick={() => void runInstall()}><Download size={15} /> Installer Omni</button>
+            <button className="btn ok mt-10 w-full" type="button" onClick={() => void runInstall()}><Download size={15} /> {installPlatform === 'desktop' ? 'Installer Omni (PWA PC)' : 'Installer Omni'}</button>
           )}
           {installReady && <p className="sheet-notice" role="status">{installReady}</p>}
           <div className="cardbox mt-8">

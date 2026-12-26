@@ -1,21 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Box,
   Camera,
   Check,
   Copy,
   Download,
   Film,
+  Images,
+  Layers,
   Pause,
   Play,
   SkipBack,
   SkipForward,
+  UserCheck,
   Video,
 } from 'lucide-react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { copyTextSafely } from '../platform/capacitor-bridge';
 import {
+  OMNI_CHARACTER_SHEETS,
+  OMNI_PROP_SHEETS,
+  OMNI_SCENE_SHEETS,
   OMNI_STORYBOARD_BEATS,
   STORYBOARD_TOTAL_SEC,
+  buildFullDossierText,
   type StoryboardBeat,
 } from './omni-storyboard-spec';
 
@@ -25,68 +34,326 @@ interface OmniStoryboard3DProps {
 
 type ViewMode = 'cinema' | 'director';
 type LookMode = 'blocking' | 'clay';
+type DossierTab = 'veo' | 'scenes' | 'characters' | 'props' | 'pairs';
 
 interface ActorRig {
   group: THREE.Group;
-  leftArm: THREE.Mesh;
-  rightArm: THREE.Mesh;
-  head: THREE.Mesh;
-  leftLeg: THREE.Mesh;
-  rightLeg: THREE.Mesh;
+  torso: THREE.Mesh;
+  headGroup: THREE.Group;
+  leftArmPivot: THREE.Group;
+  rightArmPivot: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  heldProp: THREE.Group;
   bodyMat: THREE.MeshStandardMaterial;
+  accentMat: THREE.MeshStandardMaterial;
+  skinMat: THREE.MeshStandardMaterial;
+  hairMat: THREE.MeshStandardMaterial;
   baseColor: number;
+  baseAccent: number;
+  baseSkin: number;
+  baseHair: number;
 }
 
-function createActorRig(colorHex: number, isClay: boolean): ActorRig {
+const _tmpTarget = new THREE.Vector3();
+
+function detectSoftwareGl(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return false;
+  }
+}
+
+function createContactShadow(radius: number): THREE.Mesh {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x0b0e0d,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 24), mat);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.015;
+  return disc;
+}
+
+function createActorRig(
+  colorHex: number,
+  accentHex: number,
+  hairStyle: 'braids' | 'bun' | 'short',
+  propType: 'phone' | 'none' | 'parcel',
+): ActorRig {
   const group = new THREE.Group();
+  const baseSkin = 0x5c3c2e;
+  const baseHair = 0x1a1716;
+
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: isClay ? 0xc5cbc8 : colorHex,
+    color: colorHex,
     roughness: 0.52,
-    metalness: 0.06,
+    metalness: 0.05,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    roughness: 0.72,
+    metalness: 0.02,
   });
   const skinMat = new THREE.MeshStandardMaterial({
-    color: isClay ? 0xd8dbd9 : 0x5d4037,
+    color: baseSkin,
     roughness: 0.58,
     metalness: 0.02,
   });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: baseHair,
+    roughness: 0.78,
+    metalness: 0.05,
+  });
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: 0xf4f5f4,
+    roughness: 0.42,
+    metalness: 0.08,
+  });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.3), bodyMat);
-  torso.position.y = 1.12;
+  // Ground contact shadow
+  group.add(createContactShadow(0.46));
+
+  // Legs pivoted at hips (bottom of shoes sits flush at y = 0)
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.13, 0.74, 0);
+  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.64, 0.19), accentMat);
+  leftLeg.position.y = -0.32;
+  leftLeg.castShadow = true;
+  leftLegPivot.add(leftLeg);
+  const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.1, 0.28), shoeMat);
+  leftShoe.position.set(0, -0.69, 0.04);
+  leftShoe.castShadow = true;
+  leftLegPivot.add(leftShoe);
+  group.add(leftLegPivot);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.13, 0.74, 0);
+  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.64, 0.19), accentMat);
+  rightLeg.position.y = -0.32;
+  rightLeg.castShadow = true;
+  rightLegPivot.add(rightLeg);
+  const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.1, 0.28), shoeMat);
+  rightShoe.position.set(0, -0.69, 0.04);
+  rightShoe.castShadow = true;
+  rightLegPivot.add(rightShoe);
+  group.add(rightLegPivot);
+
+  // Pelvis & torso
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.26), accentMat);
+  pelvis.position.y = 0.79;
+  pelvis.castShadow = true;
+  group.add(pelvis);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.58, 0.28), bodyMat);
+  torso.position.y = 1.15;
   torso.castShadow = true;
   group.add(torso);
 
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), skinMat);
-  head.position.y = 1.68;
+  // Subtle collar / neck
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.08, 12), accentMat);
+  collar.position.y = 1.46;
+  group.add(collar);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.11, 10), skinMat);
+  neck.position.y = 1.52;
+  group.add(neck);
+
+  // Head group with hair silhouette
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.66, 0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.28), skinMat);
   head.castShadow = true;
-  group.add(head);
+  headGroup.add(head);
 
-  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), bodyMat);
-  leftArm.position.set(-0.38, 1.16, 0);
+  if (hairStyle === 'braids') {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.3), hairMat);
+    cap.position.y = 0.11;
+    headGroup.add(cap);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.32, 0.1), hairMat);
+    back.position.set(0, -0.02, -0.14);
+    headGroup.add(back);
+  } else if (hairStyle === 'bun') {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.3), hairMat);
+    cap.position.y = 0.11;
+    headGroup.add(cap);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), hairMat);
+    bun.position.set(0, 0.05, -0.18);
+    headGroup.add(bun);
+  } else {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.1, 0.29), hairMat);
+    cap.position.y = 0.12;
+    headGroup.add(cap);
+  }
+  group.add(headGroup);
+
+  // Articulated arms pivoted at shoulders
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.34, 1.38, 0);
+  const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.15), bodyMat);
+  leftArm.position.y = -0.25;
   leftArm.castShadow = true;
-  group.add(leftArm);
+  leftArmPivot.add(leftArm);
+  const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), skinMat);
+  leftHand.position.y = -0.54;
+  leftArmPivot.add(leftHand);
+  group.add(leftArmPivot);
 
-  const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), bodyMat);
-  rightArm.position.set(0.38, 1.16, 0);
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.34, 1.38, 0);
+  const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.15), bodyMat);
+  rightArm.position.y = -0.25;
   rightArm.castShadow = true;
-  group.add(rightArm);
+  rightArmPivot.add(rightArm);
+  const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), skinMat);
+  rightHand.position.y = -0.54;
+  rightArmPivot.add(rightHand);
 
-  const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.74, 0.2), new THREE.MeshStandardMaterial({
-    color: isClay ? 0xaeb4b2 : 0x1d2221,
-    roughness: 0.68,
-  }));
-  leftLeg.position.set(-0.14, 0.37, 0);
-  leftLeg.castShadow = true;
-  group.add(leftLeg);
+  const heldProp = new THREE.Group();
+  if (propType === 'phone') {
+    const phone = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.16, 0.018),
+      new THREE.MeshStandardMaterial({ color: 0x111312, roughness: 0.22, metalness: 0.65 }),
+    );
+    phone.position.set(0, -0.56, 0.11);
+    phone.rotation.x = -0.45;
+    heldProp.add(phone);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.075, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x2e8b6f, emissiveIntensity: 0.35 }),
+    );
+    screen.position.set(0, -0.56, 0.121);
+    screen.rotation.x = -0.45;
+    heldProp.add(screen);
+  } else if (propType === 'parcel') {
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.26, 0.32),
+      new THREE.MeshStandardMaterial({ color: 0xc29b6f, roughness: 0.8 }),
+    );
+    box.position.set(-0.22, -0.48, 0.26);
+    box.castShadow = true;
+    heldProp.add(box);
+    const tape = new THREE.Mesh(
+      new THREE.BoxGeometry(0.39, 0.05, 0.33),
+      new THREE.MeshStandardMaterial({ color: 0x2e8b6f, roughness: 0.45 }),
+    );
+    tape.position.set(-0.22, -0.48, 0.26);
+    heldProp.add(tape);
+  }
+  rightArmPivot.add(heldProp);
+  group.add(rightArmPivot);
 
-  const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.74, 0.2), new THREE.MeshStandardMaterial({
-    color: isClay ? 0xaeb4b2 : 0x1d2221,
-    roughness: 0.68,
-  }));
-  rightLeg.position.set(0.14, 0.37, 0);
-  rightLeg.castShadow = true;
-  group.add(rightLeg);
+  return {
+    group,
+    torso,
+    headGroup,
+    leftArmPivot,
+    rightArmPivot,
+    leftLegPivot,
+    rightLegPivot,
+    heldProp,
+    bodyMat,
+    accentMat,
+    skinMat,
+    hairMat,
+    baseColor: colorHex,
+    baseAccent: accentHex,
+    baseSkin,
+    baseHair,
+  };
+}
 
-  return { group, leftArm, rightArm, head, leftLeg, rightLeg, bodyMat, baseColor: colorHex };
+function createVanGroup(): THREE.Group {
+  const van = new THREE.Group();
+  van.add(createContactShadow(1.38));
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.12 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x111514, roughness: 0.08, metalness: 0.72 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x2e8b6f, roughness: 0.38, metalness: 0.1 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.88 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xb5bcba, roughness: 0.28, metalness: 0.82 });
+
+  // Main chassis
+  const cargo = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.08, 1.12), bodyMat);
+  cargo.position.set(-0.22, 0.78, 0);
+  cargo.castShadow = true;
+  van.add(cargo);
+
+  // Cabin nose
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.66, 1.08), bodyMat);
+  hood.position.set(1.06, 0.57, 0);
+  hood.castShadow = true;
+  van.add(hood);
+
+  // Windshield
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.98), glassMat);
+  glass.position.set(0.84, 1.04, 0);
+  glass.rotation.z = -0.35;
+  van.add(glass);
+
+  // Emerald stripe
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.11, 1.15), stripeMat);
+  stripe.position.set(0.05, 0.58, 0);
+  van.add(stripe);
+
+  // Headlights
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff8dc, emissive: 0xffe4a0, emissiveIntensity: 0.65 });
+  [-0.36, 0.36].forEach((z) => {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.18), lampMat);
+    lamp.position.set(1.37, 0.56, z);
+    van.add(lamp);
+  });
+
+  // 4 wheels seated at y = 0
+  const wheelCoords: Array<[number, number]> = [
+    [-0.86, 0.56],
+    [-0.86, -0.56],
+    [0.86, 0.56],
+    [0.86, -0.56],
+  ];
+  wheelCoords.forEach(([x, z]) => {
+    const wheel = new THREE.Group();
+    wheel.position.set(x, 0.25, z);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.14, 18), tireMat);
+    tire.rotation.x = Math.PI / 2;
+    tire.castShadow = true;
+    wheel.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.16, 12), rimMat);
+    rim.rotation.x = Math.PI / 2;
+    wheel.add(rim);
+    van.add(wheel);
+  });
+
+  return van;
+}
+
+function createPottedPlant(): THREE.Group {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.13, 0.34, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc8cecb, roughness: 0.78 }),
+  );
+  pot.position.y = 0.17;
+  pot.castShadow = true;
+  g.add(pot);
+  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x2e8b6f, roughness: 0.65 });
+  const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), foliageMat);
+  c1.position.set(0, 0.48, 0);
+  c1.castShadow = true;
+  g.add(c1);
+  const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), foliageMat);
+  c2.position.set(0.11, 0.62, 0.04);
+  g.add(c2);
+  return g;
 }
 
 function getBeatAtTime(t: number): StoryboardBeat {
@@ -103,6 +370,7 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
   const [playing, setPlaying] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('cinema');
   const [lookMode, setLookMode] = useState<LookMode>('blocking');
+  const [tab, setTab] = useState<DossierTab>('veo');
   const [timeSec, setTimeSec] = useState(0);
   const [webglError, setWebglError] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -126,11 +394,14 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     setTimeSec(beat.startSec + 0.05);
   }, []);
 
-  const stepBeat = useCallback((delta: number) => {
-    const curIdx = getBeatAtTime(timeRef.current).index - 1;
-    const nextIdx = (curIdx + delta + OMNI_STORYBOARD_BEATS.length) % OMNI_STORYBOARD_BEATS.length;
-    jumpToBeat(OMNI_STORYBOARD_BEATS[nextIdx]);
-  }, [jumpToBeat]);
+  const stepBeat = useCallback(
+    (delta: number) => {
+      const curIdx = getBeatAtTime(timeRef.current).index - 1;
+      const nextIdx = (curIdx + delta + OMNI_STORYBOARD_BEATS.length) % OMNI_STORYBOARD_BEATS.length;
+      jumpToBeat(OMNI_STORYBOARD_BEATS[nextIdx]);
+    },
+    [jumpToBeat],
+  );
 
   const handleCopy = useCallback(async (key: string, text: string) => {
     const ok = await copyTextSafely(text);
@@ -147,9 +418,7 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     if (!stream) return;
 
     const chunks: BlobPart[] = [];
-    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-      ? 'video/webm;codecs=vp9'
-      : 'video/webm';
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
     const recorder = new MediaRecorder(stream, { mimeType });
     recorderRef.current = recorder;
 
@@ -161,223 +430,300 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `omni-storyboard-3d-${english ? 'en' : 'fr'}.webm`;
+      a.download = `omni-storyboard-3d-shot${activeBeat.index}-${english ? 'en' : 'fr'}.webm`;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
       setRecording(false);
     };
 
-    timeRef.current = 0;
-    setTimeSec(0);
+    timeRef.current = activeBeat.startSec;
+    setTimeSec(activeBeat.startSec);
     setPlaying(true);
     setRecording(true);
     recorder.start();
     window.setTimeout(() => {
       if (recorder.state === 'recording') recorder.stop();
-    }, 6500);
-  }, [recording, english]);
+    }, Math.round(activeBeat.durationSec * 1000));
+  }, [recording, english, activeBeat]);
 
   useEffect(() => {
     const host = mountRef.current;
     if (!host) return;
 
+    const isSoftwareGl = detectSoftwareGl();
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'default' });
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
     } catch {
       setWebglError(true);
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     canvasRef.current = renderer.domElement;
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf2f4f3);
-    scene.fog = new THREE.Fog(0xf2f4f3, 22, 48);
+    scene.fog = new THREE.Fog(0xf2f4f3, 24, 52);
+
+    // Studio procedural reflections for crystal prism & dark coastal ocean
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnv = new RoomEnvironment();
+    const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+    scene.environment = envTex;
+    roomEnv.dispose();
+    pmrem.dispose();
 
     const cinemaCam = new THREE.PerspectiveCamera(42, 16 / 9, 0.2, 100);
     const directorCam = new THREE.PerspectiveCamera(44, 16 / 9, 0.2, 120);
-    directorCam.position.set(16.5, 13.5, 17.5);
+    directorCam.position.set(17.2, 13.8, 18.2);
     directorCam.lookAt(0, 1.0, 0);
 
-    // Lighting (3:1 daylight ratio matching estilo.md)
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xcad3cf, 0.95));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.65);
-    sun.position.set(12, 18, 10);
-    sun.castShadow = true;
+    // Warm key / cool sky fill lighting rig (ratio 3:1)
+    scene.add(new THREE.HemisphereLight(0xf2f6ff, 0xc9cfc9, 0.92));
+    const sun = new THREE.DirectionalLight(0xfffaf0, 1.75);
+    sun.position.set(13, 19, 11);
+    sun.castShadow = !isSoftwareGl;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 45;
-    const d = 14;
+    sun.shadow.camera.far = 48;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.02;
+    const d = 15;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     scene.add(sun);
 
-    // Ground plane: white minimalist Lomé + dark charcoal ocean coastline
+    const rim = new THREE.DirectionalLight(0xd9ece5, 0.45);
+    rim.position.set(-10, 6, -12);
+    scene.add(rim);
+
+    // Ground: white minimalist Lomé + dark obsidian ocean coastline
     const cityGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 24),
+      new THREE.PlaneGeometry(40, 28),
       new THREE.MeshStandardMaterial({ color: 0xf7f8f7, roughness: 0.92 }),
     );
     cityGround.rotation.x = -Math.PI / 2;
-    cityGround.position.z = 2;
+    cityGround.position.z = 2.5;
     cityGround.receiveShadow = true;
     scene.add(cityGround);
 
     const ocean = new THREE.Mesh(
-      new THREE.PlaneGeometry(42, 14),
-      new THREE.MeshStandardMaterial({ color: 0x0b0e0d, roughness: 0.35, metalness: 0.2 }),
+      new THREE.PlaneGeometry(54, 18),
+      new THREE.MeshStandardMaterial({ color: 0x0b0e0d, roughness: 0.24, metalness: 0.36 }),
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(0, -0.02, -11.5);
+    ocean.position.set(0, -0.02, -13.5);
     scene.add(ocean);
 
-    // Thin obsidian road grid
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.85 });
-    const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(30, 1.7), roadMat);
+    // Road grid (offset Y >= 0.015 to avoid z-fighting)
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.86 });
+    const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(36, 1.85), roadMat);
     mainRoad.rotation.x = -Math.PI / 2;
-    mainRoad.position.set(0, 0.01, 2.2);
+    mainRoad.position.set(0, 0.016, 2.25);
+    mainRoad.receiveShadow = true;
     scene.add(mainRoad);
 
-    const crossRoad = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 16), roadMat);
+    const crossRoad = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 18), roadMat);
     crossRoad.rotation.x = -Math.PI / 2;
-    crossRoad.position.set(-0.2, 0.012, 1.0);
+    crossRoad.position.set(-0.2, 0.02, 1.2);
+    crossRoad.receiveShadow = true;
     scene.add(crossRoad);
 
-    // Minimalist city blocks / storefronts
-    const blockMat = new THREE.MeshStandardMaterial({ color: 0xe6e8e7, roughness: 0.86 });
-    const shopPositions: Array<[number, number, number, number, number, number]> = [
-      [-6.8, 1.2, -1.5, 2.6, 2.4, 2.2],
-      [-3.8, 1.5, -2.0, 2.4, 3.0, 2.4],
-      [-1.1, 1.1, -2.8, 2.2, 2.2, 2.0],
-      [3.1, 1.3, -1.2, 3.2, 2.6, 2.4],
-      [7.2, 1.6, -1.8, 2.8, 3.2, 2.4],
-      [-7.4, 1.1, 5.2, 2.4, 2.2, 2.0],
-      [6.4, 1.25, 5.4, 2.8, 2.5, 2.2],
+    // Storefronts & city blocks with roof trims and closed shutters
+    const blockMat = new THREE.MeshStandardMaterial({ color: 0xe6e8e7, roughness: 0.84 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
+    const shutterMat = new THREE.MeshStandardMaterial({ color: 0xb7bebc, roughness: 0.45, metalness: 0.35 });
+    const shopPositions: Array<[number, number, number, number, number, number, boolean]> = [
+      [-6.8, 1.2, -1.6, 2.6, 2.4, 2.2, true],
+      [-3.8, 1.5, -2.0, 2.4, 3.0, 2.4, true],
+      [-1.1, 1.1, -2.8, 2.2, 2.2, 2.0, false],
+      [3.1, 1.3, -1.4, 3.4, 2.6, 2.5, false],
+      [7.2, 1.6, -1.9, 2.8, 3.2, 2.4, false],
+      [-7.4, 1.1, 5.4, 2.4, 2.2, 2.0, false],
+      [6.4, 1.25, 5.5, 2.8, 2.5, 2.2, false],
     ];
-    shopPositions.forEach(([x, y, z, w, h, dz]) => {
+    shopPositions.forEach(([x, y, z, w, h, dz, hasShutter]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dz), blockMat);
       m.position.set(x, y, z);
       m.castShadow = true;
       m.receiveShadow = true;
       scene.add(m);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.14, dz + 0.16), trimMat);
+      roof.position.set(x, h + 0.07, z);
+      roof.castShadow = true;
+      scene.add(roof);
+      if (hasShutter) {
+        const shutter = new THREE.Mesh(new THREE.BoxGeometry(w * 0.68, 1.35, 0.08), shutterMat);
+        shutter.position.set(x, 0.72, z + dz / 2 + 0.03);
+        scene.add(shutter);
+      }
     });
 
-    // Boutique counter (Shot 3 & 4)
+    // Boutique counter, parcel, tablet & plant (Shot 4)
+    const counterGroup = new THREE.Group();
     const counter = new THREE.Mesh(
-      new THREE.BoxGeometry(2.4, 0.92, 0.72),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45 }),
+      new THREE.BoxGeometry(2.5, 0.92, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36 }),
     );
     counter.position.set(2.8, 0.46, 0.1);
     counter.castShadow = true;
-    scene.add(counter);
+    counter.receiveShadow = true;
+    counterGroup.add(counter);
 
     const parcel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.48, 0.34, 0.38),
+      new THREE.BoxGeometry(0.46, 0.32, 0.36),
       new THREE.MeshStandardMaterial({ color: 0xc29b6f, roughness: 0.8 }),
     );
-    parcel.position.set(2.55, 1.09, 0.12);
+    parcel.position.set(2.45, 1.08, 0.1);
     parcel.castShadow = true;
-    scene.add(parcel);
+    counterGroup.add(parcel);
+    const parcelTape = new THREE.Mesh(
+      new THREE.BoxGeometry(0.48, 0.05, 0.38),
+      new THREE.MeshStandardMaterial({ color: 0x2e8b6f, roughness: 0.42 }),
+    );
+    parcelTape.position.set(2.45, 1.08, 0.1);
+    counterGroup.add(parcelTape);
 
-    // 5 Emerald Omni pins (Shot 2)
+    const tabletStand = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.24, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.3, metalness: 0.5 }),
+    );
+    tabletStand.position.set(3.22, 1.06, 0.12);
+    tabletStand.rotation.x = -0.3;
+    counterGroup.add(tabletStand);
+
+    const plant = createPottedPlant();
+    plant.position.set(4.35, 0, -0.05);
+    counterGroup.add(plant);
+    scene.add(counterGroup);
+
+    // 5 Emerald Omni pins + 1 subtle unclaimed web marker (Shot 3 & 8)
     const pinMat = new THREE.MeshStandardMaterial({
       color: 0x2e8b6f,
       emissive: 0x164a3b,
       emissiveIntensity: 0.45,
-      roughness: 0.3,
+      roughness: 0.28,
+      metalness: 0.18,
     });
     const pinCoords: Array<[number, number]> = [
-      [-6.8, -1.5],
+      [-6.8, -1.6],
       [-3.8, -2.0],
-      [3.1, -1.2],
-      [7.2, -1.8],
-      [-0.2, 4.8],
+      [3.1, -1.4],
+      [7.2, -1.9],
+      [-0.2, 4.9],
     ];
     const pins = pinCoords.map(([x, z]) => {
-      const p = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 1), pinMat);
+      const p = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 1), pinMat);
       p.position.set(x, 3.6, z);
       scene.add(p);
       return p;
     });
+    const webPin = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.3, 1),
+      new THREE.MeshStandardMaterial({ color: 0x9aa3a0, roughness: 0.45, transparent: true, opacity: 0.78 }),
+    );
+    webPin.position.set(-7.4, 3.1, 5.4);
+    scene.add(webPin);
 
-    // Pulse ring (Shot 2)
+    // Pulse ring (Shot 2 & 3)
     const pulseRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.8, 1.05, 48),
+      new THREE.RingGeometry(0.8, 1.06, 48),
       new THREE.MeshBasicMaterial({ color: 0x2e8b6f, transparent: true, opacity: 0.75, side: THREE.DoubleSide }),
     );
     pulseRing.rotation.x = -Math.PI / 2;
     pulseRing.position.set(-3.0, 0.04, 0.4);
     scene.add(pulseRing);
 
-    // Actors: Amina (buyer coral), Awa (seller emerald), Tobi (courier blue)
-    const amina = createActorRig(0xe67e45, false);
+    // Actors: Amina (coral buyer), Awa (emerald seller), Tobi (slate-blue courier)
+    const amina = createActorRig(0xe67e45, 0x222625, 'braids', 'phone');
     amina.group.position.set(-3.0, 0, 0.4);
     scene.add(amina.group);
 
-    const awa = createActorRig(0x2e8b6f, false);
-    awa.group.position.set(2.8, 0, -0.55);
+    const awa = createActorRig(0x2e8b6f, 0x181c1b, 'bun', 'none');
+    awa.group.position.set(2.8, 0, -0.58);
     scene.add(awa.group);
 
-    const tobi = createActorRig(0x3b82f6, false);
-    tobi.group.position.set(-1.2, 0, 2.2);
+    const tobi = createActorRig(0x3b82f6, 0x1b2024, 'short', 'parcel');
+    tobi.group.position.set(-1.2, 0, 2.25);
     scene.add(tobi.group);
 
-    // Delivery van (Shot 5 & 6)
-    const vanGroup = new THREE.Group();
-    const vanBody = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 1.15, 1.1),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }),
-    );
-    vanBody.position.y = 0.72;
-    vanBody.castShadow = true;
-    vanGroup.add(vanBody);
-    const vanBand = new THREE.Mesh(
-      new THREE.BoxGeometry(2.24, 0.16, 1.12),
-      new THREE.MeshStandardMaterial({ color: 0x2e8b6f, roughness: 0.35 }),
-    );
-    vanBand.position.y = 0.62;
-    vanGroup.add(vanBand);
-    vanGroup.position.set(-9, 0, 2.2);
+    // Electric delivery van (Shot 6 & 8)
+    const vanGroup = createVanGroup();
+    vanGroup.position.set(-8.5, 0, 2.25);
     scene.add(vanGroup);
 
-    // Pre-acceptance lock barrier -> emerald open gate (Shot 4)
+    // Pre-acceptance lock barrier + frame (Shot 5)
+    const barrierGroup = new THREE.Group();
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.45, metalness: 0.35 });
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.65, 0.14), pillarMat);
+    leftPost.position.set(0, 1.325, -1.45);
+    barrierGroup.add(leftPost);
+    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.65, 0.14), pillarMat);
+    rightPost.position.set(0, 1.325, 1.45);
+    barrierGroup.add(rightPost);
     const barrierMat = new THREE.MeshStandardMaterial({
       color: 0xd97706,
       transparent: true,
-      opacity: 0.52,
-      roughness: 0.25,
+      opacity: 0.56,
+      roughness: 0.22,
+      metalness: 0.08,
     });
-    const barrier = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 2.8), barrierMat);
+    const barrier = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.35, 2.76), barrierMat);
     barrier.position.set(0.0, 1.2, 0.0);
-    scene.add(barrier);
+    barrierGroup.add(barrier);
+    scene.add(barrierGroup);
 
-    // Floating Dual-QR crystal prism (Shot 5)
-    const qrPrismMat = new THREE.MeshStandardMaterial({
+    // Dark cylindrical stone pedestal + crystal QR prism + scan beam (Shot 7)
+    const qrStage = new THREE.Group();
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.76, 0.86, 0.52, 24),
+      new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.38, metalness: 0.24 }),
+    );
+    pedestal.position.y = 0.26;
+    pedestal.castShadow = true;
+    pedestal.receiveShadow = true;
+    qrStage.add(pedestal);
+    const qrPrismMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       emissive: 0x2e8b6f,
-      emissiveIntensity: 0.28,
-      roughness: 0.12,
-      metalness: 0.15,
+      emissiveIntensity: 0.25,
+      roughness: 0.1,
+      metalness: 0.12,
       transparent: true,
-      opacity: 0.88,
+      opacity: isSoftwareGl ? 0.58 : 0.88,
+      clearcoat: 1.0,
     });
-    const qrPrism = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), qrPrismMat);
-    qrPrism.position.set(0, 1.75, 0);
-    scene.add(qrPrism);
+    const qrPrism = new THREE.Mesh(new THREE.OctahedronGeometry(0.84, 0), qrPrismMat);
+    qrPrism.position.set(0, 1.72, 0);
+    qrStage.add(qrPrism);
+    const scanRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.0, 32),
+      new THREE.MeshBasicMaterial({ color: 0x2e8b6f, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }),
+    );
+    scanRing.rotation.x = Math.PI / 2;
+    scanRing.position.y = 1.72;
+    qrStage.add(scanRing);
+    scene.add(qrStage);
 
-    // Network arcs (Shot 6)
+    // Network arcs (Shot 8)
     const arcCurves = [
-      new THREE.QuadraticBezierCurve3(new THREE.Vector3(-6.8, 2.4, -1.5), new THREE.Vector3(-2, 5.4, -3.5), new THREE.Vector3(3.1, 2.4, -1.2)),
-      new THREE.QuadraticBezierCurve3(new THREE.Vector3(3.1, 2.4, -1.2), new THREE.Vector3(5.6, 5.2, 2.4), new THREE.Vector3(6.4, 2.4, 5.4)),
-      new THREE.QuadraticBezierCurve3(new THREE.Vector3(-6.8, 2.4, -1.5), new THREE.Vector3(-1.5, 4.8, 4.8), new THREE.Vector3(6.4, 2.4, 5.4)),
+      new THREE.QuadraticBezierCurve3(new THREE.Vector3(-6.8, 2.5, -1.6), new THREE.Vector3(-2, 5.6, -3.5), new THREE.Vector3(3.1, 2.5, -1.4)),
+      new THREE.QuadraticBezierCurve3(new THREE.Vector3(3.1, 2.5, -1.4), new THREE.Vector3(5.6, 5.4, 2.4), new THREE.Vector3(6.4, 2.5, 5.5)),
+      new THREE.QuadraticBezierCurve3(new THREE.Vector3(-6.8, 2.5, -1.6), new THREE.Vector3(-1.5, 4.9, 5.0), new THREE.Vector3(6.4, 2.5, 5.5)),
+      new THREE.QuadraticBezierCurve3(new THREE.Vector3(-6.8, 2.5, -1.6), new THREE.Vector3(-7.0, 4.6, 2.4), new THREE.Vector3(-7.4, 2.4, 5.4)),
     ];
     const arcMat = new THREE.MeshBasicMaterial({ color: 0x2e8b6f, transparent: true, opacity: 0.0 });
     const arcs = arcCurves.map((c) => {
@@ -386,16 +732,20 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       return tube;
     });
 
-    // Director camera rig + visible frustum (shown in 'director' mode)
+    // Director camera rig (visible body + reels + emerald lens + frustum)
     const camRig = new THREE.Group();
-    const camBox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 0.45, 0.8),
-      new THREE.MeshStandardMaterial({ color: 0x111312, roughness: 0.4 }),
-    );
+    const camBodyMat = new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.42, metalness: 0.28 });
+    const camBox = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.46, 0.82), camBodyMat);
     camRig.add(camBox);
+    [-0.18, 0.22].forEach((z) => {
+      const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 16), camBodyMat);
+      reel.rotation.z = Math.PI / 2;
+      reel.position.set(0, 0.4, z);
+      camRig.add(reel);
+    });
     const camLens = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 0.5, 16),
-      new THREE.MeshStandardMaterial({ color: 0x2e8b6f, roughness: 0.3 }),
+      new THREE.ConeGeometry(0.28, 0.48, 16),
+      new THREE.MeshStandardMaterial({ color: 0x2e8b6f, roughness: 0.28, metalness: 0.35 }),
     );
     camLens.rotation.x = Math.PI / 2;
     camLens.position.z = -0.58;
@@ -440,13 +790,24 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       const smooth = localT * localT * (3 - 2 * localT);
       const isClay = lookModeRef.current === 'clay';
 
-      // Material look mode toggle
-      amina.bodyMat.color.setHex(isClay ? 0xc8cecb : amina.baseColor);
-      awa.bodyMat.color.setHex(isClay ? 0xaab2ae : awa.baseColor);
-      tobi.bodyMat.color.setHex(isClay ? 0xb8bfbc : tobi.baseColor);
+      // Material look mode toggle (Blocking vs Clay)
+      amina.bodyMat.color.setHex(isClay ? 0xcad0ce : amina.baseColor);
+      amina.accentMat.color.setHex(isClay ? 0xa3aba8 : amina.baseAccent);
+      amina.skinMat.color.setHex(isClay ? 0xd8dddb : amina.baseSkin);
+      amina.hairMat.color.setHex(isClay ? 0x9aa29f : amina.baseHair);
+
+      awa.bodyMat.color.setHex(isClay ? 0xaeb6b3 : awa.baseColor);
+      awa.accentMat.color.setHex(isClay ? 0x9ca4a1 : awa.baseAccent);
+      awa.skinMat.color.setHex(isClay ? 0xd8dddb : awa.baseSkin);
+      awa.hairMat.color.setHex(isClay ? 0x9aa29f : awa.baseHair);
+
+      tobi.bodyMat.color.setHex(isClay ? 0xbec5c2 : tobi.baseColor);
+      tobi.accentMat.color.setHex(isClay ? 0x9ca4a1 : tobi.baseAccent);
+      tobi.skinMat.color.setHex(isClay ? 0xd8dddb : tobi.baseSkin);
+      tobi.hairMat.color.setHex(isClay ? 0x9aa29f : tobi.baseHair);
       pinMat.color.setHex(isClay ? 0x8e9693 : 0x2e8b6f);
 
-      // Update cinema camera from numeric storyboard spec
+      // Update active cinema camera
       cinemaCam.fov = beat.camera.fov;
       cinemaCam.updateProjectionMatrix();
       cinemaCam.position.set(
@@ -454,72 +815,124 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
         THREE.MathUtils.lerp(beat.camera.from[1], beat.camera.to[1], smooth),
         THREE.MathUtils.lerp(beat.camera.from[2], beat.camera.to[2], smooth),
       );
-      const lx = THREE.MathUtils.lerp(beat.camera.lookFrom[0], beat.camera.lookTo[0], smooth);
-      const ly = THREE.MathUtils.lerp(beat.camera.lookFrom[1], beat.camera.lookTo[1], smooth);
-      const lz = THREE.MathUtils.lerp(beat.camera.lookFrom[2], beat.camera.lookTo[2], smooth);
-      cinemaCam.lookAt(lx, ly, lz);
+      _tmpTarget.set(
+        THREE.MathUtils.lerp(beat.camera.lookFrom[0], beat.camera.lookTo[0], smooth),
+        THREE.MathUtils.lerp(beat.camera.lookFrom[1], beat.camera.lookTo[1], smooth),
+        THREE.MathUtils.lerp(beat.camera.lookFrom[2], beat.camera.lookTo[2], smooth),
+      );
+      cinemaCam.lookAt(_tmpTarget);
 
-      // Director helper mirrors active cinema camera
       camRig.position.copy(cinemaCam.position);
-      camRig.lookAt(lx, ly, lz);
+      camRig.lookAt(_tmpTarget);
       const showDir = viewModeRef.current === 'director';
       camRig.visible = showDir;
       frustumHelper.visible = showDir;
 
-      // Subtle living dialogue animation across shots
-      const talkWave = Math.sin(t * 7.5);
-      amina.head.rotation.x = beat.index === 1 || beat.index === 4 ? talkWave * 0.08 : 0;
-      amina.rightArm.rotation.x = beat.index === 1 ? -0.9 + talkWave * 0.08 : beat.index === 4 ? -0.6 : -0.15;
-      amina.group.position.x = beat.index === 4 ? -1.85 : beat.index >= 5 ? -2.2 : -3.0;
-      amina.group.rotation.y = beat.index >= 4 ? Math.PI / 2 : 0.25;
+      // Living dialogue & staging per shot (Shots 1..8)
+      const talk = Math.sin(t * 7.8);
+      const stepSwing = beat.index === 2 ? Math.sin(t * 4.5) * 0.18 : 0;
 
-      awa.head.rotation.x = beat.index === 3 || beat.index === 4 ? Math.cos(t * 6.8) * 0.08 : 0;
-      awa.rightArm.rotation.x = beat.index === 4 && localT > 0.3 ? -1.65 : -0.35 + Math.sin(t * 2.5) * 0.08;
-      awa.group.position.x = beat.index === 4 ? 1.85 : 2.8;
-      awa.group.rotation.y = beat.index >= 4 ? -Math.PI / 2 : -0.35;
+      // Amina
+      amina.group.visible = beat.index !== 4 && beat.index !== 6;
+      amina.heldProp.visible = beat.index <= 2;
+      amina.headGroup.rotation.x = beat.index === 1 || beat.index === 5 || beat.index === 7 ? talk * 0.08 : 0;
+      amina.leftLegPivot.rotation.x = stepSwing;
+      amina.rightLegPivot.rotation.x = -stepSwing;
+      amina.rightArmPivot.rotation.x =
+        beat.index === 1
+          ? -0.92 + talk * 0.08
+          : beat.index === 2
+            ? -1.18
+            : beat.index === 5
+              ? -0.45 + talk * 0.06
+              : -0.15;
+      if (beat.index === 5) {
+        amina.group.position.set(-1.95, 0, 0);
+        amina.group.rotation.y = Math.PI / 2;
+      } else if (beat.index === 7) {
+        amina.group.position.set(-2.15, 0, 0.15);
+        amina.group.rotation.y = Math.PI / 2;
+      } else {
+        amina.group.position.set(-3.0, 0, beat.index === 2 ? THREE.MathUtils.lerp(0.6, 0.1, localT) : 0.4);
+        amina.group.rotation.y = 0.28;
+      }
 
-      // Pins cascade on Shot 2
+      // Awa
+      awa.group.visible = beat.index >= 3 && beat.index <= 5;
+      awa.headGroup.rotation.x = beat.index === 4 || beat.index === 5 ? Math.cos(t * 7.0) * 0.08 : 0;
+      awa.rightArmPivot.rotation.x =
+        beat.index === 5 && localT > 0.34 ? -1.75 : beat.index === 4 ? -0.68 + Math.sin(t * 3.0) * 0.12 : -0.18;
+      if (beat.index === 5) {
+        awa.group.position.set(1.95, 0, 0);
+        awa.group.rotation.y = -Math.PI / 2;
+      } else {
+        awa.group.position.set(2.8, 0, -0.58);
+        awa.group.rotation.y = -0.35;
+      }
+
+      // Tobi & parcel
+      tobi.group.visible = beat.index === 6 || beat.index === 7;
+      tobi.heldProp.visible = beat.index === 6 && localT < 0.45;
+      tobi.headGroup.rotation.x = beat.index === 6 || beat.index === 7 ? talk * 0.06 : 0;
+      if (beat.index === 6) {
+        tobi.group.position.set(-2.8, 0, 1.15);
+        tobi.group.rotation.y = 0.4;
+      } else {
+        tobi.group.position.set(2.15, 0, 0.15);
+        tobi.group.rotation.y = -Math.PI / 2;
+      }
+
+      // Boutique counter visible on Shot 4 (and subtle in wide views)
+      counterGroup.visible = beat.index === 4 || beat.index === 3 || beat.index === 8;
+
+      // Pins cascade on Shot 3 & stay visible on Shot 8
       pins.forEach((pin, idx) => {
-        const active = beat.index === 2 || beat.index >= 5;
-        const scale = beat.index === 2 ? Math.min(1, Math.max(0.01, (localT - idx * 0.1) * 3.5)) : active ? 0.9 : 0.2;
+        const active = beat.index === 3 || beat.index === 8;
+        const scale = beat.index === 3 ? Math.min(1, Math.max(0.01, (localT - idx * 0.11) * 3.4)) : active ? 0.92 : 0.18;
         pin.scale.setScalar(scale);
-        pin.rotation.y = t * 1.4 + idx;
-        pin.position.y = 3.2 + Math.sin(t * 2.2 + idx) * 0.22;
+        pin.rotation.y = t * 1.45 + idx;
+        pin.position.y = 3.35 + Math.sin(t * 2.2 + idx) * 0.22;
       });
+      webPin.visible = beat.index === 3 || beat.index === 8;
+      webPin.rotation.y = -t * 0.9;
 
-      // Pulse ring on Shot 2
-      pulseRing.visible = beat.index === 2;
+      // Pulse ring on Shot 2 & 3
+      pulseRing.visible = beat.index === 2 || beat.index === 3;
       if (pulseRing.visible) {
         const p = (localT * 2.2) % 1;
-        pulseRing.scale.setScalar(0.5 + p * 6.2);
+        pulseRing.scale.setScalar(beat.index === 2 ? 0.35 + p * 2.2 : 0.6 + p * 6.8);
         (pulseRing.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.72;
       }
 
-      // Lock barrier transforms amber -> emerald open arch on Shot 4
-      barrier.visible = beat.index === 4;
-      if (barrier.visible) {
+      // Lock barrier transforms amber -> lifted emerald gate on Shot 5
+      barrierGroup.visible = beat.index === 5;
+      if (barrierGroup.visible) {
         const opened = localT > 0.38;
         barrierMat.color.setHex(opened ? 0x2e8b6f : 0xd97706);
-        barrier.position.y = THREE.MathUtils.lerp(1.2, 3.6, opened ? Math.min(1, (localT - 0.38) * 3.2) : 0);
-        barrierMat.opacity = opened ? 0.28 : 0.56;
+        barrier.position.y = THREE.MathUtils.lerp(1.2, 3.65, opened ? Math.min(1, (localT - 0.38) * 3.2) : 0);
+        barrierMat.opacity = opened ? 0.26 : 0.58;
       }
 
-      // Floating QR prism visible on Shot 5
-      qrPrism.visible = beat.index === 5;
-      if (qrPrism.visible) {
-        qrPrism.rotation.y = t * 1.15;
-        qrPrism.rotation.x = Math.sin(t * 1.3) * 0.22;
-        qrPrism.position.y = 1.78 + Math.sin(t * 2.6) * 0.16;
+      // Crystal QR prism + laser scan ring on Shot 7
+      qrStage.visible = beat.index === 7;
+      if (qrStage.visible) {
+        qrPrism.rotation.y = t * 1.2;
+        qrPrism.rotation.x = Math.sin(t * 1.35) * 0.18;
+        qrPrism.position.y = 1.72 + Math.sin(t * 2.5) * 0.14;
+        scanRing.position.y = 1.72 + Math.sin(t * 3.6) * 0.58;
       }
 
-      // Delivery van glides on Shot 5 & 6
-      vanGroup.visible = beat.index >= 5;
-      vanGroup.position.x = beat.index === 5 ? THREE.MathUtils.lerp(-7.5, 5.5, localT) : Math.sin(t * 0.4) * 5.2;
+      // Electric delivery van glides cleanly on Shot 6 & 8
+      vanGroup.visible = beat.index === 6 || beat.index === 8;
+      vanGroup.position.x =
+        beat.index === 6 ? THREE.MathUtils.lerp(-6.8, 5.8, Math.max(0, (localT - 0.25) / 0.75)) : Math.sin(t * 0.42) * 5.6;
 
-      // Network arcs on Shot 6
-      const arcOpacity = beat.index === 6 ? Math.min(0.88, localT * 2.1) : 0;
+      // Network arcs on Shot 8
+      const arcOpacity = beat.index === 8 ? Math.min(0.88, localT * 2.2) : 0;
       arcMat.opacity = arcOpacity;
-      arcs.forEach((a) => { a.visible = arcOpacity > 0.02; });
+      arcs.forEach((a) => {
+        a.visible = arcOpacity > 0.02;
+      });
 
       frustumHelper.update();
       renderer.render(scene, showDir ? directorCam : cinemaCam);
@@ -534,6 +947,15 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       if (recorderRef.current && recorderRef.current.state === 'recording') {
         recorderRef.current.stop();
       }
+      scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          m.geometry.dispose();
+          if (Array.isArray(m.material)) m.material.forEach((mt) => mt.dispose());
+          else m.material.dispose();
+        }
+      });
+      envTex.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
       canvasRef.current = null;
@@ -541,13 +963,18 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
   }, []);
 
   const promptToCopy = english ? activeBeat.veoPromptEn : activeBeat.veoPromptFr;
+  const fullDossier = buildFullDossierText(english);
 
   return (
     <div className="sb3d-wrap" data-testid="omni-storyboard-3d">
       <div className="sb3d-topbar">
         <div>
-          <div className="eyebrow">{english ? 'Omni Content One · 3D Previs' : 'Omni Content One · Previs 3D'}</div>
-          <h3>{english ? 'Interactive 6-shot storyboard' : 'Storyboard 3D interactif (6 plans)'}</h3>
+          <div className="eyebrow">
+            {english ? 'Omni Content One · 3 Acts · 54 s' : 'Omni Content One · 3 Actes · 54 s'}
+          </div>
+          <h3>
+            {english ? 'Interactive 8-shot storyboard & dossier' : 'Storyboard 3D interactif (8 plans) & dossier'}
+          </h3>
         </div>
         <div className="sb3d-toggles">
           <button
@@ -569,7 +996,7 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
             className={`v25-ws-pill${lookMode === 'clay' ? ' on' : ''}`}
             onClick={() => setLookMode((m) => (m === 'blocking' ? 'clay' : 'blocking'))}
           >
-            {lookMode === 'blocking' ? (english ? 'Color block' : 'Blocking') : (english ? 'Clay' : 'Argile')}
+            {lookMode === 'blocking' ? (english ? 'Color block' : 'Blocking') : english ? 'Clay' : 'Argile'}
           </button>
         </div>
       </div>
@@ -580,15 +1007,18 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
             <Film size={24} />
             <p className="tiny muted">
               {english
-                ? '3D preview unavailable on this device. All shot specs and Veo / Nano Banana prompts remain accessible below.'
-                : 'Prévisualisation 3D indisponible sur cet appareil. Toutes les fiches plans et prompts Veo / Nano Banana restent accessibles ci-dessous.'}
+                ? '3D preview unavailable on this device. The complete production dossier remains ready below.'
+                : 'Prévisualisation 3D indisponible sur cet appareil. Tout le dossier de production reste accessible ci-dessous.'}
             </p>
           </div>
         ) : (
           <div ref={mountRef} className="sb3d-canvas-host" />
         )}
         <div className="sb3d-hud-caption" aria-live="polite">
-          <span className="sb3d-kicker">{english ? activeBeat.kickerEn : activeBeat.kickerFr} · {activeBeat.camera.specLabel}</span>
+          <span className="sb3d-kicker">
+            {english ? activeBeat.actEn : activeBeat.actFr} · {english ? activeBeat.kickerEn : activeBeat.kickerFr} ·{' '}
+            {activeBeat.camera.specLabel}
+          </span>
           <p className="sb3d-dialogue">
             <b>{english ? activeBeat.speakerEn : activeBeat.speakerFr} :</b>{' '}
             {english ? activeBeat.dialogueEn : activeBeat.dialogueFr}
@@ -602,7 +1032,7 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
         </button>
         <button type="button" className="btn sm btn-xs-auto" onClick={() => setPlaying((p) => !p)}>
           {playing ? <Pause size={14} /> : <Play size={14} />}
-          {playing ? (english ? 'Pause' : 'Pause') : (english ? 'Play' : 'Lire')}
+          {playing ? (english ? 'Pause' : 'Pause') : english ? 'Play' : 'Lire'}
         </button>
         <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => stepBeat(1)} aria-label="Plan suivant">
           <SkipForward size={14} />
@@ -616,7 +1046,28 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
           disabled={recording || webglError}
           onClick={handleRecordWebm}
         >
-          <Download size={13} /> {recording ? (english ? 'Recording...' : 'Capture...') : (english ? 'Export WebM' : 'Exporter WebM')}
+          <Download size={13} />{' '}
+          {recording
+            ? english
+              ? 'Recording...'
+              : 'Capture...'
+            : english
+              ? `Export Shot ${activeBeat.index}`
+              : `Exporter Plan ${activeBeat.index}`}
+        </button>
+        <button
+          type="button"
+          className="btn ghost sm btn-xs-auto"
+          onClick={() => void handleCopy('dossier-all', fullDossier)}
+        >
+          {copiedKey === 'dossier-all' ? <Check size={13} /> : <Copy size={13} />}
+          {copiedKey === 'dossier-all'
+            ? english
+              ? 'Copied!'
+              : 'Copié !'
+            : english
+              ? 'Copy full dossier'
+              : 'Tout copier'}
         </button>
       </div>
 
@@ -631,7 +1082,9 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
               className={`sb3d-beat-card${active ? ' on' : ''}`}
               onClick={() => jumpToBeat(beat)}
             >
-              <span className="sb3d-beat-num tabular">{beat.index} · {beat.durationSec.toFixed(1)}s</span>
+              <span className="sb3d-beat-num tabular">
+                {beat.index} · {beat.durationSec.toFixed(1)} s · {english ? `Act ${beat.actIndex}` : `Acte ${beat.actIndex}`}
+              </span>
               <b>{english ? beat.titleEn : beat.titleFr}</b>
               <small>{english ? beat.speakerEn : beat.speakerFr}</small>
             </button>
@@ -639,34 +1092,208 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
         })}
       </div>
 
-      <div className="cardbox mt-8 sb3d-prompts">
-        <div className="inline-row-between">
-          <div>
-            <div className="eyebrow">{english ? 'Ready for Veo & Nano Banana' : 'Prêt pour Veo & Nano Banana'}</div>
-            <b className="tiny">{english ? activeBeat.breathNoteEn : activeBeat.breathNoteFr}</b>
-          </div>
-          <button
-            type="button"
-            className="btn ghost sm btn-xs-auto"
-            onClick={() => void handleCopy(`veo-${activeBeat.id}`, promptToCopy)}
-          >
-            {copiedKey === `veo-${activeBeat.id}` ? <Check size={13} /> : <Copy size={13} />}
-            {copiedKey === `veo-${activeBeat.id}` ? (english ? 'Copied' : 'Copié') : (english ? 'Copy Veo' : 'Copier Veo')}
-          </button>
-        </div>
-        <p className="tiny muted mt-6 sb3d-prompt-text">{promptToCopy}</p>
-        <div className="inline-row-between mt-8">
-          <span className="tiny muted"><b>Nano Banana ref :</b> {activeBeat.nanoBananaRef}</span>
-          <button
-            type="button"
-            className="btn ghost sm btn-xs-auto"
-            onClick={() => void handleCopy(`nb-${activeBeat.id}`, activeBeat.nanoBananaRef)}
-          >
-            {copiedKey === `nb-${activeBeat.id}` ? <Check size={13} /> : <Copy size={13} />}
-            {copiedKey === `nb-${activeBeat.id}` ? (english ? 'Copied' : 'Copié') : 'Ref'}
-          </button>
-        </div>
+      <div className="sb3d-dossier-tabs" role="tablist" aria-label={english ? 'Production dossier' : 'Dossier de production'}>
+        <button type="button" role="tab" aria-selected={tab === 'scenes'} className={`v25-ws-pill${tab === 'scenes' ? ' on' : ''}`} onClick={() => setTab('scenes')}>
+          <Layers size={12} /> {english ? '1. Scenes' : '1. Scènes'} ({OMNI_SCENE_SHEETS.length})
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'characters'} className={`v25-ws-pill${tab === 'characters' ? ' on' : ''}`} onClick={() => setTab('characters')}>
+          <UserCheck size={12} /> {english ? '2. Characters' : '2. Personnages'} ({OMNI_CHARACTER_SHEETS.length})
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'props'} className={`v25-ws-pill${tab === 'props' ? ' on' : ''}`} onClick={() => setTab('props')}>
+          <Box size={12} /> {english ? '3. Props' : '3. Objets'} ({OMNI_PROP_SHEETS.length})
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'pairs'} className={`v25-ws-pill${tab === 'pairs' ? ' on' : ''}`} onClick={() => setTab('pairs')}>
+          <Images size={12} /> {english ? '4. Keyframe pairs' : '4. Couples'} ({OMNI_STORYBOARD_BEATS.length})
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'veo'} className={`v25-ws-pill${tab === 'veo' ? ' on' : ''}`} onClick={() => setTab('veo')}>
+          <Film size={12} /> {english ? '5. Veo Video' : '5. Vidéo Veo'}
+        </button>
       </div>
+
+      {tab === 'veo' && (
+        <div className="cardbox sb3d-prompts">
+          <div className="inline-row-between">
+            <div>
+              <div className="eyebrow">
+                {english
+                  ? `Step 5 · Veo prompt · Shot ${activeBeat.index}`
+                  : `Étape 5 · Prompt vidéo Veo · Plan ${activeBeat.index}`}
+              </div>
+              <b className="tiny">{english ? activeBeat.storyBeatEn : activeBeat.storyBeatFr}</b>
+            </div>
+            <button
+              type="button"
+              className="btn ghost sm btn-xs-auto"
+              onClick={() => void handleCopy(`veo-${activeBeat.id}`, promptToCopy)}
+            >
+              {copiedKey === `veo-${activeBeat.id}` ? <Check size={13} /> : <Copy size={13} />}
+              {copiedKey === `veo-${activeBeat.id}` ? (english ? 'Copied' : 'Copié') : english ? 'Copy Veo' : 'Copier Veo'}
+            </button>
+          </div>
+          <div className="sb3d-ref-row mt-6">
+            <span className="tiny muted"><b>{english ? 'Attach refs:' : 'Références à joindre :'}</b></span>
+            <span className="status ink">{activeBeat.pairFrame.id}A</span>
+            <span className="status ink">{activeBeat.pairFrame.id}B</span>
+            {activeBeat.refsUsed.map((refId) => (
+              <span key={refId} className="status">{refId}</span>
+            ))}
+          </div>
+          <p className="tiny muted mt-6 sb3d-prompt-text">{promptToCopy}</p>
+          <p className="tiny muted mt-6">
+            <b>{english ? 'Voice / breath:' : 'Voix / respiration :'}</b>{' '}
+            {english ? activeBeat.breathNoteEn : activeBeat.breathNoteFr}
+          </p>
+        </div>
+      )}
+
+      {tab === 'scenes' && (
+        <div className="sb3d-sheet-list">
+          {OMNI_SCENE_SHEETS.map((sc) => {
+            const pText = english ? sc.promptEn : sc.promptFr;
+            return (
+              <div key={sc.id} className="cardbox sb3d-prompts">
+                <div className="inline-row-between">
+                  <div>
+                    <div className="eyebrow">{sc.id} · {sc.lighting}</div>
+                    <b className="tiny">{english ? sc.titleEn : sc.titleFr}</b>
+                  </div>
+                  <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => void handleCopy(sc.id, pText)}>
+                    {copiedKey === sc.id ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedKey === sc.id ? (english ? 'Copied' : 'Copié') : english ? 'Copy' : 'Copier'}
+                  </button>
+                </div>
+                <p className="tiny muted mt-4">{english ? sc.moodEn : sc.moodFr}</p>
+                <p className="tiny muted mt-6 sb3d-prompt-text">{pText}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'characters' && (
+        <div className="sb3d-sheet-list">
+          {OMNI_CHARACTER_SHEETS.map((ch) => {
+            const headText = english ? ch.headshotPromptEn : ch.headshotPromptFr;
+            const bodyText = english ? ch.bodyPromptEn : ch.bodyPromptFr;
+            return (
+              <div key={ch.id} className="cardbox sb3d-prompts">
+                <div className="eyebrow">
+                  {ch.id} · {english ? ch.roleEn : ch.roleFr} · Blocking {ch.blockingColor}
+                </div>
+                <b className="tiny">{english ? ch.nameEn : ch.nameFr}</b>
+                <p className="tiny muted mt-4">{english ? ch.expressionNoteEn : ch.expressionNoteFr}</p>
+                <div className="sb3d-subprompt mt-6">
+                  <div className="inline-row-between">
+                    <span className="tiny"><b>{english ? 'A. Headshot-only (identity)' : 'A. Portrait tête seule (identité)'}</b></span>
+                    <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => void handleCopy(`${ch.id}-h`, headText)}>
+                      {copiedKey === `${ch.id}-h` ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedKey === `${ch.id}-h` ? (english ? 'Copied' : 'Copié') : english ? 'Copy' : 'Copier'}
+                    </button>
+                  </div>
+                  <p className="tiny muted mt-4 sb3d-prompt-text">{headText}</p>
+                </div>
+                <div className="sb3d-subprompt mt-6">
+                  <div className="inline-row-between">
+                    <span className="tiny"><b>{english ? 'B. Headless body turnaround' : 'B. Corps entier sans tête (tenue)'}</b></span>
+                    <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => void handleCopy(`${ch.id}-b`, bodyText)}>
+                      {copiedKey === `${ch.id}-b` ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedKey === `${ch.id}-b` ? (english ? 'Copied' : 'Copié') : english ? 'Copy' : 'Copier'}
+                    </button>
+                  </div>
+                  <p className="tiny muted mt-4 sb3d-prompt-text">{bodyText}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'props' && (
+        <div className="sb3d-sheet-list">
+          {OMNI_PROP_SHEETS.map((pr) => {
+            const pText = english ? pr.promptEn : pr.promptFr;
+            return (
+              <div key={pr.id} className="cardbox sb3d-prompts">
+                <div className="inline-row-between">
+                  <div>
+                    <div className="eyebrow">{pr.id} · Nano Banana 3 angles</div>
+                    <b className="tiny">{english ? pr.titleEn : pr.titleFr}</b>
+                  </div>
+                  <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => void handleCopy(pr.id, pText)}>
+                    {copiedKey === pr.id ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedKey === pr.id ? (english ? 'Copied' : 'Copié') : english ? 'Copy' : 'Copier'}
+                  </button>
+                </div>
+                <p className="tiny muted mt-4">{english ? pr.specsEn : pr.specsFr}</p>
+                <p className="tiny muted mt-6 sb3d-prompt-text">{pText}</p>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {tab === 'pairs' && (
+        <div className="sb3d-sheet-list">
+          <div className="cardbox sb3d-prompts">
+            <div className="eyebrow">
+              {activeBeat.pairFrame.id} · {english ? `Shot ${activeBeat.index}: ${activeBeat.titleEn}` : `Plan ${activeBeat.index} : ${activeBeat.titleFr}`}
+            </div>
+            <div className="sb3d-ref-row mt-6">
+              <span className="tiny muted"><b>{english ? 'Combine refs:' : 'Combiner les planches :'}</b></span>
+              {activeBeat.pairFrame.inputRefs.map((r) => (
+                <span key={r} className="status ink">{r}</span>
+              ))}
+            </div>
+            <div className="sb3d-subprompt mt-6">
+              <div className="inline-row-between">
+                <span className="tiny"><b>{activeBeat.pairFrame.id}A · {english ? 'Start frame' : 'Image de départ'}</b></span>
+                <button
+                  type="button"
+                  className="btn ghost sm btn-xs-auto"
+                  onClick={() =>
+                    void handleCopy(
+                      `${activeBeat.pairFrame.id}-A`,
+                      english ? activeBeat.pairFrame.startFramePromptEn : activeBeat.pairFrame.startFramePromptFr,
+                    )
+                  }
+                >
+                  {copiedKey === `${activeBeat.pairFrame.id}-A` ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedKey === `${activeBeat.pairFrame.id}-A` ? (english ? 'Copied' : 'Copié') : english ? 'Copy A' : 'Copier A'}
+                </button>
+              </div>
+              <p className="tiny muted mt-4 sb3d-prompt-text">
+                {english ? activeBeat.pairFrame.startFramePromptEn : activeBeat.pairFrame.startFramePromptFr}
+              </p>
+            </div>
+            <div className="sb3d-subprompt mt-6">
+              <div className="inline-row-between">
+                <span className="tiny"><b>{activeBeat.pairFrame.id}B · {english ? 'End frame' : 'Image de fin'}</b></span>
+                <button
+                  type="button"
+                  className="btn ghost sm btn-xs-auto"
+                  onClick={() =>
+                    void handleCopy(
+                      `${activeBeat.pairFrame.id}-B`,
+                      english ? activeBeat.pairFrame.endFramePromptEn : activeBeat.pairFrame.endFramePromptFr,
+                    )
+                  }
+                >
+                  {copiedKey === `${activeBeat.pairFrame.id}-B` ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedKey === `${activeBeat.pairFrame.id}-B` ? (english ? 'Copied' : 'Copié') : english ? 'Copy B' : 'Copier B'}
+                </button>
+              </div>
+              <p className="tiny muted mt-4 sb3d-prompt-text">
+                {english ? activeBeat.pairFrame.endFramePromptEn : activeBeat.pairFrame.endFramePromptFr}
+              </p>
+            </div>
+          </div>
+          <p className="tiny muted">
+            {english
+              ? 'Tip: click any shot card above to switch keyframe pair PF-01 through PF-08, or click Copy full dossier to grab all 8 pairs at once.'
+              : 'Astuce : cliquez sur un plan ci-dessus pour afficher son couple PF-01 à PF-08, ou cliquez sur « Tout copier » pour récupérer tout le dossier.'}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   installStepsFor,
   shouldOfferInstall,
   shouldShowInstallBanner,
+  installBannerActionFor,
 } from './pwa-install';
 
 describe('couche « ajouter à l’écran d’accueil »', () => {
@@ -62,5 +63,27 @@ describe('couche « ajouter à l’écran d’accueil »', () => {
     expect(shouldShowInstallBanner('installable', true)).toBe(false); // refus mémorisé
     expect(shouldShowInstallBanner('installed', false)).toBe(false); // déjà une app
     expect(shouldShowInstallBanner('unsupported', false)).toBe(false); // pas de PWA ici
+  });
+
+  it('dirige le bandeau selon l’appareil (APK Android, PWA PC, guide iPhone)', () => {
+    const apk = 'https://example.com/omni.apk';
+    const android = installBannerActionFor('android', 'manual-guide', apk);
+    expect(android.mode).toBe('android-apk');
+    expect(android.href).toBe(apk);
+    expect(android.buttonLabel).toMatch(/Télécharger/i);
+
+    const ios = installBannerActionFor('ios-safari', 'manual-guide', apk);
+    expect(ios.mode).toBe('ios-guide');
+    expect(ios.subtitle).toMatch(/Partager/);
+
+    const desktopReady = installBannerActionFor('desktop', 'installable', apk);
+    expect(desktopReady.mode).toBe('desktop-pwa');
+    expect(desktopReady.buttonLabel).toMatch(/PWA/i);
+
+    const desktopManual = installBannerActionFor('desktop', 'manual-guide', apk);
+    expect(desktopManual.mode).toBe('desktop-guide');
+
+    const other = installBannerActionFor('other', 'unsupported', apk);
+    expect(other.mode).toBe('browser-guide');
   });
 });

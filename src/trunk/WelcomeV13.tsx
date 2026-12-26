@@ -21,6 +21,7 @@ import { HowItWorksBody } from './HowItWorksV13';
 import { IntentProfileCard } from './IntentProfileCard';
 import { FestiveOmniLogo, SheetSnowStrip } from './FestiveDecor';
 import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
+import { detectInstallPlatform } from './pwa-install';
 
 const OmniThreeScene = lazy(() =>
   import('./OmniThreeScene').then((m) => ({ default: m.OmniThreeScene })),
@@ -516,31 +517,57 @@ export function WelcomeV13({
                 </div>
 
                 <div className="welcome-install-card">
-                  <div className="welcome-install-head">
-                    <Smartphone size={15} aria-hidden="true" />
-                    <b>{en ? 'Install Omni mobile' : 'Installer l’application mobile'}</b>
-                  </div>
-                  <div className="welcome-install-grid">
-                    <div className="welcome-install-col">
-                      <strong>Android (APK)</strong>
-                      <p className="tiny muted">v1.0.1 prête à installer.</p>
-                      <a
-                        className="btn sm no-decor mt-4"
-                        href={APK_DOWNLOAD_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <Download size={13} /> APK Android
-                      </a>
-                    </div>
-                    <div className="welcome-install-col">
-                      <strong>iPhone (Safari)</strong>
-                      <ol className="welcome-pwa-steps tiny muted">
-                        <li>Ouvrez dans Safari.</li>
-                        <li><b>Partager</b> → <b>Écran d’accueil</b>.</li>
-                      </ol>
-                    </div>
-                  </div>
+                  {(() => {
+                    const detected = detectInstallPlatform(typeof navigator !== 'undefined' ? navigator.userAgent : '');
+                    return (
+                      <>
+                        <div className="welcome-install-head">
+                          <Smartphone size={15} aria-hidden="true" />
+                          <b>
+                            {detected === 'android'
+                              ? (en ? 'Download Omni for Android' : 'Application Android détectée')
+                              : detected === 'ios-safari'
+                                ? (en ? 'Install Omni on iPhone / iPad' : 'iPhone / iPad détecté')
+                                : (en ? 'Install Omni (PC & mobile)' : 'Installer Omni sur cet appareil')}
+                          </b>
+                        </div>
+                        <div className="welcome-install-grid">
+                          <div className="welcome-install-col">
+                            <strong>Android (APK)</strong>
+                            <p className="tiny muted">
+                              {detected === 'android'
+                                ? (en ? 'Recommended for your phone (v1.0.1).' : 'Recommandé pour votre téléphone (v1.0.1).')
+                                : (en ? 'v1.0.1 ready to install.' : 'v1.0.1 prête à installer.')}
+                            </p>
+                            <a
+                              className="btn sm no-decor mt-4"
+                              href={APK_DOWNLOAD_URL}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              <Download size={13} /> {detected === 'android' ? (en ? 'Download APK' : 'Télécharger l’APK') : 'APK Android'}
+                            </a>
+                          </div>
+                          <div className="welcome-install-col">
+                            <strong>{detected === 'desktop' ? (en ? 'PC (PWA) & iPhone' : 'PC (PWA) & iPhone') : 'iPhone (Safari)'}</strong>
+                            <ol className="welcome-pwa-steps tiny muted">
+                              {detected === 'desktop' ? (
+                                <>
+                                  <li>{en ? 'Click Install in the top banner.' : 'Cliquez sur Installer PWA en haut.'}</li>
+                                  <li>{en ? 'Or use the browser address-bar icon.' : 'Ou l’icône d’installation du navigateur.'}</li>
+                                </>
+                              ) : (
+                                <>
+                                  <li>{en ? 'Open in Safari.' : 'Ouvrez dans Safari.'}</li>
+                                  <li><b>{en ? 'Share' : 'Partager'}</b> → <b>{en ? 'Home Screen' : 'Écran d’accueil'}</b>.</li>
+                                </>
+                              )}
+                            </ol>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
