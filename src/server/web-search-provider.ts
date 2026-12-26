@@ -129,11 +129,11 @@ async function discoverViaGeminiGrounding(query: string): Promise<DiscoveredWebE
   return dedupeByDomain(discovered).slice(0, 5);
 }
 
-async function discoverViaWikidata(query: string): Promise<DiscoveredWebEntity[]> {
+async function fetchWikidataSearchIds(query: string, lang: 'fr' | 'en'): Promise<Array<{ id: string; label: string; description: string; url: string }>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4_500);
   try {
-    const endpoint = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(query)}&language=fr&format=json&limit=4&origin=*`;
+    const endpoint = `https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${encodeURIComponent(query)}&language=${lang}&uselang=${lang}&format=json&limit=5&origin=*`;
     const res = await fetch(endpoint, {
       signal: controller.signal,
       headers: { Accept: 'application/json', 'User-Agent': 'OmniLocalConnect/2.5' },
@@ -142,32 +142,135 @@ async function discoverViaWikidata(query: string): Promise<DiscoveredWebEntity[]
     const data = (await res.json()) as {
       search?: Array<{ id?: string; label?: string; description?: string; concepturi?: string; url?: string }>;
     };
-    const items: DiscoveredWebEntity[] = [];
+    const rows: Array<{ id: string; label: string; description: string; url: string }> = [];
     for (const row of data.search ?? []) {
-      const candidateUrl = row.url
+      if (!row.id || !row.label) continue;
+      const rawUrl = row.url
         ? row.url.startsWith('//')
           ? `https:${row.url}`
           : row.url
         : row.concepturi ?? '';
-      const safe = sanitizeExternalUrl(candidateUrl);
-      const id = row.id ? String(row.id).toLowerCase() : '';
-      if (!safe || !row.label || !id) continue;
-      items.push({
-        canonicalDomain: `wikidata.org/wiki/${id}`,
-        name: String(row.label).trim().slice(0, 80),
-        verifiedUrl: safe,
-        summary: String(row.description ?? 'Entité référencée en ligne (non revendiquée sur Omni).').trim().slice(0, 180),
-        category: 'Référence Web',
-        sourceProvider: 'wikidata',
-        status: 'unclaimed',
+      rows.push({
+        id: String(row.id),
+        label: String(row.label).trim(),
+        description: String(row.description ?? '').trim(),
+        url: rawUrl,
       });
     }
-    return items.slice(0, 4);
+    return rows;
   } catch {
     return [];
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function discoverViaWikidata(query: string): Promise<DiscoveredWebEntity[]> {
+  let rows = await fetchWikidataSearchIds(query, 'fr');
+  if (rows.length < 2) {
+    const enRows = await fetchWikidataSearchIds(query, 'en');
+    const seenIds = new Set(rows.map((r) => r.id));
+    for (const r of enRows) {
+      if (!seenIds.has(r.id)) {
+        seenIds.add(r.id);
+        rows.push(r);
+      }
+    }
+  }
+  if (rows.length === 0) return [];
+
+  const idsParam = rows.slice(0, 6).map((r) => r.id).join('|');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5_000);
+  const officialSites: DiscoveredWebEntity[] = [];
+  const fallbackRefs: DiscoveredWebEntity[] = [];
+
+  try {
+    const endpoint = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(idsParam)}&props=labels|descriptions|claims&languages=fr|en&format=json&origin=*`;
+    const res = await fetch(endpoint, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json', 'User-Agent': 'OmniLocalConnect/2.5' },
+    });
+    const entityMap = res.ok
+      ? ((await res.json()) as {
+          entities?: Record<
+            string,
+            {
+              labels?: Record<string, { value?: string }>;
+              descriptions?: Record<string, { value?: string }>;
+              claims?: {
+                P856?: Array<{ mainsnak?: { datavalue?: { value?: string } } }>;
+              };
+            }
+          >;
+        }).entities ?? {}
+      : {};
+
+    for (const row of rows.slice(0, 6)) {
+      const entity = entityMap[row.id];
+      const label = (entity?.labels?.fr?.value || entity?.labels?.en?.value || row.label).trim().slice(0, 80);
+      const description = (
+        entity?.descriptions?.fr?.value ||
+        entity?.descriptions?.en?.value ||
+        row.description ||
+        'Entité référencée en ligne (non revendiquée sur Omni).'
+      )
+        .trim()
+        .slice(0, 180);
+
+      const officialRaw = entity?.claims?.P856
+        ?.map((c) => c?.mainsnak?.datavalue?.value)
+        .find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+
+      if (officialRaw) {
+        const safeOfficial = sanitizeExternalUrl(officialRaw);
+        const domain = safeOfficial ? extractCanonicalDomain(safeOfficial) : null;
+        if (safeOfficial && domain) {
+          officialSites.push({
+            canonicalDomain: domain,
+            name: label,
+            verifiedUrl: safeOfficial,
+            summary: description,
+            category: 'Site officiel',
+            sourceProvider: 'wikidata',
+            status: 'unclaimed',
+          });
+          continue;
+        }
+      }
+
+      const safeRef = sanitizeExternalUrl(row.url);
+      if (safeRef) {
+        fallbackRefs.push({
+          canonicalDomain: `wikidata.org/wiki/${row.id.toLowerCase()}`,
+          name: label,
+          verifiedUrl: safeRef,
+          summary: description,
+          category: 'Référence Web',
+          sourceProvider: 'wikidata',
+          status: 'unclaimed',
+        });
+      }
+    }
+  } catch {
+    for (const row of rows.slice(0, 4)) {
+      const safeRef = sanitizeExternalUrl(row.url);
+      if (!safeRef) continue;
+      fallbackRefs.push({
+        canonicalDomain: `wikidata.org/wiki/${row.id.toLowerCase()}`,
+        name: row.label.slice(0, 80),
+        verifiedUrl: safeRef,
+        summary: row.description.slice(0, 180) || 'Entité référencée en ligne (non revendiquée sur Omni).',
+        category: 'Référence Web',
+        sourceProvider: 'wikidata',
+        status: 'unclaimed',
+      });
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+
+  return dedupeByDomain([...officialSites, ...fallbackRefs]).slice(0, 5);
 }
 
 async function discoverViaDuckDuckGo(query: string): Promise<DiscoveredWebEntity[]> {
@@ -187,35 +290,29 @@ async function discoverViaDuckDuckGo(query: string): Promise<DiscoveredWebEntity
       RelatedTopics?: Array<{ Text?: string; FirstURL?: string }>;
     };
     const out: DiscoveredWebEntity[] = [];
-    if (data.AbstractURL && data.Heading) {
-      const verifiedUrl = sanitizeExternalUrl(data.AbstractURL);
+    const pushIfExternal = (rawUrl: string, rawName: string, rawSummary: string) => {
+      const verifiedUrl = sanitizeExternalUrl(rawUrl);
       const domain = verifiedUrl ? extractCanonicalDomain(verifiedUrl) : null;
-      if (verifiedUrl && domain) {
-        out.push({
-          canonicalDomain: domain,
-          name: data.Heading.trim().slice(0, 80),
-          verifiedUrl,
-          summary: (data.AbstractText || `Fiche en ligne pour ${data.Heading}.`).trim().slice(0, 180),
-          category: 'Web',
-          sourceProvider: 'duckduckgo',
-          status: 'unclaimed',
-        });
-      }
-    }
-    for (const topic of (data.RelatedTopics ?? []).slice(0, 4)) {
-      if (!topic.FirstURL || !topic.Text) continue;
-      const verifiedUrl = sanitizeExternalUrl(topic.FirstURL);
-      const domain = verifiedUrl ? extractCanonicalDomain(verifiedUrl) : null;
-      if (!verifiedUrl || !domain) continue;
+      if (!verifiedUrl || !domain) return;
+      // Ignore noisy internal DuckDuckGo category/search redirect links
+      if (domain === 'duckduckgo.com' || domain.endsWith('.duckduckgo.com')) return;
       out.push({
         canonicalDomain: domain,
-        name: topic.Text.split(' - ')[0].trim().slice(0, 80),
+        name: rawName.trim().slice(0, 80),
         verifiedUrl,
-        summary: topic.Text.trim().slice(0, 180),
+        summary: rawSummary.trim().slice(0, 180),
         category: 'Web',
         sourceProvider: 'duckduckgo',
         status: 'unclaimed',
       });
+    };
+
+    if (data.AbstractURL && data.Heading) {
+      pushIfExternal(data.AbstractURL, data.Heading, data.AbstractText || `Fiche en ligne pour ${data.Heading}.`);
+    }
+    for (const topic of (data.RelatedTopics ?? []).slice(0, 6)) {
+      if (!topic.FirstURL || !topic.Text) continue;
+      pushIfExternal(topic.FirstURL, topic.Text.split(' - ')[0], topic.Text);
     }
     return dedupeByDomain(out).slice(0, 4);
   } catch {
@@ -228,7 +325,8 @@ async function discoverViaDuckDuckGo(query: string): Promise<DiscoveredWebEntity
 /**
  * Provider-agnostic external Web discovery adapter:
  * 1) Uses Gemini Grounding (`gemini-helium` + google_search) when GEMINI_API_KEY is available.
- * 2) Falls back seamlessly to open key-less Web APIs (DuckDuckGo + Wikidata) if Gemini is unset or unavailable.
+ * 2) Falls back seamlessly to 100% free, key-less open Web APIs:
+ *    Wikidata (with official website P856 resolution in FR/EN) + DuckDuckGo (filtered external links).
  * 3) Returns empty list safely if offline (zero fake data).
  */
 export async function discoverWebEntities(rawQuery: string): Promise<WebDiscoveryResult> {
@@ -250,8 +348,10 @@ export async function discoverWebEntities(rawQuery: string): Promise<WebDiscover
     }
   }
 
-  const [ddg, wiki] = await Promise.all([discoverViaDuckDuckGo(query), discoverViaWikidata(query)]);
-  const combined = dedupeByDomain([...ddg, ...wiki]).slice(0, 6);
+  const [wiki, ddg] = await Promise.all([discoverViaWikidata(query), discoverViaDuckDuckGo(query)]);
+  const official = wiki.filter((w) => w.category === 'Site officiel');
+  const otherWiki = wiki.filter((w) => w.category !== 'Site officiel');
+  const combined = dedupeByDomain([...official, ...ddg, ...otherWiki]).slice(0, 6);
   if (combined.length > 0) {
     return { entities: combined, providerUsed: 'open_web', degraded: geminiFailed };
   }

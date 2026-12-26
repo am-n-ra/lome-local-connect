@@ -3316,6 +3316,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   </button>
                 ))}
               </div>
+              <WebSearchResultsSection
+                query={searchCommitted.query || query}
+                onClaimWebEntity={() => setSheet('organizations')}
+              />
             </>
           )}
           {searchLevel !== 'entity' && (<>
@@ -3425,6 +3429,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               );
             })}
           </div>
+          <WebSearchResultsSection
+            query={searchCommitted.query || query}
+            onClaimWebEntity={() => setSheet('organizations')}
+          />
           {/* SEARCH-02 (D-03) — la barre de fraîcheur de la maquette (results L537), dérivée
               de la fenêtre d'expiration des offres : vivante / vieillissante / non confirmée.
               Elle dit ce qui est vrai — jamais un faux « vérifiée » (règle R-F). */}
@@ -3452,10 +3460,6 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <button className="btn ghost sm" type="button" disabled={results.length < 2} title={results.length < 2 ? 'Sélectionnez au moins 2 résultats' : undefined} onClick={() => void openCompare()}>Comparer</button>
             <button className="btn sm" type="button" disabled={results.length === 0} title={results.length === 0 ? 'Aucun résultat à comparer' : undefined} onClick={() => void openBulk()}>Dispo groupée</button>
           </div>
-          <WebSearchResultsSection
-            query={searchCommitted.query || query}
-            onClaimWebEntity={() => setSheet('organizations')}
-          />
           </>)}
         </section>
       )}

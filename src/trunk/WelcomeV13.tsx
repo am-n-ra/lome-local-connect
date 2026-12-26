@@ -32,7 +32,7 @@ const OmniStoryboard3D = lazy(() =>
 
 const APK_DOWNLOAD_URL =
   'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.1/omni-1.0.1.apk';
-const MEDIA_CACHE_VER = '20261226-ai2';
+const MEDIA_CACHE_VER = '20261226-cinema1';
 
 type WelcomeStep = 1 | 2 | 3 | 4 | 5;
 export type WelcomeRole = 'buyer' | 'seller';
@@ -301,17 +301,17 @@ export function WelcomeV13({
                   </div>
                   <div className="guide-card">
                     <div className="inline-row-between">
-                      <div className="eyebrow">{en ? 'Live preview' : 'Démonstration'}</div>
+                      <div className="eyebrow">{en ? 'Live preview' : 'Film cinéma (63 s)'}</div>
                       <button type="button" className="chip" onClick={() => setShowVideo((v) => !v)}>
-                        <Film size={12} /> {showVideo ? (en ? 'Hide video' : 'Masquer') : (en ? 'Play 15s AI film' : 'Aperçu 15 s')}
+                        <Film size={12} /> {showVideo ? (en ? 'Hide video' : 'Masquer') : (en ? 'Watch film (63 s)' : 'Voir le film (63 s)')}
                       </button>
                     </div>
                     {showVideo && (
                       <div className="welcome-video-wrap">
                         <video
-                          key={en ? 'teaser-en' : 'teaser-fr'}
-                          src={en ? `/demo/omni-teaser-15s-en.mp4?v=${MEDIA_CACHE_VER}` : `/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`}
-                          poster={`/demo/omni-teaser-poster.jpg?v=${MEDIA_CACHE_VER}`}
+                          key="cinema-film-63s"
+                          src={`/demo/omni-cinema-film-fr.mp4?v=${MEDIA_CACHE_VER}`}
+                          poster={`/demo/omni-cinema-film-poster.jpg?v=${MEDIA_CACHE_VER}`}
                           controls
                           playsInline
                           preload="metadata"
@@ -319,12 +319,21 @@ export function WelcomeV13({
                         >
                           <track
                             kind="captions"
-                            src={en ? `/demo/omni-teaser-15s.en.vtt?v=${MEDIA_CACHE_VER}` : `/demo/omni-teaser-15s.fr.vtt?v=${MEDIA_CACHE_VER}`}
-                            srcLang={en ? 'en' : 'fr'}
-                            label={en ? 'English' : 'Français'}
+                            src={`/demo/omni-cinema-film-fr.vtt?v=${MEDIA_CACHE_VER}`}
+                            srcLang="fr"
+                            label="Français"
                             default
                           />
                         </video>
+                        <div className="btnrow mt-6">
+                          <a
+                            className="btn ghost sm btn-xs-auto no-decor"
+                            href={`/demo/omni-cinema-film-fr.mp4?v=${MEDIA_CACHE_VER}&download=1`}
+                            download="omni-film-cinema-63s-fr.mp4"
+                          >
+                            <Download size={13} /> {en ? 'Download film (MP4)' : 'Télécharger le film (MP4)'}
+                          </a>
+                        </div>
                       </div>
                     )}
                     <div className="welcome-sim-box">

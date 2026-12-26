@@ -370,6 +370,7 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
   const [playing, setPlaying] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('cinema');
   const [lookMode, setLookMode] = useState<LookMode>('blocking');
+  const [stageMode, setStageMode] = useState<'film' | 'previs'>('film');
   const [tab, setTab] = useState<DossierTab>('veo');
   const [timeSec, setTimeSec] = useState(0);
   const [webglError, setWebglError] = useState(false);
@@ -410,6 +411,17 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       window.setTimeout(() => setCopiedKey(null), 1600);
     }
   }, []);
+
+  const handleDownloadDossier = useCallback(() => {
+    const content = buildFullDossierText(english);
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `omni-storyboard-dossier-${english ? 'en' : 'fr'}.md`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }, [english]);
 
   const handleRecordWebm = useCallback(() => {
     const canvas = canvasRef.current;
@@ -965,95 +977,155 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
   const promptToCopy = english ? activeBeat.veoPromptEn : activeBeat.veoPromptFr;
   const fullDossier = buildFullDossierText(english);
 
+  const cinemaFilmSrc = '/demo/omni-cinema-film-fr.mp4?v=20261226-cinema1';
+  const cinemaPosterSrc = '/demo/omni-cinema-film-poster.jpg?v=20261226-cinema1';
+  const cinemaVttSrc = '/demo/omni-cinema-film-fr.vtt?v=20261226-cinema1';
+
   return (
     <div className="sb3d-wrap" data-testid="omni-storyboard-3d">
       <div className="sb3d-topbar">
         <div>
           <div className="eyebrow">
-            {english ? 'Omni Content One · 3 Acts · 54 s' : 'Omni Content One · 3 Actes · 54 s'}
+            {english ? 'Omni Content One · 3 Acts · 8 Shots' : 'Omni Content One · 3 Actes · 8 Plans'}
           </div>
           <h3>
-            {english ? 'Interactive 8-shot storyboard & dossier' : 'Storyboard 3D interactif (8 plans) & dossier'}
+            {english ? 'Cinema film (63 s) & 3D storyboard' : 'Film cinéma (63 s) & Storyboard 3D'}
           </h3>
         </div>
         <div className="sb3d-toggles">
           <button
             type="button"
-            className={`v25-ws-pill${viewMode === 'cinema' ? ' on' : ''}`}
-            onClick={() => setViewMode('cinema')}
+            className={`v25-ws-pill${stageMode === 'film' ? ' on' : ''}`}
+            onClick={() => setStageMode('film')}
           >
-            <Video size={12} /> {english ? 'Cinema cam' : 'Caméra cinéma'}
+            <Film size={12} /> {english ? 'Cinema film' : 'Film cinéma'}
           </button>
           <button
             type="button"
-            className={`v25-ws-pill${viewMode === 'director' ? ' on' : ''}`}
-            onClick={() => setViewMode('director')}
+            className={`v25-ws-pill${stageMode === 'previs' ? ' on' : ''}`}
+            onClick={() => setStageMode('previs')}
           >
-            <Camera size={12} /> {english ? 'Director view' : 'Vue réalisateur'}
+            <Box size={12} /> {english ? '3D Previs' : 'Previs 3D'}
           </button>
-          <button
-            type="button"
-            className={`v25-ws-pill${lookMode === 'clay' ? ' on' : ''}`}
-            onClick={() => setLookMode((m) => (m === 'blocking' ? 'clay' : 'blocking'))}
-          >
-            {lookMode === 'blocking' ? (english ? 'Color block' : 'Blocking') : english ? 'Clay' : 'Argile'}
-          </button>
+          {stageMode === 'previs' && (
+            <>
+              <button
+                type="button"
+                className={`v25-ws-pill${viewMode === 'cinema' ? ' on' : ''}`}
+                onClick={() => setViewMode('cinema')}
+              >
+                <Video size={12} /> {english ? 'Cinema cam' : 'Caméra cinéma'}
+              </button>
+              <button
+                type="button"
+                className={`v25-ws-pill${viewMode === 'director' ? ' on' : ''}`}
+                onClick={() => setViewMode('director')}
+              >
+                <Camera size={12} /> {english ? 'Director view' : 'Vue réalisateur'}
+              </button>
+              <button
+                type="button"
+                className={`v25-ws-pill${lookMode === 'clay' ? ' on' : ''}`}
+                onClick={() => setLookMode((m) => (m === 'blocking' ? 'clay' : 'blocking'))}
+              >
+                {lookMode === 'blocking' ? (english ? 'Color block' : 'Blocking') : english ? 'Clay' : 'Argile'}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       <div className="sb3d-stage">
-        {webglError ? (
-          <div className="sb3d-fallback">
-            <Film size={24} />
-            <p className="tiny muted">
-              {english
-                ? '3D preview unavailable on this device. The complete production dossier remains ready below.'
-                : 'Prévisualisation 3D indisponible sur cet appareil. Tout le dossier de production reste accessible ci-dessous.'}
+        {stageMode === 'film' && (
+          <video
+            className="sb3d-cinema-video"
+            controls
+            playsInline
+            preload="metadata"
+            poster={cinemaPosterSrc}
+            src={cinemaFilmSrc}
+          >
+            <track
+              kind="captions"
+              src={cinemaVttSrc}
+              srcLang="fr"
+              label="Français"
+              default
+            />
+          </video>
+        )}
+        <div className={stageMode === 'previs' ? '' : 'sb3d-hidden-stage'}>
+          {webglError ? (
+            <div className="sb3d-fallback">
+              <Film size={24} />
+              <p className="tiny muted">
+                {english
+                  ? '3D preview unavailable on this device. The cinema film and production dossier remain ready.'
+                  : 'Prévisualisation 3D indisponible sur cet appareil. Le film cinéma et tout le dossier restent accessibles.'}
+              </p>
+            </div>
+          ) : (
+            <div ref={mountRef} className="sb3d-canvas-host" />
+          )}
+          <div className="sb3d-hud-caption" aria-live="polite">
+            <span className="sb3d-kicker">
+              {english ? activeBeat.actEn : activeBeat.actFr} · {english ? activeBeat.kickerEn : activeBeat.kickerFr} ·{' '}
+              {activeBeat.camera.specLabel}
+            </span>
+            <p className="sb3d-dialogue">
+              <b>{english ? activeBeat.speakerEn : activeBeat.speakerFr} :</b>{' '}
+              {english ? activeBeat.dialogueEn : activeBeat.dialogueFr}
             </p>
           </div>
-        ) : (
-          <div ref={mountRef} className="sb3d-canvas-host" />
-        )}
-        <div className="sb3d-hud-caption" aria-live="polite">
-          <span className="sb3d-kicker">
-            {english ? activeBeat.actEn : activeBeat.actFr} · {english ? activeBeat.kickerEn : activeBeat.kickerFr} ·{' '}
-            {activeBeat.camera.specLabel}
-          </span>
-          <p className="sb3d-dialogue">
-            <b>{english ? activeBeat.speakerEn : activeBeat.speakerFr} :</b>{' '}
-            {english ? activeBeat.dialogueEn : activeBeat.dialogueFr}
-          </p>
         </div>
       </div>
 
       <div className="sb3d-controls">
-        <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => stepBeat(-1)} aria-label="Plan précédent">
-          <SkipBack size={14} />
-        </button>
-        <button type="button" className="btn sm btn-xs-auto" onClick={() => setPlaying((p) => !p)}>
-          {playing ? <Pause size={14} /> : <Play size={14} />}
-          {playing ? (english ? 'Pause' : 'Pause') : english ? 'Play' : 'Lire'}
-        </button>
-        <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => stepBeat(1)} aria-label="Plan suivant">
-          <SkipForward size={14} />
-        </button>
-        <span className="tiny muted tabular sb3d-timer">
-          {timeSec.toFixed(1)} s / {STORYBOARD_TOTAL_SEC.toFixed(0)} s
-        </span>
+        {stageMode === 'previs' && (
+          <>
+            <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => stepBeat(-1)} aria-label="Plan précédent">
+              <SkipBack size={14} />
+            </button>
+            <button type="button" className="btn sm btn-xs-auto" onClick={() => setPlaying((p) => !p)}>
+              {playing ? <Pause size={14} /> : <Play size={14} />}
+              {playing ? (english ? 'Pause' : 'Pause') : english ? 'Play' : 'Lire'}
+            </button>
+            <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => stepBeat(1)} aria-label="Plan suivant">
+              <SkipForward size={14} />
+            </button>
+            <span className="tiny muted tabular sb3d-timer">
+              {timeSec.toFixed(1)} s / {STORYBOARD_TOTAL_SEC.toFixed(0)} s
+            </span>
+            <button
+              type="button"
+              className="btn ghost sm btn-xs-auto"
+              disabled={recording || webglError}
+              onClick={handleRecordWebm}
+            >
+              <Download size={13} />{' '}
+              {recording
+                ? english
+                  ? 'Recording...'
+                  : 'Capture...'
+                : english
+                  ? `Export Shot ${activeBeat.index}`
+                  : `Exporter Plan ${activeBeat.index}`}
+            </button>
+          </>
+        )}
+        <a
+          className="btn ok sm btn-xs-auto no-decor"
+          href={`${cinemaFilmSrc}&download=1`}
+          download="omni-film-cinema-63s-fr.mp4"
+        >
+          <Download size={13} /> {english ? 'Download film (MP4)' : 'Télécharger le film (MP4)'}
+        </a>
         <button
           type="button"
           className="btn ghost sm btn-xs-auto"
-          disabled={recording || webglError}
-          onClick={handleRecordWebm}
+          onClick={handleDownloadDossier}
         >
-          <Download size={13} />{' '}
-          {recording
-            ? english
-              ? 'Recording...'
-              : 'Capture...'
-            : english
-              ? `Export Shot ${activeBeat.index}`
-              : `Exporter Plan ${activeBeat.index}`}
+          <Download size={13} /> {english ? 'Download dossier (.md)' : 'Dossier (.md)'}
         </button>
         <button
           type="button"
@@ -1066,7 +1138,7 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
               ? 'Copied!'
               : 'Copié !'
             : english
-              ? 'Copy full dossier'
+              ? 'Copy all'
               : 'Tout copier'}
         </button>
       </div>

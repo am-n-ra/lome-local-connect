@@ -13,7 +13,7 @@ type LocalizedMedia = {
   downloadName: string;
 };
 
-const MEDIA_CACHE_VER = '20261226-free1';
+const MEDIA_CACHE_VER = '20261226-cinema1';
 
 const VIDEO_TRACKS: Record<DemoTrackId, {
   id: DemoTrackId;
@@ -42,20 +42,20 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
   },
   full: {
     id: 'full',
-    tabFr: 'Film de présentation',
-    tabEn: 'Presentation film',
+    tabFr: 'Film cinéma (63 s)',
+    tabEn: 'Cinema film (63 s)',
     media: {
       fr: {
-        src: `/demo/omni-demo-35s.mp4?v=${MEDIA_CACHE_VER}`,
-        poster: `/demo/omni-demo-poster.jpg?v=${MEDIA_CACHE_VER}`,
-        vtt: `/demo/omni-demo-35s.fr.vtt?v=${MEDIA_CACHE_VER}`,
-        downloadName: 'omni-presentation-fr.mp4',
+        src: `/demo/omni-cinema-film-fr.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-cinema-film-poster.jpg?v=${MEDIA_CACHE_VER}`,
+        vtt: `/demo/omni-cinema-film-fr.vtt?v=${MEDIA_CACHE_VER}`,
+        downloadName: 'omni-film-cinema-63s-fr.mp4',
       },
       en: {
-        src: `/demo/omni-demo-35s-en.mp4?v=${MEDIA_CACHE_VER}`,
-        poster: `/demo/omni-demo-poster.jpg?v=${MEDIA_CACHE_VER}`,
-        vtt: `/demo/omni-demo-35s.en.vtt?v=${MEDIA_CACHE_VER}`,
-        downloadName: 'omni-presentation-en.mp4',
+        src: `/demo/omni-cinema-film-fr.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-cinema-film-poster.jpg?v=${MEDIA_CACHE_VER}`,
+        vtt: `/demo/omni-cinema-film-fr.vtt?v=${MEDIA_CACHE_VER}`,
+        downloadName: 'omni-cinema-film-63s.mp4',
       },
     },
   },
