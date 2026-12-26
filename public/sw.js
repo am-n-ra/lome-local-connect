@@ -6,7 +6,8 @@
 //   (le client hydrate son cache local explicite), jamais du HTML 200 déguisé.
 // - Ressources statiques same-origin (style local du globe, frontières, polices,
 //   images) : stale-while-revalidate pour démarrer instantanément hors ligne.
-const CACHE_NAME = 'omni-shell-v4';
+const LEGACY_CACHE_NAMES = ['omni-shell-v4'];
+const CACHE_NAME = 'omni-shell-v5';
 const APP_SHELL = [
   '/',
   '/offline.html',
@@ -42,7 +43,11 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME && key.startsWith('omni-shell-'))
+            .filter(
+              (key) =>
+                key !== CACHE_NAME &&
+                (key.startsWith('omni-shell-') || LEGACY_CACHE_NAMES.includes(key)),
+            )
             .map((key) => caches.delete(key)),
         ),
       )
@@ -56,6 +61,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   const pathname = url.pathname;
   if (pathname.startsWith('/api/')) return;
+  if (pathname === '/boot-guard.js' || pathname === '/sw.js') return;
   if (pathname.startsWith('/src/') || pathname.startsWith('/@') || pathname.startsWith('/node_modules/')) return;
 
   if (event.request.mode === 'navigate') {
@@ -80,15 +86,14 @@ self.addEventListener('fetch', (event) => {
       caches.match(event.request).then(
         (cached) =>
           cached ||
-          fetch(event.request)
-            .then((response) => {
-              if (response && response.ok) {
-                const copy = response.clone();
-                caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
-              }
-              return response;
-            })
-            .catch(() => caches.match('/offline.html')),
+          fetch(event.request).then((response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (response && response.ok && !contentType.includes('text/html')) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+            }
+            return response;
+          }),
       ),
     );
     return;
@@ -99,13 +104,14 @@ self.addEventListener('fetch', (event) => {
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request)
         .then((response) => {
-          if (response && response.ok) {
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          if (response && response.ok && !contentType.includes('text/html')) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
           }
           return response;
         })
-        .catch(() => cached || caches.match('/'));
+        .catch(() => cached);
       return cached || networkFetch;
     }),
   );

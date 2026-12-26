@@ -38,7 +38,7 @@ function applySecurityHeaders(res: import('node:http').ServerResponse): void {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://player.vimeo.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.linkedin.com; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self';",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://player.vimeo.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.linkedin.com; connect-src 'self' https://tiles.openfreemap.org https://*.openfreemap.org https://fonts.openmaptiles.org https://nominatim.openstreetmap.org https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; base-uri 'self'; form-action 'self';",
     );
   }
 }
@@ -133,10 +133,24 @@ async function start() {
       const requested = url.pathname === '/' ? '/index.html' : url.pathname;
       const safePath = normalize(join(dist, requested));
       const isFile = safePath.startsWith(dist) && existsSync(safePath) && statSync(safePath).isFile();
+      const expectsStaticAsset =
+        url.pathname.startsWith('/assets/') ||
+        url.pathname.startsWith('/demo/') ||
+        url.pathname.startsWith('/boundaries/') ||
+        extname(requested) !== '';
+      if (!isFile && expectsStaticAsset) {
+        res.statusCode = 404;
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.end('Not found');
+        return;
+      }
       const filePath = isFile ? safePath : join(dist, 'index.html');
       res.statusCode = 200;
-      if (url.pathname === '/sw.js') {
-        res.setHeader('Cache-Control', 'no-store, max-age=0');
+      if (url.pathname === '/sw.js' || url.pathname === '/boot-guard.js' || extname(filePath) === '.html') {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      } else if (url.pathname.startsWith('/assets/')) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       }
       res.setHeader('Content-Type', mime[extname(filePath)] ?? 'application/octet-stream');
       createReadStream(filePath).pipe(res);

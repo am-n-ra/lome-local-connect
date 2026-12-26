@@ -194,6 +194,14 @@ function bulkBoundsCenter(bounds: [number, number, number, number] | null): { la
 // geste retour de l'utilisateur ne le ramène pas sur FedaPay.
 const EXT_REDIRECT_KEY = 'omni-ext-redirect-len';
 
+function readSignupIntentSafe(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage?.getItem('omni-signup-intent') : null;
+  } catch {
+    return null;
+  }
+}
+
 export function TrunkAppV13() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   useViewportInsets(stageRef);
@@ -5407,7 +5415,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             } else if (created) {
               // BRANCHES — accueil après CRÉATION (une seule étape, jamais un mur ; S-31).
               setWelcomeName(typeof user.name === 'string' && user.name.trim() !== '' ? user.name.trim() : null);
-              const chosenIntent = typeof window !== 'undefined' ? window.localStorage?.getItem('omni-signup-intent') : null;
+              const chosenIntent = readSignupIntentSafe();
               if (chosenIntent === 'seller') { setRole('seller'); void loadSellerWorkspace(); }
               setSheet('welcome');
             } else {

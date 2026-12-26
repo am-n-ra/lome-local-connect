@@ -7,29 +7,38 @@ import { TrunkAppV13 } from './trunk/TrunkAppV13';
 import './styles.css';
 import './trunk/v3.css';
 
-if ('serviceWorker' in navigator) {
+declare global {
+  interface Window {
+    __omniMounted?: boolean;
+  }
+}
+
+function purgeDevServiceWorkers(): void {
+  if ('serviceWorker' in navigator) {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+      .catch(() => {});
+  }
+  if ('caches' in window) {
+    void caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('omni-shell-')).map((k) => caches.delete(k))))
+      .catch(() => {});
+  }
+}
+
+if (import.meta.env.DEV) {
+  purgeDevServiceWorkers();
+} else if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    if (import.meta.env.DEV) {
-      // Unregister service workers in dev preview so Vite updates never hit stale cached shells.
-      void navigator.serviceWorker
-        .getRegistrations()
-        .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
-        .catch(() => {});
-      if ('caches' in window) {
-        void caches
-          .keys()
-          .then((keys) => Promise.all(keys.filter((k) => k.startsWith('omni-shell-')).map((k) => caches.delete(k))))
-          .catch(() => {});
-      }
-      return;
-    }
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloadedForSw = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || reloadedForSw) return;
       try {
-        if (window.sessionStorage?.getItem('omni-sw-reloaded') === 'v4') return;
-        window.sessionStorage?.setItem('omni-sw-reloaded', 'v4');
+        if (window.sessionStorage?.getItem('omni-sw-reloaded') === 'v5') return;
+        window.sessionStorage?.setItem('omni-sw-reloaded', 'v5');
       } catch {
         // Ignore restricted storage
       }
@@ -45,16 +54,37 @@ if ('serviceWorker' in navigator) {
   }, { once: true });
 }
 
+// Recover once if a lazy chunk fails after a new build deployment.
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  try {
+    if (window.sessionStorage?.getItem('omni-preload-reloaded') === '1') return;
+    window.sessionStorage?.setItem('omni-preload-reloaded', '1');
+  } catch {
+    // Continue to reload once when storage is unavailable.
+  }
+  purgeDevServiceWorkers();
+  window.location.reload();
+});
+
 window.addEventListener('unhandledrejection', (event) => {
   console.error('[omni] unhandled promise rejection', event.reason);
 });
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <AppErrorBoundary>
-      <I18nProvider>
-        <TrunkAppV13 />
-      </I18nProvider>
-    </AppErrorBoundary>
-  </StrictMode>,
-);
+const rootElement = document.getElementById('root');
+if (rootElement) {
+  try {
+    createRoot(rootElement).render(
+      <StrictMode>
+        <AppErrorBoundary>
+          <I18nProvider>
+            <TrunkAppV13 />
+          </I18nProvider>
+        </AppErrorBoundary>
+      </StrictMode>,
+    );
+    window.__omniMounted = true;
+  } catch (error) {
+    console.error('[omni] failed to mount application', error);
+  }
+}

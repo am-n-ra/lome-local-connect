@@ -66,13 +66,21 @@ export function Omni2027App() {
     if (typeof window === 'undefined') return false;
     if (window.location.pathname !== '/') return false;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
-    return window.localStorage.getItem(INTRO_SEEN_KEY) !== '1';
+    try {
+      return window.localStorage.getItem(INTRO_SEEN_KEY) !== '1';
+    } catch {
+      return false;
+    }
   });
 
   const [festiveLevel, setFestiveLevel] = useState<FestiveLevel>(() => {
     if (typeof window === 'undefined') return 'subtle';
-    const saved = window.localStorage.getItem(FESTIVE_KEY);
-    if (saved === 'off' || saved === 'subtle' || saved === 'full') return saved;
+    try {
+      const saved = window.localStorage.getItem(FESTIVE_KEY);
+      if (saved === 'off' || saved === 'subtle' || saved === 'full') return saved;
+    } catch {
+      // ignore
+    }
     return 'full';
   });
 
