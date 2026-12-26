@@ -28,8 +28,8 @@ interface Props {
 }
 
 const APK_DOWNLOAD_URL =
-  'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.1/omni-1.0.1.apk';
-const APK_SHA256 = '4F710C3082BC98108BE95C378CA7CF9FEB8591E0C3295587C9DD937B2C195036';
+  'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.2/omni-1.0.2.apk';
+const APK_SHA256 = '595A2981B62DF7F523DCEE300E50F0646021B26E6D182C1EDF383139F5E940CD';
 
 export function DownloadHub({ onNavigate, onNotify }: Props) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -157,14 +157,14 @@ export function DownloadHub({ onNavigate, onNotify }: Props) {
             </div>
             <h3 className="om-display text-2xl font-semibold text-white">Distribution directe signée</h3>
             <p className="text-sm text-white/75 leading-relaxed">
-              L’APK Android 1.0.1 est signé avec la clé de production SparkaFrika. Téléchargez-le directement
+              L’APK Android 1.0.2 est signé avec la clé de production SparkaFrika. Téléchargez-le directement
               depuis cette carte, vérifiez l’empreinte SHA-256 ci-dessous, puis autorisez l’installation depuis
               le navigateur sur votre téléphone.
             </p>
             <div className="pt-3 border-t border-white/15 space-y-2 text-xs text-white/70">
               <div className="flex justify-between">
                 <span>Canal</span>
-                <span className="om-mono text-white">Omni 1.0.1 · Android</span>
+                <span className="om-mono text-white">Omni 1.0.2 · Android</span>
               </div>
               <div className="flex justify-between">
                 <span>Permissions</span>
@@ -172,7 +172,7 @@ export function DownloadHub({ onNavigate, onNotify }: Props) {
               </div>
               <div className="flex justify-between">
                 <span>Statut du binaire APK</span>
-                <span className="text-white font-semibold">APK signé · v1.0.1 disponible</span>
+                <span className="text-white font-semibold">APK signé · v1.0.2 disponible</span>
               </div>
               <div className="flex justify-between gap-4">
                 <span className="shrink-0">SHA-256</span>
@@ -184,7 +184,7 @@ export function DownloadHub({ onNavigate, onNotify }: Props) {
               className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#0b0e0d] transition-colors hover:bg-[#d4a62a]"
             >
               <Download className="w-5 h-5" aria-hidden="true" />
-              Télécharger l’APK Omni 1.0.1
+              Télécharger l’APK Omni 1.0.2
             </a>
           </div>
 

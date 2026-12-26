@@ -108,10 +108,10 @@ const CLAIM_KINDS: Array<[EvidenceKind, string]> = [
   ['service', 'Preuve de service'],
 ];
 
-// APK Android 1.0.1 — asset de la GitHub Release signée (voir android-1.0.1).
+// APK Android 1.0.2 — asset de la GitHub Release signée (voir android-1.0.2).
 const APK_DOWNLOAD_URL =
-  'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.1/omni-1.0.1.apk';
-const APK_SHA256 = '4F710C3082BC98108BE95C378CA7CF9FEB8591E0C3295587C9DD937B2C195036';
+  'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.2/omni-1.0.2.apk';
+const APK_SHA256 = '595A2981B62DF7F523DCEE300E50F0646021B26E6D182C1EDF383139F5E940CD';
 
 
 function moneyOrQty(stockLoueOmni: number): string {
@@ -4510,11 +4510,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <div className="cardbox mt-8">
                 <div className="label">Application Android (APK)</div>
                 <p className="tiny muted mt-4">
-                  Version 1.0.1 signée, téléchargée directement depuis la release officielle.
+                  Version 1.0.2 signée, téléchargée directement depuis la release officielle.
                   SHA-256 : <span style={{ wordBreak: 'break-all' }}>{APK_SHA256}</span>
                 </p>
                 <div className="btnrow mt-8">
-                  <a className="btn ok sm" style={{ textDecoration: 'none' }} href={APK_DOWNLOAD_URL}><Download size={14} /> Télécharger l’APK Omni 1.0.1</a>
+                  <a className="btn ok sm" style={{ textDecoration: 'none' }} href={APK_DOWNLOAD_URL}><Download size={14} /> Télécharger l’APK Omni 1.0.2</a>
                 </div>
               </div>
             </>
