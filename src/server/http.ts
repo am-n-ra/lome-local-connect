@@ -67,6 +67,7 @@ import {
   type SharedAssetListing,
 } from '../domain/omni-core-rules';
 import { handleV25Api } from './v25-routes';
+import { applyApiCorsHeaders } from './admin-security';
 import { getOrCreateTransactionMeta, isTransactionChatAndContactUnlocked } from './v25-store';
 
 const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
@@ -522,9 +523,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
   const correlationId = crypto.randomUUID();
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    applyApiCorsHeaders(req, res, pathname);
     res.end();
     return true;
   }
@@ -583,9 +582,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
     return true;
   }
   if (!pathname.startsWith('/api/v2/')) return false;
+  applyApiCorsHeaders(req, res, pathname);
   if (await handleV25Api(req, res, pathname, url, correlationId)) return true;
-  res.setHeader('Access-Control-Allow-Origin', process.env.ALLOWED_ORIGIN ?? '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
 
   // IOS-PWA-1: serve Neon Auth same-origin so the session cookie is FIRST-PARTY.
   // WebKit/ITP blocks third-party cookies (auth lives on *.neon.tech), and a

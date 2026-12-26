@@ -79,7 +79,6 @@ export function WelcomeV13({
   const [showVideo, setShowVideo] = useState(false);
   const [showStoryboard, setShowStoryboard] = useState(false);
   const [simSilent, setSimSilent] = useState(false);
-  const [simDiscount, setSimDiscount] = useState(15);
   const [sharing, setSharing] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
 
@@ -125,9 +124,6 @@ export function WelcomeV13({
       setSharing(false);
     }
   };
-
-  const simPriceRef = 10000;
-  const simPriceNet = simPriceRef - Math.floor((simPriceRef * simDiscount) / 100);
 
   return (
     <section
@@ -433,27 +429,19 @@ export function WelcomeV13({
                   <h3>{en ? 'Turn local searches into QR-traced sales.' : 'Transformez les recherches locales en ventes tracées par QR.'}</h3>
                   <p className="tiny muted">
                     {en
-                      ? 'Set your own Omni advantage per offer. Drafts stay private until your place is verified.'
-                      : 'Vous fixez librement votre avantage Omni sur chaque offre. Vos brouillons restent privés jusqu’à la vérification.'}
+                      ? 'Your enterprise QR opens your public entity page with your branches and published offers. Drafts stay private until verified.'
+                      : 'Votre QR d’entreprise ouvre directement votre page d’entité avec vos succursales et vos offres publiées. Vos brouillons restent privés jusqu’à vérification.'}
                   </p>
                 </div>
                 <div className="guide-card">
-                  <div className="inline-row-between">
-                    <label htmlFor="welcome-discount-slider" className="tiny">
-                      {en ? 'Offer advantage' : 'Avantage testé'} : <b>{simDiscount === 100 ? (en ? 'Zero-cost gift (100%)' : 'Don gratuit (100 %)') : `−${simDiscount} %`}</b>
-                    </label>
-                    <b className="tabular">{simPriceNet === 0 ? 'Gratuit' : `${simPriceNet.toLocaleString('fr-FR')} F`}</b>
-                  </div>
-                  <input
-                    id="welcome-discount-slider"
-                    type="range"
-                    min={1}
-                    max={100}
-                    value={simDiscount}
-                    onChange={(e) => setSimDiscount(Number(e.target.value))}
-                    className="welcome-slider mt-4"
-                  />
-                  <div className="welcome-pillar-list mt-6">
+                  <div className="welcome-pillar-list">
+                    <div className="welcome-pillar">
+                      <Store size={14} />
+                      <div>
+                        <b>{en ? 'Entity QR = Instant storefront' : 'QR d’entreprise = Page entité directe'}</b>
+                        <span>{en ? 'Customers scan once to browse your entity, locations, and live stock.' : 'Un scan ouvre votre entité, vos points de vente et vos offres en un geste.'}</span>
+                      </div>
+                    </div>
                     <div className="welcome-pillar">
                       <Check size={14} />
                       <div>
@@ -464,8 +452,8 @@ export function WelcomeV13({
                     <div className="welcome-pillar">
                       <QrCode size={14} />
                       <div>
-                        <b>{en ? 'QR proof on every sale' : 'Preuve QR à chaque transaction'}</b>
-                        <span>{en ? 'Every validated sale strengthens your visibility and unlocks targeted ads.' : 'Chaque vente validée renforce votre visibilité et alimente vos campagnes ciblées.'}</span>
+                        <b>{en ? 'Transaction QR = Verified handover' : 'QR de transaction = Preuve d’échange'}</b>
+                        <span>{en ? 'Every confirmed handover validates stock and strengthens your trust score.' : 'Chaque échange confirmé sécurise la transaction et renforce votre score de confiance.'}</span>
                       </div>
                     </div>
                   </div>

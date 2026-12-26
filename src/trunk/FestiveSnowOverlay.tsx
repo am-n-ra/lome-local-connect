@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 interface FestiveSnowOverlayProps {
   enabled?: boolean;
+  paused?: boolean;
 }
 
 interface CubeFlake {
@@ -43,11 +44,11 @@ function createVoxelGeometry(): THREE.BufferGeometry {
  * Lightweight transparent Three.js overlay rendering drifting 3D voxel snow cubes
  * (matte white, pale emerald, and soft gold). Zero 2D corner snow piles.
  */
-export function FestiveSnowOverlay({ enabled = true }: FestiveSnowOverlayProps) {
+export function FestiveSnowOverlay({ enabled = true, paused = false }: FestiveSnowOverlayProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || paused) return;
     const host = hostRef.current;
     if (!host) return;
 
@@ -273,9 +274,9 @@ export function FestiveSnowOverlay({ enabled = true }: FestiveSnowOverlayProps) 
       renderer.dispose();
       if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
     };
-  }, [enabled]);
+  }, [enabled, paused]);
 
-  if (!enabled) return null;
+  if (!enabled || paused) return null;
 
   return <div ref={hostRef} className="festive-snow-layer" aria-hidden="true" />;
 }

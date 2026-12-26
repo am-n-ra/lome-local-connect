@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Camera, CameraOff, RefreshCw, ScanLine } from 'lucide-react';
+import { Camera, CameraOff, RefreshCw, ScanLine } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { cameraStatusLabel } from '../../lib/camera-scanner';
 import { parseEntityIdFromQr } from '../../trunk/entity-qr';
@@ -153,51 +153,58 @@ export function PublicQrScannerSheet({ target = 'facility', onDetected, onClose 
   }, [state]);
 
   return (
-    <section className="omni-sheet omni-sheet-enter context-sheet" role="dialog" aria-modal="false" aria-label="Scanner un QR" style={{ height: '52%' }}>
-      <div className="sheet-handle" />
-      <div className="sheet-head">
-        <div>
-          <span className="section-kicker">Scanner un QR</span>
-          <h2>Facilité publique</h2>
-        </div>
-        <button type="button" onClick={onClose} aria-label="Fermer"><X size={16} /></button>
-      </div>
-      <div className="maquette-cardbox" style={{ display: 'grid', placeItems: 'center', padding: 12 }}>
+    <div className="qrscan-embedded">
+      <div className="qrscan-stage">
         {state === 'starting' ? (
-          <div style={{ display: 'grid', placeItems: 'center', gap: 8, padding: 14, textAlign: 'center' }}>
+          <div className="qrscan-empty">
             <Camera size={26} aria-hidden="true" />
-            <p className="tiny muted" style={{ fontSize: 10 }}>Prêt à scanner ?</p>
-            <button className="btn sm" type="button" onClick={() => setState('scanning')}><Camera size={14} /> Autoriser et démarrer la caméra</button>
-            <span className="tiny muted" style={{ fontSize: 9 }}>La caméra ne démarre pas toute seule. Vous pouvez aussi saisir le code ci-dessous.</span>
+            <p>Prêt à scanner ?</p>
+            <button className="btn sm" type="button" onClick={() => setState('scanning')}>
+              <Camera size={14} /> Autoriser la caméra
+            </button>
+            <small>La caméra ne démarre pas toute seule. Vous pouvez aussi saisir l’identifiant ci-dessous.</small>
           </div>
         ) : state === 'error' ? (
-          <div style={{ display: 'grid', placeItems: 'center', gap: 8, padding: 14, textAlign: 'center' }}>
+          <div className="qrscan-empty">
             <CameraOff size={26} aria-hidden="true" />
-            <p className="tiny muted" style={{ fontSize: 10 }}>{error}</p>
-            <button className="btn ghost sm" type="button" onClick={() => { setState('starting'); setError(''); }}><RefreshCw size={13} /> Réessayer</button>
+            <small>{error}</small>
+            <button className="btn ghost sm" type="button" onClick={() => { setState('starting'); setError(''); }}>
+              <RefreshCw size={13} /> Réessayer
+            </button>
           </div>
         ) : (
-          <div style={{ width: '100%', maxWidth: 260 }}>
-            <div id={SCANNER_ID} style={{ width: '100%', borderRadius: 14, overflow: 'hidden' }} />
-            <span className="tiny muted" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 6 }}>
+          <div className="qrscan-live">
+            <div id={SCANNER_ID} className="qrscan-reader" />
+            <span className="qrscan-status">
               <Camera size={12} aria-hidden="true" /> {cameraStatusLabel(state === 'scanning' ? 'active' : 'permission_pending')}
             </span>
           </div>
         )}
       </div>
-      <div className="maquette-cardbox" style={{ marginTop: 8 }}>
-        <label className="tiny muted" htmlFor="omni-public-qr-manual" style={{ display: 'block', marginBottom: 4 }}>Saisir le code</label>
-        <div className="row" style={{ gap: 6 }}>
-          <input id="omni-public-qr-manual" value={manual} onChange={(event) => setManual(event.target.value)} placeholder={target === 'entity' ? "ID de l'entité" : 'ID de la facilité'} aria-label={target === 'entity' ? "Code QR entité" : 'Code QR facilité'} style={{ flex: 1, minWidth: 0 }} />
-          <button className="btn sm" type="button" disabled={!decodeRef.current(manual)} onClick={() => { const id = decodeRef.current(manual); if (id) onDetected(id); }}>
-            <ScanLine size={14} /> Ouvrir
-          </button>
-        </div>
+      <div className="qrscan-manual mt-8">
+        <input
+          id="omni-public-qr-manual"
+          type="text"
+          value={manual}
+          onChange={(event) => setManual(event.target.value)}
+          placeholder={target === 'entity' ? 'Lien ou ID de l’entité' : 'ID du lieu'}
+          aria-label={target === 'entity' ? 'Code QR de l’entreprise' : 'Code QR du lieu'}
+        />
+        <button
+          className="btn sm"
+          type="button"
+          disabled={!decodeRef.current(manual)}
+          onClick={() => { const id = decodeRef.current(manual); if (id) onDetected(id); }}
+        >
+          <ScanLine size={14} /> Ouvrir
+        </button>
       </div>
-      <p className="sub" style={{ textAlign: 'center', marginTop: 8, fontSize: 10, color: 'var(--ink-soft)' }}>
-        {target === 'entity' ? 'QR public d’une entité : affiché en boutique, il applique la remise Omni.' : 'QR public : découvrir les offres.'} ≠ QR transaction.
-
+      <p className="qrscan-foot">
+        {target === 'entity'
+          ? 'QR d’entreprise : ouvre directement la page publique de l’entité (identité, succursales et offres) ≠ QR de transaction.'
+          : 'QR public : ouvre la fiche du lieu sur la carte ≠ QR de transaction.'}
       </p>
-    </section>
+      <button type="button" className="sr-only" onClick={onClose}>Fermer</button>
+    </div>
   );
 }

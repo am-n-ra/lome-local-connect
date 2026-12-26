@@ -1,6 +1,7 @@
 import { upload as uploadBlobClient, uploadPresigned as uploadBlobClientPresigned } from '@vercel/blob/client';
 import { raceWithTimeout } from './request-timeout';
 import { localizeApiError } from './api-errors';
+import { publicSwrCache } from './swr-cache';
 import type { AccountCapabilitiesResult, AccountPermissionsResult, AdCampaignCreateResult, AdCampaignListResult, AdminAuditListResult, AdminConsoleResult, ApiResult, BulkPack, ClaimByOsmRefInput, ClaimByOsmRefResult, CreateSellerFacilityResult, CreateTeamResult, FacilityOperationalState, FacilityType, MyTeamInvite, RoleManagementAccount, RoleManagementResult, TeamInviteResult, TeamListResult, TeamMemberResult, TeamInviteAcceptResult, FacilityZoneAssignment, AvailabilityResponseStatus, AvailabilityResponsesResult, AvailabilityResult, BuyerAvailabilityRequestList, BuyerCreditSummary, BulkAvailabilityResult, CancelAvailabilityRequestResult, ClaimDraftResult, ClaimEvidenceItem, ClaimSubmitResult, EvidenceKind, PublicEntity, PublicEntityDetail, ExternalPaymentConfirmationResult, ExternalPaymentDeclarationResult, ExternalPaymentMethod, FacilityBonusPersistenceResult, FacilityBonusStatus, FacilityDetail, FacilityRenewalOptInResult, FacilityRenewalResult, FacilityRenewalStatus, NotificationInboxResult, OperatorRunsResult, PublicFacility, PublicFacilityImportResult, PublicStats, RoutingResult, PurchaseIntentResult, QrTokenIssueResult, QrRevocationResult, QrVerificationResult, DemandSignalsResult, OfferReportMotif, OfferReportCreateResult, OfferReportListResult, OfferReportOutcome, OfferReportDecisionResult, AcquisitionObjectiveListResult, AcquisitionObjectiveCreateResult, AcquisitionObjectiveState, FieldVisitSubjectType, FieldVisitCreateResult, FieldVisitListResult, FieldVisitClaimResult, FieldVisitState, VisitReportSubmitResult, OperatorEntitySideResult, ReviewClaimResult, ReviewOutcome, ReviewQueueResult, SearchChannel, SearchOptions, SellerAvailabilityQueue, SellerCatalogueResult, SellerFacilityAnalytics, SellerVerification, TransactionRatingResult, TransactionMessagesResult, TransactionState, TransactionTransitionResult, WalletOverviewResult, WalletRechargeResult, FacilityProActivationResult, OfferPositionKind, OfferUniquenessKind, OfferHandoverKind, OfferPriceKind, OfferConditionKind, OfferOwnerKind, SellerSlotStandingResult, FacilitySlotPurchaseResult } from './types';
 
 async function parse<T>(response: Response): Promise<ApiResult<T>> {
@@ -313,19 +314,60 @@ export async function correctFacilitySalesCounter(input: { token: string; facili
   return parse(response);
 }
 
+/** Synchronous cache lookup for instant optimistic entity opening. */
+export function peekCachedEntity(id: string): PublicEntityDetail | undefined {
+  const cached = publicSwrCache.getFresh<ApiResult<PublicEntityDetail>>(`entity:${id}`);
+  return cached?.ok && cached.data ? cached.data : undefined;
+}
+
+/** Synchronous cache lookup for instant optimistic facility opening. */
+export function peekCachedFacility(id: string): FacilityDetail | undefined {
+  const cached = publicSwrCache.getFresh<ApiResult<FacilityDetail>>(`facility:${id}`);
+  return cached?.ok && cached.data ? cached.data : undefined;
+}
+
+/** Background prefetch helper (safe to call on hover/focus/QR hint). */
+export function prefetchPublicEntity(id: string): void {
+  if (!id) return;
+  void getPublicEntity(id).catch(() => undefined);
+}
+
+/** Background prefetch helper for facility details. */
+export function prefetchFacilityDetail(id: string): void {
+  if (!id) return;
+  void getFacilityDetail(id).catch(() => undefined);
+}
+
 /** R-E (S-11) — level ENTITY: find an offerer by its identity or digital bio. Public, no account needed. */
 export async function searchPublicEntities(query?: string, channel?: SearchChannel): Promise<ApiResult<PublicEntity[]>> {
   const params = new URLSearchParams();
   if (query?.trim()) params.set('q', query.trim());
   if (channel && channel !== 'all') params.set('channel', channel);
-  const response = await fetchWithRecovery(`/api/v2/public/entities?${params.toString()}`, { headers: { Accept: 'application/json' } });
-  return parse(response);
+  const qs = params.toString();
+  const key = `entities:${qs}`;
+  return publicSwrCache.fetch(
+    key,
+    async () => {
+      const response = await fetchWithRecovery(`/api/v2/public/entities?${qs}`, { headers: { Accept: 'application/json' } });
+      return parse<PublicEntity[]>(response);
+    },
+    { freshMs: 25_000, maxAgeMs: 180_000 },
+    (r) => r.ok,
+  );
 }
 
 /** R-E (S-11) — the entity's public page (identity + its published offers). Never carries contact. */
 export async function getPublicEntity(id: string): Promise<ApiResult<PublicEntityDetail>> {
-  const response = await fetchWithRecovery(`/api/v2/public/entities/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } });
-  return parse(response);
+  const key = `entity:${id}`;
+  return publicSwrCache.fetch(
+    key,
+    async () => {
+      const response = await fetchWithRecovery(`/api/v2/public/entities/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } });
+      return parse<PublicEntityDetail>(response);
+    },
+    { freshMs: 45_000, maxAgeMs: 300_000 },
+    (r) => r.ok,
+  );
 }
 
 export async function listPublicFacilities(bounds?: [number, number, number, number], query?: string, options?: SearchOptions): Promise<ApiResult<PublicFacility[]>> {
@@ -344,20 +386,44 @@ export async function listPublicFacilities(bounds?: [number, number, number, num
   if (typeof options?.rayonKm === 'number') params.set('rayon_km', String(options.rayonKm));
   if (options?.operationalState) params.set('operational_state', options.operationalState);
   if (options?.channel && options.channel !== 'all') params.set('channel', options.channel);
-  const response = await fetchWithRecovery(`/api/v2/public/facilities?${params.toString()}`, { headers: { Accept: 'application/json' } });
-  return parse<PublicFacility[]>(response);
+  const qs = params.toString();
+  const key = `facilities:${qs}`;
+  return publicSwrCache.fetch(
+    key,
+    async () => {
+      const response = await fetchWithRecovery(`/api/v2/public/facilities?${qs}`, { headers: { Accept: 'application/json' } });
+      return parse<PublicFacility[]>(response);
+    },
+    { freshMs: 20_000, maxAgeMs: 180_000 },
+    (r) => r.ok,
+  );
 }
 
 export async function getFacilityDetail(id: string): Promise<ApiResult<FacilityDetail>> {
-  const response = await fetchWithRecovery(`/api/v2/facilities/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } });
-  return parse<FacilityDetail>(response);
+  const key = `facility:${id}`;
+  return publicSwrCache.fetch(
+    key,
+    async () => {
+      const response = await fetchWithRecovery(`/api/v2/facilities/${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } });
+      return parse<FacilityDetail>(response);
+    },
+    { freshMs: 30_000, maxAgeMs: 240_000 },
+    (r) => r.ok,
+  );
 }
 
 /** X5 — compte public honnête (facilités visibles, offres publiées) pour la
  *  preuve sociale de l'onboarding. Lecture publique, sans session. */
 export async function getPublicStats(): Promise<ApiResult<PublicStats>> {
-  const response = await fetchWithRecovery('/api/v2/public/stats', { headers: { Accept: 'application/json' } });
-  return parse<PublicStats>(response);
+  return publicSwrCache.fetch(
+    'stats:public',
+    async () => {
+      const response = await fetchWithRecovery('/api/v2/public/stats', { headers: { Accept: 'application/json' } });
+      return parse<PublicStats>(response);
+    },
+    { freshMs: 60_000, maxAgeMs: 600_000 },
+    (r) => r.ok,
+  );
 }
 
 /** Ask the server for a real road itinerary. The provider is never called from

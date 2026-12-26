@@ -15,7 +15,7 @@ import {
   addFavorite, removeFavorite, listFavorites, activateBuyerPro, setBuyerProRenewalOptIn, renewBuyerPro, purchaseBulkPack,
   listOpenTransactions, getTransaction, getNotificationInbox, markNotificationSeen, getClaimRequest,
   listMyTeamInvites, acceptTeamInvite,
-  searchPublicEntities, getPublicEntity, createOfferReport,
+  searchPublicEntities, getPublicEntity, peekCachedEntity, peekCachedFacility, createOfferReport,
   listVisitQueue, claimVisit, submitVisitReport, reprogramVisit, uploadVisitEvidence,
   getWebPushKey, getWebPushStatus, subscribeWebPush, revokeWebPush,
   deleteAccount, runMultimodalSearch, getSharedAssetListings, submitSharedAssetReclaim,
@@ -25,7 +25,7 @@ import { useSheetDrag } from './use-sheet-drag';
 import { NAV_STATE_STORAGE_KEY, parseNavState, serializeNavState, type NavSurfaceState } from './nav-state';
 import { backDestination, shouldInterceptBack, shouldSkipExternalRedirect } from './back-guard';
 import { Skeleton, SkeletonDetail } from './Skeleton';
-import { TransactionRoom } from './TransactionRoom';
+const TransactionRoom = lazy(() => import('./TransactionRoom').then((m) => ({ default: m.TransactionRoom })));
 import { cartProductsFor, cartProductCount, clearFacilityCart, parseCarts, pruneCart, serializeCarts, toggleCartProduct, FACILITY_CARTS_STORAGE_KEY, type FacilityCarts } from './facility-cart';
 import type {
   AvailabilityResponseStatus, AvailabilityResponsesResult, BulkPack, BuyerAvailabilityRequestSummary, BuyerCreditSummary, ClaimDraftResult, ClaimEvidenceItem, ClosedTransactionSummary, EvidenceKind,
@@ -35,9 +35,9 @@ import type { NotificationTarget } from './notification-center';
 import { relativeAge, transactionStateLabel } from './transaction-time';
 import { viewportMovedSignificantly, isUsableViewportBounds } from './viewport-bounds';
 import { resolveTilePlace, type ResolvedTilePlace, type TileTapPoint } from './tile-place-resolve';
-import { TransactionReceiptV13 } from './TransactionReceiptV13';
+const TransactionReceiptV13 = lazy(() => import('./TransactionReceiptV13').then((m) => ({ default: m.TransactionReceiptV13 })));
 import { compareQuotaFor, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO, FREE_OFFER_LIMIT } from '../domain/invariants';
-import { NotificationCenterV13 } from './NotificationCenterV13';
+const NotificationCenterV13 = lazy(() => import('./NotificationCenterV13').then((m) => ({ default: m.NotificationCenterV13 })));
 import { RecoveryCartRow, RecoverySearchRow, RecoveryTxnsRow } from './RecoveryV13';
 import { sessionUserFromAuthResult, type SessionUser } from './auth-session';
 import { detectInstallPlatform, installBannerActionFor, installStateFor, installStepsFor, isStandalone, shouldOfferInstall, shouldShowInstallBanner, type InstallStep } from './pwa-install';
@@ -47,19 +47,19 @@ import { useViewportInsets } from '../hooks/use-viewport-insets';
 import { useOnlineStatus } from './useOnlineStatus';
 import { formatCacheAge, loadCachedFacilities, loadCachedFavorites, loadCachedSearch, saveCachedFacilities, saveCachedFavorites, saveCachedSearch } from './offline-cache';
 import { TrunkMap } from './TrunkMap';
-import { BuyerFlowV13 } from './BuyerFlowV13';
-import { SellerV13 } from './SellerV13';
-import { SellerReplyV13 } from './SellerReplyV13';
-import { SellerFreshnessV13 } from './SellerFreshnessV13';
-import { SellerVerificationV13 } from './SellerVerificationV13';
-import { OperatorEntitySideV13 } from './OperatorEntitySideV13';
-import { ProductCatalogueV13 } from './ProductCatalogueV13';
-import { StockEventLedgerV13 } from './StockEventLedgerV13';
-import { CompanyV13 } from './CompanyV13';
+const BuyerFlowV13 = lazy(() => import('./BuyerFlowV13').then((m) => ({ default: m.BuyerFlowV13 })));
+const SellerV13 = lazy(() => import('./SellerV13').then((m) => ({ default: m.SellerV13 })));
+const SellerReplyV13 = lazy(() => import('./SellerReplyV13').then((m) => ({ default: m.SellerReplyV13 })));
+const SellerFreshnessV13 = lazy(() => import('./SellerFreshnessV13').then((m) => ({ default: m.SellerFreshnessV13 })));
+const SellerVerificationV13 = lazy(() => import('./SellerVerificationV13').then((m) => ({ default: m.SellerVerificationV13 })));
+const OperatorEntitySideV13 = lazy(() => import('./OperatorEntitySideV13').then((m) => ({ default: m.OperatorEntitySideV13 })));
+const ProductCatalogueV13 = lazy(() => import('./ProductCatalogueV13').then((m) => ({ default: m.ProductCatalogueV13 })));
+const StockEventLedgerV13 = lazy(() => import('./StockEventLedgerV13').then((m) => ({ default: m.StockEventLedgerV13 })));
+const CompanyV13 = lazy(() => import('./CompanyV13').then((m) => ({ default: m.CompanyV13 })));
 import { EntityMediaEmbed } from './EntityMediaEmbed';
 import { ENTITY_ARCHETYPE_LABEL, formatOpeningHoursSummary, sanitizeExternalUrl } from '../domain/entity-media';
 import type { LegalSectionId } from './LegalSheetV13';
-import { AuthSheetV13 } from './AuthSheetV13';
+const AuthSheetV13 = lazy(() => import('./AuthSheetV13').then((m) => ({ default: m.AuthSheetV13 })));
 const AdminV13 = lazy(() => import('./AdminV13').then((m) => ({ default: m.AdminV13 })));
 const PublicQrScannerSheet = lazy(() => import('../components/ui/PublicQrScannerSheet').then((m) => ({ default: m.PublicQrScannerSheet })));
 const SellerQrScannerSheet = lazy(() => import('./SellerQrScannerSheet').then((m) => ({ default: m.SellerQrScannerSheet })));
@@ -67,7 +67,7 @@ const LegalSheetV13 = lazy(() => import('./LegalSheetV13').then((m) => ({ defaul
 const DemoShowcaseSheet = lazy(() => import('./DemoShowcaseSheet').then((m) => ({ default: m.DemoShowcaseSheet })));
 const OmniChristmasCanvas = lazy(() => import('../omni2027/OmniChristmasCanvas').then((m) => ({ default: m.OmniChristmasCanvas })));
 import { FestiveHomeCard } from './FestiveHomeCard';
-import { WelcomeV13 } from './WelcomeV13';
+const WelcomeV13 = lazy(() => import('./WelcomeV13').then((m) => ({ default: m.WelcomeV13 })));
 import { HowItWorksBody } from './HowItWorksV13';
 import { MapSpotlightV13, MAP_SPOTLIGHT_STORAGE_KEY } from './MapSpotlightV13';
 import { PlansCompareV13 } from './PlansCompareV13';
@@ -93,7 +93,7 @@ import { FestiveOmniLogo, SheetSnowStrip } from './FestiveDecor';
 import { BoostShowcaseCard } from './BoostShowcaseCard';
 import { FestiveSnowOverlay } from './FestiveSnowOverlay';
 import { QrErrorBoundary } from './QrErrorBoundary';
-import { OrganizationV13 } from './OrganizationV13';
+const OrganizationV13 = lazy(() => import('./OrganizationV13').then((m) => ({ default: m.OrganizationV13 })));
 import { ClaimOrgPicker } from './ClaimOrgPicker';
 import { AdPreferencesProPlusCard } from './AdPreferencesProPlusCard';
 import { WebSearchResultsSection } from './WebSearchResultsSection';
@@ -296,9 +296,8 @@ export function TrunkAppV13() {
   const [facilityLoading, setFacilityLoading] = useState(false);
   const [qrError, setQrError] = useState<string | null>(null);
   const [qrScanKey, setQrScanKey] = useState(0);
-  const [qrManualCode, setQrManualCode] = useState('');
-  // S1b: which public QR the 'qr' sheet targets — the historic facility one, or the in-store entity one.
-  const [qrTarget, setQrTarget] = useState<'facility' | 'entity'>('facility');
+  // S1b: enterprise QR targets the public entity page by default (branches & offers).
+  const [qrTarget, setQrTarget] = useState<'facility' | 'entity'>('entity');
   const [qrGuide3dOpen, setQrGuide3dOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>('none');
   const [leftContext, setLeftContext] = useState<'none' | 'results' | 'facility'>('none');
@@ -1154,8 +1153,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     // on note qu'il a ouvert une fiche pendant la révélation pour que sa fin ne le
     // ramène pas aux résultats (bug « le clic ne fait rien » sur poste lent).
     openedDuringRevealRef.current = true;
+    const cachedDetail = peekCachedFacility(facility.id);
     setSelectedId(facility.id);
-    setSelectedFacility(null);
+    setSelectedFacility(cachedDetail ?? null);
     // Défilement contextuel bidirectionnel (v1.3 §4.4): un tap marker pendant
     // une session résultats fait aussi défiler la grille vers la carte correspondante.
 
@@ -1164,11 +1164,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     setSharedListings(null);
     setSharedReclaimNote('');
     setSharedReclaimMsg(null);
-    setFacilityLoading(true);
+    setFacilityLoading(!cachedDetail);
     setSheet('facility');
     try {
       const detail = await getFacilityDetail(facility.id);
-      const resolved = detail.ok && detail.data ? detail.data : null;
+      const resolved = detail.ok && detail.data ? detail.data : cachedDetail ?? null;
       setSelectedFacility(resolved);
       if (resolved) {
         setCarts((current) => {
@@ -1184,7 +1184,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           .catch(() => { /* best effort */ });
       }
     } catch {
-      setSelectedFacility(null);
+      if (!cachedDetail) setSelectedFacility(null);
     } finally {
       setFacilityLoading(false);
     }
@@ -2540,7 +2540,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     // back arrow like the maquette's `backItem`. Resting screens (map, search, menu, buyer
     // home, onboarding) get none — a back arrow there would point nowhere. The locked
     // transaction flow never offers a live back at all (its own dock below, FF-1 `Quitter`).
-    const destination = sheet !== 'none' && sheet !== 'search' && sheet !== 'qr' && sheet !== 'menu' && sheet !== 'home' && sheet !== 'auth' && !homeLike;
+    const destination = sheet !== 'none' && sheet !== 'search' && sheet !== 'qr' && sheet !== 'seller-qr' && sheet !== 'menu' && sheet !== 'home' && sheet !== 'auth' && !homeLike;
     if (destination) return [
       { icon: 'back', label: 'Retour', target: 'back', center: false, active: false },
       isOperator
@@ -2552,27 +2552,36 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       { icon: 'search', label: 'Recherche', target: 'search', center: false, active: false },
       { icon: 'home', label: 'Carte', target: 'none', center: true, active: false },
     ];
+    // Contextual Back morphing: when Search or QR is open, the active dock icon
+    // itself morphs into Back so the user can always return in one tap.
+    const searchSlot: DockItem = sheet === 'search'
+      ? { icon: 'back', label: 'Retour', target: 'back', center: false, active: true }
+      : { icon: 'search', label: 'Recherche', target: 'search', center: false, active: false };
+    const qrSlot: DockItem = sheet === 'qr'
+      ? { icon: 'back', label: 'Retour', target: 'back', center: true, active: true }
+      : { icon: 'qr', label: 'Scanner une entreprise', target: 'qr', center: true, active: false };
     // DOCK-02 — l'opérateur terrain a son propre dock (Tournée), distinct de l'admin.
     if (isOperator) return [
-      { icon: 'search', label: 'Recherche', target: 'search', center: false, active: false },
+      searchSlot,
       { icon: 'pin', label: 'Tournée', target: 'tour', center: true, active: currentSheet === 'tour' },
       { icon: 'menu', label: 'Menu', target: 'menu', center: false, active: false },
     ];
     if (team) return [
-      { icon: 'search', label: 'Recherche', target: 'search', center: false, active: false },
+      searchSlot,
       { icon: 'check', label: 'À valider', target: 'admin', center: true, active: currentSheet === 'admin' },
       { icon: 'menu', label: 'Menu', target: 'menu', center: false, active: false },
     ];
-    // DOCK-04 — le dock vendeur suit la maquette : Mon espace (dashboard) / Scanner le
-    // code d'un acheteur (vérification QR) / Menu. Avant : Recherche / Stock / Menu.
+    // DOCK-04 — le dock vendeur suit la maquette : Mon espace / Scanner QR transaction / Menu.
     if (role === 'seller') return [
       { icon: 'shop', label: 'Mon espace', target: 'seller', center: false, active: currentSheet === 'seller' },
-      { icon: 'qr', label: "Scanner le code d'un acheteur", target: 'seller-qr', center: true, active: currentSheet === 'seller-qr' },
+      currentSheet === 'seller-qr'
+        ? { icon: 'back', label: 'Retour', target: 'seller', center: true, active: true }
+        : { icon: 'qr', label: 'Scanner le code de transaction', target: 'seller-qr', center: true, active: false },
       { icon: 'menu', label: 'Menu', target: 'menu', center: false, active: false },
     ];
     return [
-      { icon: 'search', label: 'Recherche', target: 'search', center: false, active: sheet === 'search' },
-      { icon: 'qr', label: 'Scanner une entité', target: 'qr', center: true, active: sheet === 'qr' },
+      searchSlot,
+      qrSlot,
       { icon: 'menu', label: 'Menu', target: 'menu', center: false, active: false },
     ];
   }, [role, sheet, desktop]);
@@ -2593,6 +2602,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
 
   const handleDock = useCallback((target: Sheet | 'back') => {
     if (target === 'back') {
+      if (sheet === 'search') { setSheet(results.length ? 'results' : 'none'); return; }
+      if (sheet === 'qr') { setQrError(null); setSheet('none'); return; }
       if (sheet === 'bulk' || sheet === 'compare') { setSheet('results'); return; }
       if (sheet === 'entity') { setSheet('results'); return; }
       if (sheet === 'facility') { setSheet(results.length ? 'results' : 'none'); return; }
@@ -2601,7 +2612,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       if (sheet === 'receipt') { setSheet('home'); return; }
       if (sheet === 'notifs') { setSheet('menu'); return; }
       if (sheet === 'recovery') { setSheet('home'); return; }
-      if (sheet === 'account' || sheet === 'wallet' || sheet === 'plans' || sheet === 'saved' || sheet === 'auth' || sheet === 'install' || sheet === 'legal' || sheet === 'demo') { setSheet('menu'); return; }
+      if (sheet === 'account' || sheet === 'wallet' || sheet === 'plans' || sheet === 'saved' || sheet === 'auth' || sheet === 'install' || sheet === 'legal' || sheet === 'demo' || sheet === 'organizations') { setSheet('menu'); return; }
       if (sheet === 'products' || sheet === 'stockevent' || sheet === 'company' || sheet === 'seller-reply' || sheet === 'freshness' || sheet === 'verification') { setSheet('seller'); return; }
       if (sheet === 'op-side') { setOpSideVisitId(null); setSheet('tour'); return; }
       setSheet('none');
@@ -2801,15 +2812,22 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     }
   }, [searchChannel]);
 
-  /** R-E (S-11) — the entity's public page (identity + its published offers). No contact (E-2). */
+  /** R-E (S-11) — the entity's public page (identity + its published offers). Opens optimistically from cache. */
   const openEntity = useCallback(async (id: string) => {
-    setEntityLoading(true);
+    const cached = peekCachedEntity(id);
+    if (cached) {
+      setSelectedEntity(cached);
+      setSheet('entity');
+      setEntityLoading(false);
+    } else {
+      setEntityLoading(true);
+    }
     try {
       const result = await getPublicEntity(id);
       if (result.ok && result.data) { setSelectedEntity(result.data); setSheet('entity'); }
-      else setError(result.error?.message ?? 'La page de cette entité est indisponible.');
+      else if (!cached) setError(result.error?.message ?? 'La page de cette entité est indisponible.');
     } catch {
-      setError('Réseau indisponible. Réessayez.');
+      if (!cached) setError('Réseau indisponible. Réessayez.');
     } finally {
       setEntityLoading(false);
     }
@@ -2937,8 +2955,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
         )}
       </section>
-      <FestiveSnowOverlay enabled={snowEnabled} />
-      {role === 'buyer' && (sheet === 'none' || sheet === 'search') && !spotlightOpen && (
+      <FestiveSnowOverlay enabled={snowEnabled} paused={sheet === 'welcome' || sheet === 'demo' || sheet === 'auth' || sheet === 'room' || sheet === 'admin'} />
+      {role === 'buyer' && (sheet === 'none' || (desktop && sheet === 'search')) && !spotlightOpen && (
         <FestiveHomeCard desktop={desktop} onOpenVideo={() => setSheet('demo')} />
       )}
       {mapState === 'error' && <div className="map-legend" role="alert"><span>{error}</span></div>}
@@ -3014,9 +3032,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           siblings (2 then 3, same rect, duplicate a11y landmarks). A stable dock just
           reconciles its buttons (`key={item.icon}`); measured 1 node across all paths. */}
       <div className="navpill" role="navigation" aria-label="Actions principales" data-spot="dock">
-        {dockItems.map((item) => (
+        {dockItems.map((item, idx) => (
           <button
-            key={item.icon}
+            key={item.icon === 'back' ? `back-${idx}` : `${item.center ? 'c' : 's'}-${item.icon}`}
             type="button"
             ref={(btn: HTMLButtonElement | null) => { handleDockMorph(btn); }}
             className={`
@@ -3461,7 +3479,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <b className="tiny">Vérification exacte avant déplacement</b>
                 <span className="ai-ready-pill">Suivi Pro compatible IA</span>
               </div>
-              <p className="avail-honest-copy">Une réponse ancienne ne garantit pas la quantité exacte à la seconde près. Lancez une confirmation directe (ou groupée) pour verrouiller votre besoin et profiter des remises comptoir Omni.</p>
+              <p className="avail-honest-copy">Une réponse ancienne ne garantit pas la quantité exacte à la seconde près. Lancez une confirmation directe (ou groupée) pour vérifier la disponibilité et verrouiller votre échange via Omni.</p>
             </div>
           )}
           {shouldRenderAdSlot({ surface: 'results', isProSubscriber: buyerProStatus?.plan === 'pro_active', isOnline }) && (
@@ -3614,7 +3632,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div><div className="eyebrow">Comparateur</div><h1>Commerces à comparer</h1></div>
           </div>
           <div className="sortbar">
-            {([['match', 'Meilleur match'], ['distance', 'Plus proche'], ['price', 'Prix le plus bas'], ['remise', 'Remise Omni']] as const).map(([key, label]) => (
+            {([['match', 'Meilleur match'], ['distance', 'Plus proche'], ['price', 'Prix le plus bas'], ['remise', 'Meilleur écart']] as const).map(([key, label]) => (
               <button key={key} type="button" className={`sortchip${compareSort === key ? ' active' : ''}`} onClick={() => setCompareSort(key)}>{label}</button>
             ))}
           </div>
@@ -3652,27 +3670,15 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <SheetSnowStrip />
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Scanner un QR Omni</div><h1>{qrTarget === 'entity' ? 'QR du lieu' : 'QR du lieu sur la carte'}</h1></div>
-            <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
+            <div><div className="eyebrow">Accès direct à une entité</div><h1>{qrTarget === 'entity' ? 'QR de l’entreprise' : 'QR du lieu sur la carte'}</h1></div>
+            <button type="button" className="sheet-close" onClick={() => setSheet('none')} aria-label="Fermer"><X size={15} /></button>
           </div>
           {qrError && <p className="sheet-alert" role="alert">{qrError}</p>}
-          <QrErrorBoundary onClose={() => setSheet('menu')} title="Scanner QR du lieu">
+          <QrErrorBoundary onClose={() => setSheet('none')} title="Scanner QR de l’entreprise">
             <Suspense fallback={<SkeletonDetail />}>
-              <PublicQrScannerSheet key={`${qrTarget}-${qrScanKey}`} target={qrTarget} onDetected={(id: string) => void (qrTarget === 'entity' ? handleEntityQrDetected(id) : handleQrDetected(id))} onClose={() => setSheet('menu')} />
+              <PublicQrScannerSheet key={`${qrTarget}-${qrScanKey}`} target={qrTarget} onDetected={(id: string) => void (qrTarget === 'entity' ? handleEntityQrDetected(id) : handleQrDetected(id))} onClose={() => setSheet('none')} />
             </Suspense>
           </QrErrorBoundary>
-          <label className="tiny muted block mt-10">Caméra indisponible ? Saisissez le code</label>
-          <div className="qrscan-manual">
-            <input type="text" value={qrManualCode} maxLength={200} onChange={(event) => setQrManualCode(event.currentTarget.value)} placeholder="Code du QR" aria-label="Code du QR" />
-            <button
-              className="btn sm"
-              type="button"
-              disabled={qrManualCode.trim().length === 0}
-              onClick={() => { const code = qrManualCode.trim(); setQrManualCode(''); void (qrTarget === 'entity' ? handleEntityQrDetected(code) : handleQrDetected(code)); }}
-            >
-              Saisir le code
-            </button>
-          </div>
           <div className="qr-dual-explainer mt-10">
             <button
               type="button"
@@ -3681,7 +3687,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               aria-expanded={qrGuide3dOpen}
             >
               <QrCode size={14} aria-hidden="true" />
-              <span>{qrGuide3dOpen ? 'Masquer la vue 3D des 2 QR' : 'Voir en 3D la différence entre les 2 QR'}</span>
+              <span>{qrGuide3dOpen ? 'Masquer la vue 3D des 2 QR' : 'Différence : QR d’entreprise vs QR de transaction'}</span>
             </button>
             {qrGuide3dOpen && (
               <div className="qr-3d-stage mt-8">
@@ -3848,10 +3854,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                         return (
                           <div className="editorial-banner mt-6" data-testid="facility-benefit">
                             <div className="editorial-banner-head">
-                              <span className="editorial-banner-title">Remise avec votre code Omni</span>
+                              <span className="editorial-banner-title">Offres vérifiées sur ce lieu</span>
                               <span className="gold-pill-badge">{facBenefit}</span>
                             </div>
-                            <p className="tiny muted">Sélectionnez un article ci-dessous pour vérifier le stock et réserver votre remise, en retrait ou en livraison.</p>
+                            <p className="tiny muted">Sélectionnez un article ci-dessous pour vérifier le stock réel en retrait ou en livraison.</p>
                           </div>
                         );
                       })()}
@@ -3955,7 +3961,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               {selectedFacility.products.length === 0 && selectedFacility.trust !== 'unclaimed' && (
                 <div className="cardbox mt-8">
                   <p className="sub">Aucune offre publiée ici pour l’instant.</p>
-                  <p className="tiny muted">Dès que le commerce ajoutera ses articles avec leur remise Omni, ils apparaîtront immédiatement dans les recherches.</p>
+                  <p className="tiny muted">Dès que l’entité publiera ses articles disponibles, ils apparaîtront immédiatement dans les recherches.</p>
                 </div>
               )}
               {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label mt-8">{highlightedProductId ? 'Autres offres de ce lieu' : (buyerControlsVisible ? 'Sélectionnez les articles à vérifier ensemble ici' : 'Offres publiées par ce lieu')}</div>}
@@ -4013,7 +4019,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   {facProductSel.length > 0 && (
                     <button className="btn ghost sm mt-7" type="button" onClick={() => setCarts((current) => clearFacilityCart(current, selectedFacility.id))}>Vider la sélection</button>
                   )}
-                  <p className="tiny muted text-center mt-6">{facProductSel.length === 0 ? 'Touchez un article ci-dessus pour vérifier son stock.' : 'Contact, itinéraire et code de remise débloqués dès confirmation.'}</p>
+                  <p className="tiny muted text-center mt-6">{facProductSel.length === 0 ? 'Touchez un article ci-dessus pour vérifier son stock.' : 'Contact, itinéraire et preuve QR débloqués dès confirmation.'}</p>
                 </div>
               )}
               {buyerControlsVisible && selectedFacility.latitude != null && selectedFacility.longitude != null && (
@@ -4133,7 +4139,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <span className="editorial-banner-title">Vos avantages Omni ici</span>
                   <span className="holiday-pill-badge">{benefit}</span>
                 </div>
-                <p className="tiny muted">Commandez avec votre code Omni pour réserver l’article et profiter de la remise, en retrait ou en livraison.</p>
+                <p className="tiny muted">Lancez une vérification directe pour confirmer la disponibilité et sécuriser votre échange par QR, en retrait ou en livraison.</p>
               </div>
             );
           })()}
@@ -4183,19 +4189,29 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'seller' && (
-        <SellerV13 onClose={() => setSheet('menu')} onProducts={() => setSheet('products')} onCompany={() => setSheet('company')} onReply={() => setSheet('seller-reply')} onFreshness={() => setSheet('freshness')} onVerification={() => setSheet('verification')} onScan={() => setSheet('seller-qr')} onMap={() => { setSelectedId(null); setSheet('none'); }} onClaim={(facility) => { void startClaim(facility); }} onClaimExisting={(facilityId) => void openExistingForClaim(facilityId)} onOpenTransaction={(transaction) => void openRoom(transaction)} startInCreate={sellerCreateIntent} onConsumeCreateIntent={() => setSellerCreateIntent(false)} catalogue={sellerCatalogue} queue={sellerQueue} publicFacilities={facilities} ownedIds={ownedFacilityIds} selectedFacilityId={selectedSellerFacilityId} onSelectFacility={setSelectedSellerFacilityId} onEngagement={maybePromptPush} onRefresh={loadSellerWorkspace} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <SellerV13 onClose={() => setSheet('menu')} onProducts={() => setSheet('products')} onCompany={() => setSheet('company')} onReply={() => setSheet('seller-reply')} onFreshness={() => setSheet('freshness')} onVerification={() => setSheet('verification')} onScan={() => setSheet('seller-qr')} onMap={() => { setSelectedId(null); setSheet('none'); }} onClaim={(facility) => { void startClaim(facility); }} onClaimExisting={(facilityId) => void openExistingForClaim(facilityId)} onOpenTransaction={(transaction) => void openRoom(transaction)} startInCreate={sellerCreateIntent} onConsumeCreateIntent={() => setSellerCreateIntent(false)} catalogue={sellerCatalogue} queue={sellerQueue} publicFacilities={facilities} ownedIds={ownedFacilityIds} selectedFacilityId={selectedSellerFacilityId} onSelectFacility={setSelectedSellerFacilityId} onEngagement={maybePromptPush} onRefresh={loadSellerWorkspace} />
+        </Suspense>
       )}
       {sheet === 'seller-reply' && (
-        <SellerReplyV13 onClose={() => setSheet('seller')} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <SellerReplyV13 onClose={() => setSheet('seller')} />
+        </Suspense>
       )}
       {sheet === 'freshness' && (
-        <SellerFreshnessV13 onClose={() => setSheet('seller')} selectedFacilityId={selectedSellerFacilityId} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <SellerFreshnessV13 onClose={() => setSheet('seller')} selectedFacilityId={selectedSellerFacilityId} />
+        </Suspense>
       )}
       {sheet === 'verification' && (
-        <SellerVerificationV13 onClose={() => setSheet('seller')} selectedFacilityId={selectedSellerFacilityId} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <SellerVerificationV13 onClose={() => setSheet('seller')} selectedFacilityId={selectedSellerFacilityId} />
+        </Suspense>
       )}
       {sheet === 'op-side' && opSideVisitId !== null && (
-        <OperatorEntitySideV13 visitId={opSideVisitId} onBack={() => { setOpSideVisitId(null); setSheet('tour'); }} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <OperatorEntitySideV13 visitId={opSideVisitId} onBack={() => { setOpSideVisitId(null); setSheet('tour'); }} />
+        </Suspense>
       )}
       {sheet === 'seller-qr' && (
         <QrErrorBoundary onClose={() => setSheet('seller')} title="Scanner QR transaction">
@@ -4205,16 +4221,24 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </QrErrorBoundary>
       )}
       {sheet === 'products' && (
-        <ProductCatalogueV13 onClose={() => setSheet('seller')} onStockEvent={(id) => { setStockEventProductId(id); setSheet('stockevent'); }} onEngagement={maybePromptPush} selectedFacilityId={selectedSellerFacilityId} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <ProductCatalogueV13 onClose={() => setSheet('seller')} onStockEvent={(id) => { setStockEventProductId(id); setSheet('stockevent'); }} onEngagement={maybePromptPush} selectedFacilityId={selectedSellerFacilityId} />
+        </Suspense>
       )}
       {sheet === 'stockevent' && stockEventProductId && (
-        <StockEventLedgerV13 productId={stockEventProductId} onClose={() => setSheet('products')} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <StockEventLedgerV13 productId={stockEventProductId} onClose={() => setSheet('products')} />
+        </Suspense>
       )}
       {sheet === 'company' && (
-        <CompanyV13 onClose={() => setSheet('seller')} onProducts={() => setSheet('products')} catalogue={sellerCatalogue} onRefresh={loadSellerWorkspace} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <CompanyV13 onClose={() => setSheet('seller')} onProducts={() => setSheet('products')} catalogue={sellerCatalogue} onRefresh={loadSellerWorkspace} />
+        </Suspense>
       )}
       {sheet === 'flow' && flowFacility && flowProduct && (
-        <BuyerFlowV13 facility={flowFacility} product={flowProduct} onClose={() => { setPendingResumeRequestId(null); setSheet('facility'); }} resumeRequestId={pendingResumeRequestId} onEngagement={maybePromptPush} onGate={gateRequest} onRoom={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'buyer' }); }} walletBalanceMinor={wallet?.balanceMinor ?? null} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <BuyerFlowV13 facility={flowFacility} product={flowProduct} onClose={() => { setPendingResumeRequestId(null); setSheet('facility'); }} resumeRequestId={pendingResumeRequestId} onEngagement={maybePromptPush} onGate={gateRequest} onRoom={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'buyer' }); }} walletBalanceMinor={wallet?.balanceMinor ?? null} />
+        </Suspense>
       )}
       {sheet === 'admin' && adminTools && (
         <Suspense fallback={<SkeletonDetail />}>
@@ -4274,6 +4298,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <button className="menuitem" type="button" onClick={() => setSheet('freshness')}><span className="mi"><Clock3 size={15} /></span><span><b>Fraîcheur de la dispo</b><small>4 h frais · 24 h expiré</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => setSheet('verification')}><span className="mi"><ShieldCheck size={15} /></span><span><b>Vérification</b><small>paliers 0 à 4 et badge</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => setSheet('company')}><span className="mi"><Building2 size={15} /></span><span><b>Fiche de l’entité</b><small>nom, adresse, QR public</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
+                  <button className="menuitem" type="button" onClick={() => setSheet('organizations')}><span className="mi"><Building2 size={15} /></span><span><b>Organisations & succursales</b><small>{activeOrgId ? 'espace entreprise actif' : 'équipes, branches et portefeuille dédié'}</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => void openWallet()}><span className="mi"><Wallet size={15} /></span><span><b>Portefeuille & Plans</b><small>crédits bulk, abonnement Pro, recharges</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                   <button className="menuitem" type="button" onClick={() => void openNotifs()}><span className="mi"><Bell size={15} /></span><span><b>Notifications</b><small>réponses, vérifications, tours</small></span><ChevronRight size={14} className="menu-chev" aria-hidden="true" /></button>
                 </div>
@@ -4371,11 +4396,6 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <button className="menuitem" type="button" onClick={toggleSnow} aria-pressed={snowEnabled}>
                   <span className="mi"><Snowflake size={15} /></span>
                   <span><b>Neige 3D interactive</b><small>{snowEnabled ? 'blocs 3D activés · bougez le pointeur' : 'masquée · touchez pour réafficher'}</small></span>
-                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                </button>
-                <button className="menuitem" type="button" onClick={() => setSheet('organizations')}>
-                  <span className="mi"><Building2 size={15} /></span>
-                  <span><b>Organisations & espaces</b><small>{activeOrgId ? 'espace entreprise actif' : 'personnel ou équipe (code ORG)'}</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>
@@ -4586,7 +4606,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               <span className="status ok">Gratuit</span>
             </div>
             <p className="tiny muted mt-4">
-              Ouvrez Omni en un geste comme une vraie app, recevez vos réponses plus vite et retrouvez votre code de réduction même sans réseau.
+              Ouvrez Omni en un geste comme une vraie app, recevez vos réponses plus vite et retrouvez vos preuves QR même sans réseau.
             </p>
             <div className="btnrow mt-8">
               <button className="btn ok sm" type="button" onClick={() => void runInstall()}><Download size={14} /> Ajouter maintenant</button>
@@ -5170,21 +5190,27 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'receipt' && receiptTx && (
-        <TransactionReceiptV13 summary={receiptTx} onClose={() => setSheet('home')} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <TransactionReceiptV13 summary={receiptTx} onClose={() => setSheet('home')} />
+        </Suspense>
       )}
       {sheet === 'room' && roomTxn && (
-        <TransactionRoom
-          transactionId={roomTxn.transactionId}
-          token={roomTxn.token}
-          actorRole={roomTxn.actorRole}
-          counterparty={roomTxn.counterparty}
-          lastEventAt={roomTxn.lastEventAt}
-          onClose={() => { const back = roomTxn.returnTo; if (back === 'home') { void openHome(); } else { setSheet(back); void loadSellerWorkspace?.(); } }}
-          onRoute={(longitude: number, latitude: number, name: string) => { setRouteTarget({ longitude, latitude, name }); setSheet('none'); }}
-        />
+        <Suspense fallback={<SkeletonDetail />}>
+          <TransactionRoom
+            transactionId={roomTxn.transactionId}
+            token={roomTxn.token}
+            actorRole={roomTxn.actorRole}
+            counterparty={roomTxn.counterparty}
+            lastEventAt={roomTxn.lastEventAt}
+            onClose={() => { const back = roomTxn.returnTo; if (back === 'home') { void openHome(); } else { setSheet(back); void loadSellerWorkspace?.(); } }}
+            onRoute={(longitude: number, latitude: number, name: string) => { setRouteTarget({ longitude, latitude, name }); setSheet('none'); }}
+          />
+        </Suspense>
       )}
       {sheet === 'notifs' && (
-        <NotificationCenterV13 notifications={notifs} state={notifsState} error={notifsError} onOpen={(notification, target) => void openNotification(notification, target)} onClose={() => setSheet('menu')} />
+        <Suspense fallback={<SkeletonDetail />}>
+          <NotificationCenterV13 notifications={notifs} state={notifsState} error={notifsError} onOpen={(notification, target) => void openNotification(notification, target)} onClose={() => setSheet('menu')} />
+        </Suspense>
       )}
       {sheet === 'recovery' && (
         <section className="sheet h-mid" data-sheet="recovery" role="region" aria-label="Reprendre">
@@ -5439,11 +5465,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'organizations' && (
-        <OrganizationV13
-          onClose={() => setSheet('menu')}
-          activeOrgId={activeOrgId}
-          onSelectWorkspace={setActiveOrgId}
-        />
+        <Suspense fallback={<SkeletonDetail />}>
+          <OrganizationV13
+            onClose={() => setSheet('menu')}
+            activeOrgId={activeOrgId}
+            onSelectWorkspace={setActiveOrgId}
+          />
+        </Suspense>
       )}
       {sheet === 'legal' && (
         <Suspense fallback={<SkeletonDetail />}>
@@ -5456,24 +5484,26 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </Suspense>
       )}
       {sheet === 'welcome' && (
-        <WelcomeV13
-          firstName={welcomeName}
-          onChooseRole={(next) => {
-            if (next === 'seller') {
-              setRole('seller');
-              if (sessionUser) void loadSellerWorkspace();
-            } else {
-              setRole('buyer');
-            }
-          }}
-          onTrySearch={(query) => { void runSearch(query); }}
-          onOpenPlans={() => setSheet('plans')}
-          onOpenDemo={() => setSheet('demo')}
-          onShare={() => shareOmni()}
-          onExplore={() => setSheet('none')}
-          onPublish={() => { setRole('seller'); setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}
-          onClose={() => setSheet('menu')}
-        />
+        <Suspense fallback={<SkeletonDetail />}>
+          <WelcomeV13
+            firstName={welcomeName}
+            onChooseRole={(next) => {
+              if (next === 'seller') {
+                setRole('seller');
+                if (sessionUser) void loadSellerWorkspace();
+              } else {
+                setRole('buyer');
+              }
+            }}
+            onTrySearch={(query) => { void runSearch(query); }}
+            onOpenPlans={() => setSheet('plans')}
+            onOpenDemo={() => setSheet('demo')}
+            onShare={() => shareOmni()}
+            onExplore={() => setSheet('none')}
+            onPublish={() => { setRole('seller'); setSheet('seller'); if (sessionUser) void loadSellerWorkspace(); }}
+            onClose={() => setSheet('menu')}
+          />
+        </Suspense>
       )}
       {sheet === 'how-it-works' && (
         <section className="sheet h-mid howitworks-sheet festive-sheet" data-sheet="how-it-works" role="dialog" aria-modal="false" aria-label="Comment ça marche" onKeyDown={trapDrawerFocus}>
@@ -5495,8 +5525,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'auth' && (
-        <AuthSheetV13
-          initialMode={authMode}
+        <Suspense fallback={<SkeletonDetail />}>
+          <AuthSheetV13
+            initialMode={authMode}
           contextHint={
             pendingAction?.kind === 'search' && pendingAction.query
               ? `Votre recherche « ${pendingAction.query} » est enregistrée et s'affichera juste après.`
@@ -5533,7 +5564,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           }}
           onClose={() => setSheet('none')}
           onOpenLegal={(section) => { setLegalSection(section); setSheet('legal'); }}
-        />
+          />
+        </Suspense>
       )}
 
       {mapState === 'loading' && <div className="map-legend" role="status"><span>Chargement…</span></div>}

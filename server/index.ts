@@ -106,18 +106,22 @@ function serveStaticWithRange(
 const API_WINDOW_MS = 60_000;
 const API_MAX_REQUESTS_PER_WINDOW = 200;
 const STRICT_MAX_PER_WINDOW = 45;
+const ADMIN_MAX_PER_WINDOW = 30;
 const ipHits = new Map<string, { count: number; resetAt: number }>();
 const strictHits = new Map<string, { count: number; resetAt: number }>();
+const adminHits = new Map<string, { count: number; resetAt: number }>();
 
 function applySecurityHeaders(res: import('node:http').ServerResponse): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(self)');
   if (isProd) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://player.vimeo.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.linkedin.com; connect-src 'self' https://tiles.openfreemap.org https://*.openfreemap.org https://fonts.openmaptiles.org https://nominatim.openstreetmap.org https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; base-uri 'self'; form-action 'self';",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://player.vimeo.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.linkedin.com; connect-src 'self' https://tiles.openfreemap.org https://*.openfreemap.org https://fonts.openmaptiles.org https://nominatim.openstreetmap.org https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; object-src 'none';",
     );
   }
 }
@@ -145,11 +149,16 @@ function checkApiRateLimit(req: import('node:http').IncomingMessage, pathname: s
   const forwarded = req.headers['x-forwarded-for'];
   const rawIp = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(',')[0]?.trim();
   const ip = rawIp || req.socket.remoteAddress || 'unknown';
+  if (pathname.startsWith('/api/v2/admin')) {
+    const admin = hitBucket(adminHits, `${ip}:admin`, ADMIN_MAX_PER_WINDOW);
+    if (!admin.allowed) return admin;
+  }
   const sensitive =
     pathname.includes('/bulk/send') ||
     pathname.includes('/auth/') ||
     pathname.includes('/media/validate') ||
     pathname.includes('/rooms/lookup') ||
+    pathname.includes('/v25/organizations') ||
     pathname.includes('/pings');
   if (sensitive) {
     const strict = hitBucket(strictHits, `${ip}:${pathname.split('/').slice(0, 5).join('/')}`, STRICT_MAX_PER_WINDOW);

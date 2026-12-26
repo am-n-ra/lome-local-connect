@@ -38,7 +38,7 @@ const INTEREST_OPTIONS = [
   { id: 'local', fr: 'Produits locaux', en: 'Local goods' },
   { id: 'services', fr: 'Services', en: 'Services' },
   { id: 'online', fr: 'Offres & sites en ligne', en: 'Online offers' },
-  { id: 'deals', fr: 'Remises immédiates', en: 'Instant discounts' },
+  { id: 'deals', fr: 'Offres vérifiées près de moi', en: 'Verified nearby offers' },
   { id: 'free', fr: 'Dons gratuits (100 %)', en: 'Zero-cost gifts (100%)' },
 ] as const;
 
