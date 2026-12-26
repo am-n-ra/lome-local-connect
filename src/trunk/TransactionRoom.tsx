@@ -5,13 +5,16 @@ import {
   Banknote,
   Check,
   CheckCircle2,
+  Clock3,
   Copy,
+  Lock,
   Navigation,
   Phone,
   QrCode,
   ShieldCheck,
   Smartphone,
   Star,
+  Truck,
   X,
 } from 'lucide-react';
 import {
@@ -34,6 +37,7 @@ import { formatMoney } from '../domain/currency';
 import { formatOmniTransactionCode, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 import { copyTextSafely } from '../platform/capacitor-bridge';
 import { OmniLogo } from './OmniLogo';
+import { v25Api, type TransactionV25Status } from './v25-api';
 import type { ExternalPaymentMethod, TransactionMessage, TransactionSnapshotResult, TransactionState } from './types';
 
 const STEPS: Array<{ label: string; states: TransactionState[] }> = [
@@ -74,6 +78,9 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [score, setScore] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [v25Meta, setV25Meta] = useState<TransactionV25Status | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [qrToken, setQrToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
@@ -81,16 +88,31 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
   const omniCode = formatOmniTransactionCode(transactionId);
 
   const load = useCallback(async () => {
-    const [result, messagesResult] = await Promise.all([
-      getTransaction({ transactionId, token }),
-      getTransactionMessages({ transactionId, token }).catch(() => null),
-    ]);
-    if (result.ok && result.data) { setTxn(result.data); setState('ready'); }
-    else { setState('error'); setError(result.error?.message ?? 'Transaction indisponible.'); }
-    if (messagesResult?.ok && messagesResult.data) setMessages(messagesResult.data.messages);
+    const result = await getTransaction({ transactionId, token });
+    if (result.ok && result.data) {
+      setTxn(result.data);
+      setState('ready');
+      const v25Res = await v25Api.getTransactionStatus(transactionId, result.data.state).catch(() => null);
+      if (v25Res?.ok && v25Res.data) setV25Meta(v25Res.data);
+      const unlocked = result.data.state !== 'intent_created' || Boolean(v25Res?.data?.chatUnlocked);
+      if (unlocked) {
+        const messagesResult = await getTransactionMessages({ transactionId, token }).catch(() => null);
+        if (messagesResult?.ok && messagesResult.data) setMessages(messagesResult.data.messages);
+      } else {
+        setMessages([]);
+      }
+    } else {
+      setState('error');
+      setError(result.error?.message ?? 'Transaction indisponible.');
+    }
   }, [transactionId, token]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
@@ -142,11 +164,43 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
   const rate = useCallback(async () => {
     setBusy(true);
     try {
-      const result = await submitTransactionRating({ transactionId, score, note: '', token });
+      const result = await submitTransactionRating({ transactionId, score, note: reviewComment.trim(), token });
+      if (txn?.sellerFacilityName) {
+        await v25Api.publishReview(transactionId, {
+          sellerFacilityId: String((txn as unknown as { sellerFacilityId?: string }).sellerFacilityId ?? txn.sellerFacilityName),
+          rating: score,
+          comment: reviewComment.trim(),
+        }).catch(() => null);
+      }
       if (result.ok) { await transition('received', 'rated'); }
       else setError(result.error?.message ?? 'Avis non enregistré.');
     } finally { setBusy(false); }
-  }, [transactionId, token, score, transition]);
+  }, [transactionId, token, score, reviewComment, txn, transition]);
+
+  const acceptOrder = useCallback(async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await v25Api.acceptTransaction(transactionId);
+      if (res.ok && res.data) {
+        setV25Meta(res.data);
+        await load();
+        onChanged?.();
+      } else {
+        setError(res.error ?? 'Acceptation impossible.');
+      }
+    } finally { setBusy(false); }
+  }, [transactionId, load, onChanged]);
+
+  const advanceDelivery = useCallback(async (nextState: 'in_progress' | 'delivered') => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await v25Api.advanceDelivery(transactionId, nextState);
+      if (res.ok && res.data) setV25Meta(res.data);
+      else setError(res.error ?? 'Mise à jour livraison impossible.');
+    } finally { setBusy(false); }
+  }, [transactionId]);
 
   const issueQr = useCallback(async () => {
     setBusy(true);
@@ -193,6 +247,10 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
   const myTurn = responsible === actorRole;
   const deadline = deadlineState(currentState, lastEventAt);
   const quickReplies = actorRole === 'buyer' ? BUYER_QUICK_REPLIES : SELLER_QUICK_REPLIES;
+  const chatAndContactUnlocked = currentState !== 'intent_created' || Boolean(v25Meta?.chatUnlocked);
+  const acceptDeadlineMs = v25Meta?.acceptDeadlineAt ? Date.parse(v25Meta.acceptDeadlineAt) : NaN;
+  const remainingSec = Number.isFinite(acceptDeadlineMs) ? Math.max(0, Math.floor((acceptDeadlineMs - nowMs) / 1000)) : 15 * 60;
+  const countdownText = `${String(Math.floor(remainingSec / 60)).padStart(2, '0')}:${String(remainingSec % 60).padStart(2, '0')}`;
 
   const listTotal = txn && txn.listPriceMinor !== null ? txn.listPriceMinor * txn.quantity : null;
   const priceView = txn && listTotal !== null
@@ -262,10 +320,18 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                 {txn.sellerPaymentMethods && txn.sellerPaymentMethods.length > 0 && (
                   <span>Paiement : {txn.sellerPaymentMethods.map((m) => (m === 'cash' ? 'Espèces' : 'Mobile Money')).join(' · ')}</span>
                 )}
-                {(txn.sellerContactPhone || txn.sellerContactWhatsapp) && actorRole === 'buyer' && (
+                {chatAndContactUnlocked && (txn.sellerContactPhone || txn.sellerContactWhatsapp) && actorRole === 'buyer' && (
                   <span className="room-contact-inline"><Phone size={12} /> {txn.sellerContactPhone ?? txn.sellerContactWhatsapp}</span>
                 )}
+                {!chatAndContactUnlocked && actorRole === 'buyer' && (
+                  <span className="tiny muted room-contact-inline"><Lock size={12} /> Contact débloqué après acceptation vendeur</span>
+                )}
               </div>
+              {v25Meta?.pqcProofEnvelope && (
+                <div className="v25-pqc-pill mt-6">
+                  <ShieldCheck size={12} /> Scellé {v25Meta.pqcProofEnvelope.algorithms.postQuantumSig} · {v25Meta.pqcProofEnvelope.keyId}
+                </div>
+              )}
               {actorRole === 'buyer' && onRoute && txn.sellerFacilityLatitude !== null && txn.sellerFacilityLongitude !== null && (
                 <button
                   className="btn ghost sm mt-10"
@@ -366,7 +432,22 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
               <div className="room-chat-divider">
                 <span>Conversation de cette transaction</span>
               </div>
-              {messages.length > 0 ? (
+              {!chatAndContactUnlocked ? (
+                <div className="v25-lock-card">
+                  <div className="inline-row-between">
+                    <span className="v25-org-title"><Lock size={15} /> <b>Salon verrouillé en attente du vendeur</b></span>
+                    <span className="status warn mono-code"><Clock3 size={12} /> {countdownText}</span>
+                  </div>
+                  <p className="tiny muted mt-6">
+                    La discussion et les coordonnées du vendeur s’ouvriront automatiquement dès que la commande sera acceptée. Délai maximal : 15 minutes.
+                  </p>
+                  {actorRole === 'seller' && (
+                    <button type="button" className="btn ok sm mt-8" disabled={busy} onClick={() => void acceptOrder()}>
+                      <BadgeCheck size={14} /> Accepter la commande et ouvrir le salon
+                    </button>
+                  )}
+                </div>
+              ) : messages.length > 0 ? (
                 <div className="room-chatlog" aria-label="Conversation transaction">
                   {messages.map((message) => {
                     const isMe = message.senderRole === actorRole;
@@ -385,7 +466,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
               ) : (
                 <div className="room-empty-chat">
                   <ShieldCheck size={16} />
-                  <p>Aucun message pour l'instant. Écrivez ici pour coordonner l'heure, le point de rendez-vous ou la remise.</p>
+                  <p>Salon ouvert. Écrivez ici pour coordonner l’heure, le point de rendez-vous ou la remise.</p>
                 </div>
               )}
             </div>
@@ -415,32 +496,65 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
                         <Banknote size={15} /> Payer (cash)
                       </button>
                     )}
+                    <button className="btn ghost" type="button" disabled aria-disabled="true">
+                      Portefeuille Omni · Bientôt
+                    </button>
                   </div>
                 );
               })()}
+              {actorRole === 'seller' && chatAndContactUnlocked && !terminal && (
+                <div className="btnrow mt-6">
+                  <button
+                    className={`btn ghost sm${v25Meta?.deliveryState === 'in_progress' ? ' on' : ''}`}
+                    type="button"
+                    disabled={busy || v25Meta?.deliveryState === 'delivered'}
+                    onClick={() => void advanceDelivery('in_progress')}
+                  >
+                    <Truck size={13} /> En cours de livraison
+                  </button>
+                  <button
+                    className={`btn ghost sm${v25Meta?.deliveryState === 'delivered' ? ' on' : ''}`}
+                    type="button"
+                    disabled={busy || v25Meta?.deliveryState === 'delivered'}
+                    onClick={() => void advanceDelivery('delivered')}
+                  >
+                    <CheckCircle2 size={13} /> Livraison terminée
+                  </button>
+                </div>
+              )}
               {actorRole === 'buyer' && currentState === 'fulfilled' && (
                 <button className="btn ok" type="button" disabled={busy} onClick={() => void transition('fulfilled', 'received')}>
                   <CheckCircle2 size={15} /> Confirmer la réception
                 </button>
               )}
               {actorRole === 'buyer' && currentState === 'received' && (
-                <div className="room-rating-bar">
-                  <div className="room-stars" aria-label="Note">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        className={n <= score ? 'on' : ''}
-                        onClick={() => setScore(n)}
-                        aria-label={`Note ${n} sur 5`}
-                      >
-                        <Star size={16} fill={n <= score ? 'currentColor' : 'none'} />
-                      </button>
-                    ))}
+                <div className="v25-review-box">
+                  <div className="room-rating-bar">
+                    <div className="room-stars" aria-label="Note">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          className={n <= score ? 'on' : ''}
+                          onClick={() => setScore(n)}
+                          aria-label={`Note ${n} sur 5`}
+                        >
+                          <Star size={16} fill={n <= score ? 'currentColor' : 'none'} />
+                        </button>
+                      ))}
+                    </div>
+                    <button className="btn ok sm btn-auto" type="button" disabled={busy} onClick={() => void rate()}>
+                      Publier l’avis
+                    </button>
                   </div>
-                  <button className="btn ok sm btn-auto" type="button" disabled={busy} onClick={() => void rate()}>
-                    Laisser un avis
-                  </button>
+                  <input
+                    type="text"
+                    value={reviewComment}
+                    onChange={(e) => setReviewComment(e.currentTarget.value)}
+                    placeholder="Partagez votre retour public sur ce vendeur (optionnel)"
+                    maxLength={400}
+                    className="mt-6"
+                  />
                 </div>
               )}
               {actorRole === 'seller' && currentState === 'payment_declared' && (
@@ -450,7 +564,7 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
               )}
               {actorRole === 'seller' && currentState === 'payment_confirmed' && (
                 <button className="btn" type="button" disabled={busy} onClick={() => void transition('payment_confirmed', 'fulfilment_pending')}>
-                  Enregistrer l'exécution
+                  Enregistrer l’exécution
                 </button>
               )}
               {actorRole === 'seller' && currentState === 'fulfilment_pending' && (
@@ -461,33 +575,34 @@ export function TransactionRoom({ transactionId, token, actorRole, counterparty,
             </div>
           )}
 
-          {!terminal && (
-            <div className="room-quick-replies" aria-label="Réponses rapides">
-              {quickReplies.map((reply) => (
-                <button
-                  key={reply}
-                  type="button"
-                  disabled={sending}
-                  onClick={() => void sendText(reply)}
-                >
-                  {reply}
+          {!terminal && chatAndContactUnlocked && (
+            <>
+              <div className="room-quick-replies" aria-label="Réponses rapides">
+                {quickReplies.map((reply) => (
+                  <button
+                    key={reply}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => void sendText(reply)}
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+              <form className="room-composer" onSubmit={(event) => { event.preventDefault(); void sendText(draft); }}>
+                <input
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder="Écrire un message…"
+                  aria-label="Message de la transaction"
+                  maxLength={1000}
+                />
+                <button type="submit" aria-label="Envoyer" disabled={sending || !draft.trim()}>
+                  <ArrowUp size={16} />
                 </button>
-              ))}
-            </div>
+              </form>
+            </>
           )}
-
-          <form className="room-composer" onSubmit={(event) => { event.preventDefault(); void sendText(draft); }}>
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="Écrire un message…"
-              aria-label="Message de la transaction"
-              maxLength={1000}
-            />
-            <button type="submit" aria-label="Envoyer" disabled={sending || !draft.trim()}>
-              <ArrowUp size={16} />
-            </button>
-          </form>
 
           {terminal && (
             <button className="btn ghost sm mt-8 btn-muted" type="button" disabled aria-disabled="true">

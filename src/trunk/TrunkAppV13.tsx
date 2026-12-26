@@ -2,7 +2,7 @@ import { FormEvent, type ReactNode, Suspense, lazy, useCallback, useEffect, useM
 import {
   ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, Camera, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3,
   Compass, Download, Film, Globe, History, Home, Inbox, LogOut, MapPin, Menu, Mic, PackageSearch, Plus, QrCode, RefreshCw, RotateCcw, ScanLine, Search, Share, ShieldCheck,
-  SlidersHorizontal, Smartphone, Store,
+  SlidersHorizontal, Smartphone, Snowflake, Store,
   Star, Trash2, User, Wallet, WifiOff, X,
 } from 'lucide-react';
 import { authClient, getAuthToken } from '../auth';
@@ -92,10 +92,16 @@ import { OmniLogo } from './OmniLogo';
 import { FestiveOmniLogo, SheetSnowStrip } from './FestiveDecor';
 import { BoostShowcaseCard } from './BoostShowcaseCard';
 import { FestiveSnowOverlay } from './FestiveSnowOverlay';
+import { QrErrorBoundary } from './QrErrorBoundary';
+import { OrganizationV13 } from './OrganizationV13';
+import { ClaimOrgPicker } from './ClaimOrgPicker';
+import { AdPreferencesProPlusCard } from './AdPreferencesProPlusCard';
+import { WebSearchResultsSection } from './WebSearchResultsSection';
+import { SellerPublicReviewsCard } from './SellerPublicReviewsCard';
 import { RoleGuideBanner } from './RoleGuideBanner';
 import './ui-v13.css';
 
-type Sheet = 'none' | 'search' | 'results' | 'facility' | 'bulk' | 'compare' | 'menu' | 'account' | 'auth' | 'admin' | 'flow' | 'seller' | 'seller-reply' | 'seller-qr' | 'home' | 'wallet' | 'plans' | 'saved' | 'favorites' | 'claim' | 'qr' | 'products' | 'stockevent' | 'company' | 'entity' | 'tile-place' | 'receipt' | 'notifs' | 'recovery' | 'signal' | 'tour' | 'freshness' |   'op-side' | 'verification' | 'room' | 'install' | 'legal' | 'welcome' | 'how-it-works' | 'demo';
+type Sheet = 'none' | 'search' | 'results' | 'facility' | 'bulk' | 'compare' | 'menu' | 'account' | 'auth' | 'admin' | 'flow' | 'seller' | 'seller-reply' | 'seller-qr' | 'home' | 'wallet' | 'plans' | 'saved' | 'favorites' | 'claim' | 'qr' | 'products' | 'stockevent' | 'company' | 'entity' | 'tile-place' | 'receipt' | 'notifs' | 'recovery' | 'signal' | 'tour' | 'freshness' |   'op-side' | 'verification' | 'room' | 'install' | 'legal' | 'welcome' | 'how-it-works' | 'demo' | 'organizations';
 type Role = 'buyer' | 'seller' | 'admin' | 'operator';
 type MapState = 'loading' | 'ready' | 'error' | 'empty';
 
@@ -318,6 +324,22 @@ export function TrunkAppV13() {
   // (mémoire locale), seulement au repos (carte nue, pas de feuille ouverte), et
   // JAMAIS un mur : « Passer » ferme et n'affiche plus jamais (S-31).
   const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [snowEnabled, setSnowEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('omni_snow_enabled');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [activeOrgId, setActiveOrgId] = useState<string | null>(null);
+  const toggleSnow = useCallback(() => {
+    setSnowEnabled((prev) => {
+      const next = !prev;
+      try { window.localStorage.setItem('omni_snow_enabled', next ? '1' : '0'); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
   const spotlightCheckedRef = useRef(false);
 
   useEffect(() => {
@@ -2904,7 +2926,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
         )}
       </section>
-      <FestiveSnowOverlay />
+      <FestiveSnowOverlay enabled={snowEnabled} />
       {role === 'buyer' && (sheet === 'none' || sheet === 'search') && !spotlightOpen && (
         <FestiveHomeCard desktop={desktop} onOpenVideo={() => setSheet('demo')} />
       )}
@@ -3411,6 +3433,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <button className="btn ghost sm" type="button" disabled={results.length < 2} title={results.length < 2 ? 'Sélectionnez au moins 2 résultats' : undefined} onClick={() => void openCompare()}>Comparer</button>
             <button className="btn sm" type="button" disabled={results.length === 0} title={results.length === 0 ? 'Aucun résultat à comparer' : undefined} onClick={() => void openBulk()}>Dispo groupée</button>
           </div>
+          <WebSearchResultsSection
+            query={searchCommitted.query || query}
+            onClaimWebEntity={() => setSheet('organizations')}
+          />
           </>)}
         </section>
       )}
@@ -3596,9 +3622,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <button type="button" className="sheet-close" onClick={() => setSheet('menu')} aria-label="Fermer"><X size={15} /></button>
           </div>
           {qrError && <p className="sheet-alert" role="alert">{qrError}</p>}
-          <Suspense fallback={<SkeletonDetail />}>
-            <PublicQrScannerSheet key={`${qrTarget}-${qrScanKey}`} target={qrTarget} onDetected={(id: string) => void (qrTarget === 'entity' ? handleEntityQrDetected(id) : handleQrDetected(id))} onClose={() => setSheet('menu')} />
-          </Suspense>
+          <QrErrorBoundary onClose={() => setSheet('menu')} title="Scanner QR du lieu">
+            <Suspense fallback={<SkeletonDetail />}>
+              <PublicQrScannerSheet key={`${qrTarget}-${qrScanKey}`} target={qrTarget} onDetected={(id: string) => void (qrTarget === 'entity' ? handleEntityQrDetected(id) : handleQrDetected(id))} onClose={() => setSheet('menu')} />
+            </Suspense>
+          </QrErrorBoundary>
           <label className="tiny muted block mt-10">Caméra indisponible ? Saisissez le code</label>
           <div className="qrscan-manual">
             <input type="text" value={qrManualCode} maxLength={200} onChange={(event) => setQrManualCode(event.currentTarget.value)} placeholder="Code du QR" aria-label="Code du QR" />
@@ -3960,6 +3988,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <p className="tiny muted mt-4">L’itinéraire et le contact direct s’ouvrent dès confirmation du vendeur.</p>
                 </div>
               )}
+              <SellerPublicReviewsCard facilityId={selectedFacility.id} />
             </div>
           )}
         </section>
@@ -4135,9 +4164,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <OperatorEntitySideV13 visitId={opSideVisitId} onBack={() => { setOpSideVisitId(null); setSheet('tour'); }} />
       )}
       {sheet === 'seller-qr' && (
-        <Suspense fallback={<SkeletonDetail />}>
-          <SellerQrScannerSheet onClose={() => setSheet('seller')} onVerified={(accepted: boolean) => { if (accepted) maybePromptPush('seller-qr'); }} onScanned={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'seller' }); }} />
-        </Suspense>
+        <QrErrorBoundary onClose={() => setSheet('seller')} title="Scanner QR transaction">
+          <Suspense fallback={<SkeletonDetail />}>
+            <SellerQrScannerSheet onClose={() => setSheet('seller')} onVerified={(accepted: boolean) => { if (accepted) maybePromptPush('seller-qr'); }} onScanned={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'seller' }); }} />
+          </Suspense>
+        </QrErrorBoundary>
       )}
       {sheet === 'products' && (
         <ProductCatalogueV13 onClose={() => setSheet('seller')} onStockEvent={(id) => { setStockEventProductId(id); setSheet('stockevent'); }} onEngagement={maybePromptPush} selectedFacilityId={selectedSellerFacilityId} />
@@ -4299,7 +4330,17 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
                   <span className="mi"><Film size={15} /></span>
-                  <span><b>Découvrir Omni en vidéo</b><small>aperçu 15 s, film 35 s et fonctionnement réel</small></span>
+                  <span><b>Découvrir Omni en vidéo</b><small>aperçu 15 s, film narratif et fonctionnement réel</small></span>
+                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
+                </button>
+                <button className="menuitem" type="button" onClick={toggleSnow} aria-pressed={snowEnabled}>
+                  <span className="mi"><Snowflake size={15} /></span>
+                  <span><b>Neige interactive</b><small>{snowEnabled ? 'activée · balayez les coins' : 'masquée · touchez pour réafficher'}</small></span>
+                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
+                </button>
+                <button className="menuitem" type="button" onClick={() => setSheet('organizations')}>
+                  <span className="mi"><Building2 size={15} /></span>
+                  <span><b>Organisations & espaces</b><small>{activeOrgId ? 'espace entreprise actif' : 'personnel ou équipe (code ORG)'}</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>
@@ -4882,6 +4923,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               )}
               {buyerProError && <p className="sheet-alert" role="alert">{buyerProError}</p>}
               <PlansCompareV13 role="buyer" currency={userCurrency} />
+              <AdPreferencesProPlusCard />
               <div className="cardbox mt-10">
                 <div className="inline-row-between">
                   <div>
@@ -5307,6 +5349,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
           <p className="tiny muted tabular">{selectedFacility?.name ?? 'Lieu sélectionné'} · brouillon v{claimResult.version}</p>
           <p className="sub">Rassemblez vos preuves de représentant, d’activité et de présence sur place. La confirmation intervient après contrôle de notre équipe.</p>
+          <ClaimOrgPicker facilityId={selectedFacility?.id ?? null} />
           <div className="plist">
             {CLAIM_KINDS.map(([kind, label]) => {
               const count = claimEvidence.filter((item) => item.evidenceKind === kind).length;
@@ -5342,6 +5385,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
           <p className="tiny muted text-center mt-8"><ShieldCheck size={12} /> Un claim ne devient certifié qu’après preuves privées, revue de l’équipe et historique auditable.</p>
         </section>
+      )}
+      {sheet === 'organizations' && (
+        <OrganizationV13
+          onClose={() => setSheet('menu')}
+          activeOrgId={activeOrgId}
+          onSelectWorkspace={setActiveOrgId}
+        />
       )}
       {sheet === 'legal' && (
         <Suspense fallback={<SkeletonDetail />}>

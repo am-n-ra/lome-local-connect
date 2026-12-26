@@ -15,6 +15,7 @@ import { sellerVerificationBadge, sellerVerificationStep, verificationBadgeLabel
 import { VERIFICATION_TIERS } from '../domain/omni-core-rules';
 import { sanitizePlainText } from './i18n';
 import { OmniLogo } from './OmniLogo';
+import { KycDoubleCaptureCard } from './KycDoubleCaptureCard';
 import type { ClaimDraftResult, ClaimEvidenceItem, EvidenceKind, SellerCatalogueFacility, SellerVerification } from './types';
 
 /**
@@ -334,6 +335,8 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
                     </button>
                   </div>
                 )}
+
+                <KycDoubleCaptureCard />
 
                 <div className="form-stack mt-8">
                   <div className="seg-buttons-tight" role="group" aria-label="Type de justificatif">

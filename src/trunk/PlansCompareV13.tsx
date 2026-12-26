@@ -9,7 +9,7 @@ interface PlanRow {
   label: string;
   free: string;
   pro: string;
-  /** NR-11 — ce que la ligne veut dire concrètement, en une phrase. */
+  /** NR-11 : ce que la ligne veut dire concrètement, en une phrase. */
   explain: string;
 }
 
@@ -17,7 +17,7 @@ const BUYER_ROWS: PlanRow[] = [
   { label: 'Recherche, favoris & alertes', free: 'Illimités', pro: 'Illimités', explain: 'Trouvez lieux, services et offres en ligne sans contacter dix vendeurs ni dépendre du bouche-à-oreille.' },
   { label: 'Comparateur', free: `${COMPARE_QUOTA_FREE} établissements`, pro: `${COMPARE_QUOTA_PRO} établissements`, explain: `Comparez prix, distance et stock réel sur jusqu’à ${COMPARE_QUOTA_FREE} lieux en gratuit et ${COMPARE_QUOTA_PRO} en Pro.` },
   { label: 'Demandes groupées (crédits Bulk) / mois', free: '3', pro: '100', explain: 'Un crédit Bulk interroge plusieurs vendeurs en même temps pour savoir qui répond maintenant.' },
-  { label: 'Publicités & Pro+', free: 'Étiquetées', pro: 'Aucune ou ciblées', explain: 'Pro supprime la pub. Pro+ vous laisse choisir : zéro annonce, ou uniquement celles liées à vos centres d’intérêt.' },
+  { label: 'Publicités', free: 'Étiquetées', pro: 'Étiquetées', explain: 'Les plans Gratuit et Pro conservent des annonces clairement étiquetées. Le contrôle publicitaire complet est débloqué dans Pro+.' },
 ];
 
 const SELLER_ROWS: PlanRow[] = [
@@ -39,14 +39,14 @@ export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: 
         <div className="editorial-banner-head">
           <span className="holiday-pill-badge">{role === 'buyer' ? 'Acheteur · Noël' : 'Vendeur · Noël'}</span>
           {role === 'seller' && <span className="ai-ready-pill">Option annuelle · {annualSellerProPriceLabel(currency)}</span>}
-          {role === 'buyer' && <span className="gold-pill-badge">Zéro pub en Pro</span>}
+          {role === 'buyer' && <span className="gold-pill-badge">Pro+ : 0 pub ou ciblée</span>}
         </div>
         <div className="editorial-banner-title">
-          {role === 'buyer' ? 'Gratuit complet, Pro sans limites' : 'Vendre plus vite avec preuve temps réel'}
+          {role === 'buyer' ? 'Gratuit complet, Pro étendu, Pro+ maîtrisé' : 'Vendre plus vite avec preuve temps réel'}
         </div>
         <p className="tiny muted">
           {role === 'buyer'
-            ? 'La recherche et la reprise sans annulation restent gratuites. Pro étend le comparateur à 10 lieux et 100 besoins groupés.'
+            ? 'La recherche reste gratuite. Pro étend le comparateur à 10 lieux et 100 besoins groupés (avec annonces étiquetées). Pro+ ajoute le choix zéro pub ou publicités ciblées.'
             : 'Le suivi automatique Pro prépare l’assistant temps réel pour vos demandes de disponibilité tout en gardant vos transactions tracées.'}
         </p>
       </div>
@@ -61,6 +61,15 @@ export function PlansCompareV13({ role, currency }: { role: PlanRole; currency: 
           <p className="plans-explain">{row.explain}</p>
         </div>
       ))}
+      {role === 'buyer' && (
+        <div className="plans-note mt-8" data-testid="buyer-pro-plus-note">
+          <b className="tiny">Acheteur Pro+ : votre choix publicitaire</b>
+          <p className="tiny muted mt-4">
+            En plus de tous les avantages Acheteur Pro, Pro+ vous laisse décider à tout moment :
+            navigation sans aucune publicité, ou uniquement des annonces ciblées selon vos catégories favorites.
+          </p>
+        </div>
+      )}
       <p className="tiny muted mt-8">
         Les deux colonnes disent ce que chaque plan <b>permet</b>. Aucune ligne ne masque une
         offre : le gratuit reste utilisable, le Pro lève les plafonds.

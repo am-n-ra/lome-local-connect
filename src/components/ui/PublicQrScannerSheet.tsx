@@ -51,12 +51,26 @@ export function PublicQrScannerSheet({ target = 'facility', onDetected, onClose 
   useEffect(() => {
     if (state !== 'scanning') return;
     let cancelled = false;
+    let rafId = 0;
     let stream: MediaStream | null = null;
     const teardown = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       stream?.getTracks().forEach((track) => track.stop());
       stream = null;
-      scannerRef.current?.stop().then(() => scannerRef.current?.clear()).catch(() => undefined);
+      const scanner = scannerRef.current;
       scannerRef.current = null;
+      if (!scanner) return;
+      const safeClear = () => { try { scanner.clear(); } catch { /* already cleared */ } };
+      try {
+        const stopping = scanner.stop();
+        if (stopping && typeof stopping.then === 'function') stopping.then(safeClear).catch(safeClear);
+        else safeClear();
+      } catch {
+        safeClear();
+      }
     };
     const stopOnHidden = () => {
       if (document.visibilityState === 'hidden') {
@@ -66,33 +80,71 @@ export function PublicQrScannerSheet({ target = 'facility', onDetected, onClose 
       }
     };
     document.addEventListener('visibilitychange', stopOnHidden);
-    (async () => {
+
+    const startScanner = async () => {
       try {
-        stream = await navigator.mediaDevices?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-        if (cancelled || !stream) { stream?.getTracks().forEach((track) => track.stop()); return; }
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+          if (!cancelled) {
+            setState('error');
+            setError('La caméra n’est pas disponible sur cet appareil ou ce navigateur. Saisissez le code ci-dessous.');
+          }
+          return;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        if (cancelled) {
+          stream.getTracks().forEach((track) => track.stop());
+          stream = null;
+          return;
+        }
+        const waitForNode = (attempt = 0): Promise<HTMLElement | null> =>
+          new Promise((resolve) => {
+            const found = document.getElementById(SCANNER_ID);
+            if (found || cancelled || attempt > 20) {
+              resolve(found);
+              return;
+            }
+            rafId = requestAnimationFrame(() => {
+              void waitForNode(attempt + 1).then(resolve);
+            });
+          });
+        const node = await waitForNode();
+        if (cancelled) {
+          teardown();
+          return;
+        }
+        if (!node) {
+          teardown();
+          setState('error');
+          setError('Zone caméra indisponible. Réessayez ou saisissez le code ci-dessous.');
+          return;
+        }
         const scanner = new Html5Qrcode(SCANNER_ID, { verbose: false });
         scannerRef.current = scanner;
-        await scanner
-          .start(
-            { facingMode: { ideal: 'environment' } } ,
-            { fps: 10, qrbox: { width: 220, height: 220 } },
-            (decoded) => {
-              if (cancelled || detectedRef.current) return;
-              const id = decodeRef.current(decoded);
-              if (!id) return;
-              detectedRef.current = true;
-              onDetectedRef.current(id);
-            },
-            () => undefined,
-          );
-        if (cancelled) { teardown(); return; }
-        setState('scanning');
+        await scanner.start(
+          { facingMode: { ideal: 'environment' } },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decoded) => {
+            if (cancelled || detectedRef.current) return;
+            const id = decodeRef.current(decoded);
+            if (!id) return;
+            detectedRef.current = true;
+            onDetectedRef.current(id);
+          },
+          () => undefined,
+        );
+        if (cancelled) teardown();
       } catch (caught) {
         if (cancelled) return;
+        teardown();
         setState('error');
         setError(caught instanceof Error ? caught.message : 'La caméra est indisponible. Autorisez l’accès ou vérifiez l’appareil.');
       }
-    })();
+    };
+
+    rafId = requestAnimationFrame(() => {
+      void startScanner();
+    });
+
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', stopOnHidden);

@@ -1,11 +1,12 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { basename, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApi } from '../src/server/http';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
+const publicDir = join(root, 'public');
 const isProd = process.env.NODE_ENV === 'production' && existsSync(join(dist, 'index.html'));
 
 const mime: Record<string, string> = {
@@ -20,9 +21,87 @@ const mime: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.m4a': 'audio/mp4',
+  '.wav': 'audio/wav',
+  '.aac': 'audio/aac',
+  '.vtt': 'text/vtt; charset=utf-8',
 };
+
+function sanitizeDownloadName(raw: string): string {
+  const clean = basename(raw).replace(/[^a-zA-Z0-9._-]/g, '_');
+  return clean || 'omni-media';
+}
+
+function serveStaticWithRange(
+  req: IncomingMessage,
+  res: ServerResponse,
+  filePath: string,
+  url: URL,
+  cacheControl: string,
+): void {
+  const stat = statSync(filePath);
+  const ext = extname(filePath).toLowerCase();
+  const contentType = mime[ext] ?? 'application/octet-stream';
+  const total = stat.size;
+  const isDownload = url.searchParams.get('download') === '1';
+
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', cacheControl);
+  if (isDownload) {
+    res.setHeader('Content-Disposition', `attachment; filename="${sanitizeDownloadName(filePath)}"`);
+  }
+
+  if (req.method === 'HEAD') {
+    res.statusCode = 200;
+    res.setHeader('Content-Length', String(total));
+    res.end();
+    return;
+  }
+
+  const rangeHeader = req.headers.range;
+  if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+    if (!match) {
+      res.statusCode = 416;
+      res.setHeader('Content-Range', `bytes */${total}`);
+      res.end();
+      return;
+    }
+    const startRaw = match[1];
+    const endRaw = match[2];
+    const start = startRaw ? Number.parseInt(startRaw, 10) : 0;
+    const end = endRaw ? Number.parseInt(endRaw, 10) : total - 1;
+    if (
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      start < 0 ||
+      end < start ||
+      start >= total
+    ) {
+      res.statusCode = 416;
+      res.setHeader('Content-Range', `bytes */${total}`);
+      res.end();
+      return;
+    }
+    const clampedEnd = Math.min(end, total - 1);
+    res.statusCode = 206;
+    res.setHeader('Content-Range', `bytes ${start}-${clampedEnd}/${total}`);
+    res.setHeader('Content-Length', String(clampedEnd - start + 1));
+    createReadStream(filePath, { start, end: clampedEnd }).pipe(res);
+    return;
+  }
+
+  res.statusCode = 200;
+  res.setHeader('Content-Length', String(total));
+  createReadStream(filePath).pipe(res);
+}
 
 const API_WINDOW_MS = 60_000;
 const API_MAX_REQUESTS_PER_WINDOW = 200;
@@ -109,6 +188,37 @@ async function start() {
         res.setHeader('Cache-Control', 'no-store, max-age=0');
       }
 
+      if (url.pathname.startsWith('/demo/')) {
+        let decodedPath: string;
+        try {
+          decodedPath = decodeURIComponent(url.pathname);
+        } catch {
+          res.statusCode = 400;
+          res.end('Bad request');
+          return;
+        }
+        const demoRoot = isProd ? join(dist, 'demo') : join(publicDir, 'demo');
+        const fallbackDemoRoot = join(publicDir, 'demo');
+        const relDemo = decodedPath.slice('/demo/'.length);
+        const primary = normalize(join(demoRoot, relDemo));
+        const fallback = normalize(join(fallbackDemoRoot, relDemo));
+        const target =
+          primary.startsWith(demoRoot + sep) && existsSync(primary) && statSync(primary).isFile()
+            ? primary
+            : fallback.startsWith(fallbackDemoRoot + sep) && existsSync(fallback) && statSync(fallback).isFile()
+              ? fallback
+              : null;
+        if (!target) {
+          res.statusCode = 404;
+          res.setHeader('Cache-Control', 'no-store, max-age=0');
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.end('Not found');
+          return;
+        }
+        serveStaticWithRange(req, res, target, url, 'public, max-age=3600');
+        return;
+      }
+
       if (vite) {
         if (url.pathname === '/@vite/client') {
           const transformed = await vite.transformRequest('/@vite/client');
@@ -132,7 +242,7 @@ async function start() {
 
       const requested = url.pathname === '/' ? '/index.html' : url.pathname;
       const safePath = normalize(join(dist, requested));
-      const isFile = safePath.startsWith(dist) && existsSync(safePath) && statSync(safePath).isFile();
+      const isFile = safePath.startsWith(dist + sep) && existsSync(safePath) && statSync(safePath).isFile();
       const expectsStaticAsset =
         url.pathname.startsWith('/assets/') ||
         url.pathname.startsWith('/demo/') ||
@@ -146,14 +256,13 @@ async function start() {
         return;
       }
       const filePath = isFile ? safePath : join(dist, 'index.html');
-      res.statusCode = 200;
-      if (url.pathname === '/sw.js' || url.pathname === '/boot-guard.js' || extname(filePath) === '.html') {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-      } else if (url.pathname.startsWith('/assets/')) {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      }
-      res.setHeader('Content-Type', mime[extname(filePath)] ?? 'application/octet-stream');
-      createReadStream(filePath).pipe(res);
+      const cacheControl =
+        url.pathname === '/sw.js' || url.pathname === '/boot-guard.js' || extname(filePath) === '.html'
+          ? 'no-store, no-cache, must-revalidate'
+          : url.pathname.startsWith('/assets/')
+            ? 'public, max-age=31536000, immutable'
+            : 'public, max-age=3600';
+      serveStaticWithRange(req, res, filePath, url, cacheControl);
     } catch (error) {
       console.error('[omni] server request error', error);
       if (!res.headersSent) {

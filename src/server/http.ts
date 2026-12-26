@@ -66,6 +66,8 @@ import {
   validateOmniCodeReplay,
   type SharedAssetListing,
 } from '../domain/omni-core-rules';
+import { handleV25Api } from './v25-routes';
+import { getOrCreateTransactionMeta, isTransactionChatAndContactUnlocked } from './v25-store';
 
 const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
 const consumedOmniCodes = new Set<string>();
@@ -581,6 +583,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
     return true;
   }
   if (!pathname.startsWith('/api/v2/')) return false;
+  if (await handleV25Api(req, res, pathname, url, correlationId)) return true;
   res.setHeader('Access-Control-Allow-Origin', process.env.ALLOWED_ORIGIN ?? '*');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
 
@@ -1868,6 +1871,16 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
         json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Choose a valid transaction.'));
         return true;
       }
+      const txCheck = await repository.getTransaction({ authUserId, transactionId });
+      if (!txCheck) {
+        json(res, 404, errorBody(correlationId, 'NOT_FOUND', 'The transaction was not found for this account.'));
+        return true;
+      }
+      const txState = String((txCheck as { state?: string }).state ?? 'intent_created');
+      if (!isTransactionChatAndContactUnlocked(transactionId, txState)) {
+        json(res, 403, errorBody(correlationId, 'CHAT_LOCKED_PENDING_ACCEPTANCE', 'La discussion et le contact du vendeur se débloquent dès que le vendeur accepte la commande.'));
+        return true;
+      }
       if (req.method === 'GET') {
         const result = await repository.listTransactionMessages({ authUserId, transactionId });
         if (!result) {
@@ -1904,7 +1917,25 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
         json(res, 404, errorBody(correlationId, 'NOT_FOUND', 'The transaction was not found for this account.'));
         return true;
       }
-      json(res, 200, { ok: true, correlationId, data: result });
+      const txObj = result as unknown as Record<string, unknown>;
+      const txState = String(txObj.state ?? 'intent_created');
+      const unlocked = isTransactionChatAndContactUnlocked(transactionId, txState);
+      const meta = getOrCreateTransactionMeta(transactionId, typeof txObj.createdAt === 'string' ? txObj.createdAt : undefined);
+      const safeResult = { ...txObj };
+      if (!unlocked) {
+        delete safeResult.sellerPhone;
+        delete safeResult.sellerWhatsapp;
+        delete safeResult.contactPhone;
+        delete safeResult.phone;
+      }
+      json(res, 200, {
+        ok: true,
+        correlationId,
+        data: {
+          ...safeResult,
+          v25: { ...meta, chatUnlocked: unlocked, contactUnlocked: unlocked },
+        },
+      });
       return true;
     }
     if (req.method === 'POST' && pathname === '/api/v2/qr-verifications') {

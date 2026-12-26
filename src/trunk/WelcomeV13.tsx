@@ -18,6 +18,7 @@ import { FREE_OFFER_LIMIT, COMPARE_QUOTA_FREE, COMPARE_QUOTA_PRO } from '../doma
 import { DUAL_INDEX_DEFINITION } from '../domain/omni-core-rules';
 import { trapDrawerFocus } from './ui-helpers';
 import { HowItWorksBody } from './HowItWorksV13';
+import { IntentProfileCard } from './IntentProfileCard';
 import { FestiveOmniLogo, SheetSnowStrip } from './FestiveDecor';
 import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
 
@@ -283,8 +284,8 @@ export function WelcomeV13({
                       <div className="welcome-video-wrap">
                         <video
                           key={en ? 'teaser-en' : 'teaser-fr'}
-                          src={en ? `/demo/omni-teaser-15s-en.mp4?v=${MEDIA_CACHE_VER}` : `/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`}
-                          poster={en ? `/demo/omni-teaser-poster-en.jpg?v=${MEDIA_CACHE_VER}` : `/demo/omni-teaser-poster.jpg?v=${MEDIA_CACHE_VER}`}
+                          src={`/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`}
+                          poster={`/demo/omni-teaser-poster.jpg?v=${MEDIA_CACHE_VER}`}
                           controls
                           playsInline
                           preload="metadata"
@@ -295,6 +296,7 @@ export function WelcomeV13({
                             src={en ? `/demo/omni-teaser-15s.en.vtt?v=${MEDIA_CACHE_VER}` : `/demo/omni-teaser-15s.fr.vtt?v=${MEDIA_CACHE_VER}`}
                             srcLang={en ? 'en' : 'fr'}
                             label={en ? 'English' : 'Français'}
+                            default
                           />
                         </video>
                       </div>
@@ -325,6 +327,7 @@ export function WelcomeV13({
                       </p>
                     </div>
                   </div>
+                  <IntentProfileCard english={en} />
                 </div>
                 <div className="welcome-guide-pane">
                   <HowItWorksBody />
@@ -338,7 +341,7 @@ export function WelcomeV13({
                 </button>
                 {onOpenDemo && (
                   <button className="btn ghost" type="button" onClick={onOpenDemo}>
-                    <Film size={14} /> {en ? 'Full 35s film' : 'Présentation 35 s'}
+                    <Film size={14} /> {en ? 'Full presentation film' : 'Film de présentation'}
                   </button>
                 )}
               </div>

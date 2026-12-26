@@ -33,29 +33,29 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
         downloadName: 'omni-mini-film-15s-fr.mp4',
       },
       en: {
-        src: `/demo/omni-teaser-15s-en.mp4?v=${MEDIA_CACHE_VER}`,
-        poster: `/demo/omni-teaser-poster-en.jpg?v=${MEDIA_CACHE_VER}`,
+        src: `/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-teaser-poster.jpg?v=${MEDIA_CACHE_VER}`,
         vtt: `/demo/omni-teaser-15s.en.vtt?v=${MEDIA_CACHE_VER}`,
-        downloadName: 'omni-mini-film-15s-en.mp4',
+        downloadName: 'omni-mini-film-15s.mp4',
       },
     },
   },
   full: {
     id: 'full',
-    tabFr: 'Présentation 35 s',
-    tabEn: '35s Presentation',
+    tabFr: 'Film de présentation',
+    tabEn: 'Presentation film',
     media: {
       fr: {
         src: `/demo/omni-demo-35s.mp4?v=${MEDIA_CACHE_VER}`,
         poster: `/demo/omni-demo-poster.jpg?v=${MEDIA_CACHE_VER}`,
         vtt: `/demo/omni-demo-35s.fr.vtt?v=${MEDIA_CACHE_VER}`,
-        downloadName: 'omni-presentation-35s-fr.mp4',
+        downloadName: 'omni-presentation-fr.mp4',
       },
       en: {
-        src: `/demo/omni-demo-35s-en.mp4?v=${MEDIA_CACHE_VER}`,
-        poster: `/demo/omni-demo-poster-en.jpg?v=${MEDIA_CACHE_VER}`,
+        src: `/demo/omni-demo-35s.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-demo-poster.jpg?v=${MEDIA_CACHE_VER}`,
         vtt: `/demo/omni-demo-35s.en.vtt?v=${MEDIA_CACHE_VER}`,
-        downloadName: 'omni-presentation-35s-en.mp4',
+        downloadName: 'omni-presentation-en.mp4',
       },
     },
   },
@@ -93,7 +93,7 @@ export function DemoShowcaseSheet({
           <OmniLogo size={30} />
           <div>
             <div className="eyebrow">{en ? 'Live Product Tour' : 'Découverte guidée'}</div>
-            <h1>{en ? 'Omni in 35 seconds' : 'Découvrir Omni en vidéo'}</h1>
+            <h1>{en ? 'Discover Omni on video' : 'Découvrir Omni en vidéo'}</h1>
           </div>
         </div>
         <div className="inline-row-gap">
@@ -148,6 +148,7 @@ export function DemoShowcaseSheet({
               src={track.vtt}
               srcLang={locale}
               label={en ? 'English' : 'Français'}
+              default
             />
             {en ? 'Your browser cannot play this video directly.' : 'Votre navigateur ne lit pas cette vidéo directement.'}
           </video>
@@ -156,7 +157,7 @@ export function DemoShowcaseSheet({
         <div className="btnrow mt-8">
           <a
             className="btn ghost sm btn-auto no-decor"
-            href={track.src}
+            href={`${track.src}&download=1`}
             download={track.downloadName}
           >
             <Download size={14} /> {en ? 'Save video' : 'Enregistrer la vidéo'}

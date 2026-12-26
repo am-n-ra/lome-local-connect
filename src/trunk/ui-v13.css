@@ -1039,8 +1039,43 @@ body{background:#ffffff;padding:0}
   .omni3d-iconbtn{width:44px}
 }
 
-/* V3.1 Fêtes de fin d'année : neige subtile, bonnet de Noël animé, carte d'offre festive & compagnon carte épuré */
-.festive-snow-layer{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
+/* V3.1 Fêtes de fin d'année : neige interactive canvas, bonnet de Noël animé, carte d'offre festive & compagnon carte épuré */
+.festive-snow-layer{position:fixed;inset:0;z-index:48;pointer-events:none;overflow:hidden}
+.festive-snow-canvas{display:block;width:100%;height:100%;pointer-events:none}
+.qr-boundary-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+.v25-workspace-pills{display:flex;flex-wrap:wrap;gap:6px}
+.v25-ws-pill{display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-soft);font-size:12px;font-weight:600;cursor:pointer;transition:background .16s ease,color .16s ease,border-color .16s ease}
+.v25-ws-pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.v25-form-stack{display:grid;gap:8px}
+.v25-org-list{display:grid;gap:10px}
+.v25-org-title{display:inline-flex;align-items:center;gap:6px}
+.v25-org-meta{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.v25-org-meta span{display:inline-flex;align-items:center;gap:4px}
+.v25-invite-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.v25-invite-row input,.v25-invite-row select{flex:1;min-width:120px}
+.v25-ok-line{display:inline-flex;align-items:center;gap:5px;color:var(--ok)}
+.v25-chip-wrap{display:flex;flex-wrap:wrap;gap:6px}
+.v25-kyc-grid{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:520px){.v25-kyc-grid{grid-template-columns:1fr 1fr}}
+.v25-kyc-slot{border:1px dashed var(--line);border-radius:14px;padding:10px;background:var(--panel);display:grid;gap:6px}
+.v25-kyc-slot.done{border-style:solid;border-color:var(--accent)}
+.v25-kyc-slot-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.v25-kyc-thumb{width:100%;height:112px;object-fit:cover;border-radius:10px;background:var(--surface)}
+.v25-kyc-thumb.portrait{object-position:center top}
+.v25-kyc-placeholder{height:112px;border-radius:10px;display:grid;place-items:center;text-align:center;padding:8px;background:var(--surface);border:1px solid var(--line)}
+.v25-kyc-optional{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.v25-web-results{border-top:1px solid var(--line);padding-top:10px}
+.v25-web-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.v25-web-list{display:grid;gap:8px}
+.v25-web-card{padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.v25-web-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.v25-lock-card{padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.v25-pqc-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ok);font-size:10.5px;font-weight:700}
+.v25-review-box{width:100%}
+.v25-review-list{display:grid;gap:8px}
+.v25-review-item{padding:8px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.v25-stars-inline{display:inline-flex;gap:2px;color:var(--ink)}
+.v25-intent-grid{display:grid;gap:10px}
 .festive-flake{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,rgba(20,61,48,.18) 0%,rgba(255,255,255,.82) 52%,transparent 100%);box-shadow:0 0 4px rgba(184,134,11,.14);animation:festiveFall linear infinite;will-change:transform,opacity}
 .festive-flake.gold{background:radial-gradient(circle,rgba(184,134,11,.36) 0%,rgba(245,197,66,.22) 58%,transparent 100%)}
 @keyframes festiveFall{0%{transform:translate3d(0,-12px,0);opacity:0}12%{opacity:.82}88%{opacity:.68}100%{transform:translate3d(20px,104vh,0);opacity:0}}
@@ -1064,7 +1099,7 @@ body{background:#ffffff;padding:0}
 .holiday-offer-copy{font-size:12px;line-height:1.45;color:rgba(255,255,255,.88)}
 
 @media (prefers-reduced-motion:reduce){
-  .festive-snow-layer,.sheet-snow-layer{display:none!important}
+  .sheet-snow-layer{opacity:.35}
   .brand-hat-on-logo{animation:none!important;transform:rotate(-14deg)}
   .festive-pin-float{animation:none!important}
 }
