@@ -284,7 +284,7 @@ export function WelcomeV13({
                       <div className="welcome-video-wrap">
                         <video
                           key={en ? 'teaser-en' : 'teaser-fr'}
-                          src={`/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`}
+                          src={en ? `/demo/omni-teaser-15s-en.mp4?v=${MEDIA_CACHE_VER}` : `/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`}
                           poster={`/demo/omni-teaser-poster.jpg?v=${MEDIA_CACHE_VER}`}
                           controls
                           playsInline

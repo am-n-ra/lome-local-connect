@@ -13,7 +13,7 @@ type LocalizedMedia = {
   downloadName: string;
 };
 
-const MEDIA_CACHE_VER = '20261226-ai2';
+const MEDIA_CACHE_VER = '20261226-free1';
 
 const VIDEO_TRACKS: Record<DemoTrackId, {
   id: DemoTrackId;
@@ -33,10 +33,10 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
         downloadName: 'omni-mini-film-15s-fr.mp4',
       },
       en: {
-        src: `/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`,
+        src: `/demo/omni-teaser-15s-en.mp4?v=${MEDIA_CACHE_VER}`,
         poster: `/demo/omni-teaser-poster.jpg?v=${MEDIA_CACHE_VER}`,
         vtt: `/demo/omni-teaser-15s.en.vtt?v=${MEDIA_CACHE_VER}`,
-        downloadName: 'omni-mini-film-15s.mp4',
+        downloadName: 'omni-mini-film-15s-en.mp4',
       },
     },
   },
@@ -52,7 +52,7 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
         downloadName: 'omni-presentation-fr.mp4',
       },
       en: {
-        src: `/demo/omni-demo-35s.mp4?v=${MEDIA_CACHE_VER}`,
+        src: `/demo/omni-demo-35s-en.mp4?v=${MEDIA_CACHE_VER}`,
         poster: `/demo/omni-demo-poster.jpg?v=${MEDIA_CACHE_VER}`,
         vtt: `/demo/omni-demo-35s.en.vtt?v=${MEDIA_CACHE_VER}`,
         downloadName: 'omni-presentation-en.mp4',
