@@ -26,7 +26,7 @@ const OmniThreeScene = lazy(() =>
 );
 
 const APK_DOWNLOAD_URL =
-  'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.2/omni-1.0.2.apk';
+  'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.1/omni-1.0.1.apk';
 const MEDIA_CACHE_VER = '20261226-ai2';
 
 type WelcomeStep = 1 | 2 | 3 | 4 | 5;
@@ -495,7 +495,7 @@ export function WelcomeV13({
                   <div className="welcome-install-grid">
                     <div className="welcome-install-col">
                       <strong>Android (APK)</strong>
-                      <p className="tiny muted">v1.0.2 prête à installer.</p>
+                      <p className="tiny muted">v1.0.1 prête à installer.</p>
                       <a
                         className="btn sm no-decor mt-4"
                         href={APK_DOWNLOAD_URL}
