@@ -1,7 +1,7 @@
 import { FormEvent, type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, Camera, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3,
-  Compass, Download, Film, Globe, History, Home, Inbox, LogOut, MapPin, Menu, Mic, PackageSearch, Plus, QrCode, RefreshCw, RotateCcw, ScanLine, Search, Share, ShieldCheck,
+  Compass, Download, Globe, History, Home, Inbox, LogOut, MapPin, Menu, Mic, PackageSearch, Plus, QrCode, RefreshCw, RotateCcw, ScanLine, Search, Share, ShieldCheck,
   SlidersHorizontal, Smartphone, Snowflake, Store,
   Star, Trash2, User, Wallet, WifiOff, X,
 } from 'lucide-react';
@@ -203,6 +203,17 @@ const EXT_REDIRECT_KEY = 'omni-ext-redirect-len';
 function readSignupIntentSafe(): string | null {
   try {
     return typeof window !== 'undefined' ? window.localStorage?.getItem('omni-signup-intent') : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSignupSearchSafe(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const value = window.localStorage?.getItem('omni-signup-search');
+    window.localStorage?.removeItem('omni-signup-search');
+    return value && value.trim() !== '' ? value.trim() : null;
   } catch {
     return null;
   }
@@ -4327,15 +4338,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             )}
 
             <div className="menu-section">
-              <div className="menu-section-label">Application & aide</div>
+              <div className="menu-section-label">Parcours & aide</div>
               <div className="menugrid">
-                {(shouldOfferInstall(installState) || !isNativeApp()) && (
-                  <button className="menuitem" type="button" onClick={openInstall}>
-                    <span className="mi"><Smartphone size={15} /></span>
-                    <span><b>{shouldOfferInstall(installState) ? 'Mettre Omni sur mon écran' : 'Omni sur téléphone'}</b><small>{installPlatform === 'ios-safari' ? 'ajouter sur iPhone / iPad' : 'ouvrir en un geste depuis l’accueil'}</small></span>
-                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                  </button>
-                )}
+                <button className="menuitem" type="button" onClick={() => setSheet('welcome')}>
+                  <span className="mi"><RotateCcw size={15} /></span>
+                  <span><b>Repasser le guide d’onboarding</b><small>film 3D, plans et prise en main</small></span>
+                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
+                </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('how-it-works')}>
                   <span className="mi"><Compass size={15} /></span>
                   <span><b>Comment ça marche</b><small>les 3 temps et les niveaux de confiance</small></span>
@@ -4346,19 +4355,22 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <span><b>Visite guidée de la carte</b><small>filtres, recherche et raccourcis</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
-                <button className="menuitem" type="button" onClick={() => setSheet('welcome')}>
-                  <span className="mi"><Compass size={15} /></span>
-                  <span><b>Découvrir Omni en 3D</b><small>parcours interactif, plans et installation</small></span>
-                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                </button>
-                <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
-                  <span className="mi"><Film size={15} /></span>
-                  <span><b>Découvrir Omni en vidéo</b><small>aperçu 15 s, film narratif et fonctionnement réel</small></span>
-                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
-                </button>
+              </div>
+            </div>
+
+            <div className="menu-section">
+              <div className="menu-section-label">Application</div>
+              <div className="menugrid">
+                {(shouldOfferInstall(installState) || !isNativeApp()) && (
+                  <button className="menuitem" type="button" onClick={openInstall}>
+                    <span className="mi"><Smartphone size={15} /></span>
+                    <span><b>{shouldOfferInstall(installState) ? 'Mettre Omni sur mon écran' : 'Omni sur téléphone'}</b><small>{installPlatform === 'ios-safari' ? 'ajouter sur iPhone / iPad' : 'ouvrir en un geste depuis l’accueil'}</small></span>
+                    <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
+                  </button>
+                )}
                 <button className="menuitem" type="button" onClick={toggleSnow} aria-pressed={snowEnabled}>
                   <span className="mi"><Snowflake size={15} /></span>
-                  <span><b>Neige interactive</b><small>{snowEnabled ? 'activée · balayez les coins' : 'masquée · touchez pour réafficher'}</small></span>
+                  <span><b>Neige 3D interactive</b><small>{snowEnabled ? 'blocs 3D activés · bougez le pointeur' : 'masquée · touchez pour réafficher'}</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('organizations')}>
@@ -5440,7 +5452,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       )}
       {sheet === 'demo' && (
         <Suspense fallback={<section className="sheet h-mid demo-sheet" data-sheet="demo" aria-busy="true"><div className="handle" /><SkeletonDetail /></section>}>
-          <DemoShowcaseSheet onClose={() => setSheet('menu')} />
+          <DemoShowcaseSheet initialTrack="storyboard3d" onClose={() => setSheet('menu')} />
         </Suspense>
       )}
       {sheet === 'welcome' && (
@@ -5503,11 +5515,18 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               // Heartwood : l'utilisateur connecté reprend son action en cours, sans onboarding.
               await resumePendingAction(true);
             } else if (created) {
-              // BRANCHES — accueil après CRÉATION (une seule étape, jamais un mur ; S-31).
               setWelcomeName(typeof user.name === 'string' && user.name.trim() !== '' ? user.name.trim() : null);
               const chosenIntent = readSignupIntentSafe();
-              if (chosenIntent === 'seller') { setRole('seller'); void loadSellerWorkspace(); }
-              setSheet('welcome');
+              const chosenSearch = readSignupSearchSafe();
+              if (chosenIntent === 'seller') {
+                setRole('seller');
+                void loadSellerWorkspace();
+              }
+              if (chosenSearch) {
+                void runSearch(chosenSearch);
+              } else {
+                setSheet('welcome');
+              }
             } else {
               setSheet('menu');
             }

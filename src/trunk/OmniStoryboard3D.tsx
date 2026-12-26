@@ -14,6 +14,8 @@ import {
   SkipForward,
   UserCheck,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -30,10 +32,74 @@ import {
 
 interface OmniStoryboard3DProps {
   english?: boolean;
+  captureMode?: boolean;
 }
+
+interface ManifestSegment {
+  speaker: string;
+  text: string;
+  relStart: number;
+  relEnd: number;
+  absStart: number;
+  absEnd: number;
+}
+
+interface ManifestShot {
+  index: number;
+  id: string;
+  actIndex: number;
+  titleFr: string;
+  kickerFr: string;
+  captionFr: string;
+  startSec: number;
+  endSec: number;
+  durationSec: number;
+  segments: ManifestSegment[];
+}
+
+interface StoryboardAudioManifest {
+  engine: string;
+  totalDuration: number;
+  audioUrl: string;
+  vttUrl: string;
+  shots: ManifestShot[];
+}
+
+declare global {
+  interface Window {
+    __omniSb3dReady?: boolean;
+    __omniSb3dTotalSec?: number;
+    __omniSb3dSetTime?: (sec: number) => void;
+  }
+}
+
+const SB3D_MEDIA_VER = '20261226-sb3d2';
+const SB3D_POSTER_SRC = `/demo/omni-storyboard-3d-poster.jpg?v=${SB3D_MEDIA_VER}`;
+
+function sb3dMediaFor(english: boolean) {
+  const loc = english ? 'en' : 'fr';
+  return {
+    loc,
+    videoSrc: `/demo/omni-storyboard-3d-${loc}.mp4?v=${SB3D_MEDIA_VER}`,
+    audioSrc: `/demo/omni-storyboard-3d-${loc}.m4a?v=${SB3D_MEDIA_VER}`,
+    vttSrc: `/demo/omni-storyboard-3d-${loc}.vtt?v=${SB3D_MEDIA_VER}`,
+    manifestSrc: `/demo/omni-storyboard-3d-manifest-${loc}.json?v=${SB3D_MEDIA_VER}`,
+    downloadName: english ? 'omni-3d-film-en.mp4' : 'omni-film-3d-fr.mp4',
+  };
+}
+
+const SPEAKER_COLOR_MAP: Record<string, string> = {
+  Amina: '#f6a87a',
+  Awa: '#7ee2be',
+  Tobi: '#93c5fd',
+  Narrateur: '#d7f5e8',
+  Narrator: '#d7f5e8',
+  'Voix off': '#d7f5e8',
+};
 
 type ViewMode = 'cinema' | 'director';
 type LookMode = 'blocking' | 'clay';
+type StageMode = 'video3d' | 'previs';
 type DossierTab = 'veo' | 'scenes' | 'characters' | 'props' | 'pairs';
 
 interface ActorRig {
@@ -356,21 +422,57 @@ function createPottedPlant(): THREE.Group {
   return g;
 }
 
-function getBeatAtTime(t: number): StoryboardBeat {
-  const clamped = Math.max(0, Math.min(STORYBOARD_TOTAL_SEC - 0.01, t));
-  return (
-    OMNI_STORYBOARD_BEATS.find((b) => clamped >= b.startSec && clamped < b.startSec + b.durationSec) ??
-    OMNI_STORYBOARD_BEATS[OMNI_STORYBOARD_BEATS.length - 1]
-  );
+interface ResolvedTiming {
+  beat: StoryboardBeat;
+  shot: ManifestShot | null;
+  startSec: number;
+  durationSec: number;
+  localT: number;
+  totalSec: number;
 }
 
-export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
+function resolveTimingAt(t: number, manifest: StoryboardAudioManifest | null): ResolvedTiming {
+  const totalSec = manifest ? manifest.totalDuration : STORYBOARD_TOTAL_SEC;
+  const clamped = Math.max(0, Math.min(Math.max(0.01, totalSec - 0.001), t));
+  if (manifest && manifest.shots.length === OMNI_STORYBOARD_BEATS.length) {
+    const idx = manifest.shots.findIndex((s) => clamped >= s.startSec && clamped < s.endSec);
+    const shotIdx = idx >= 0 ? idx : manifest.shots.length - 1;
+    const shot = manifest.shots[shotIdx];
+    const beat = OMNI_STORYBOARD_BEATS[shotIdx];
+    const localT = Math.max(0, Math.min(1, (clamped - shot.startSec) / Math.max(0.01, shot.durationSec)));
+    return { beat, shot, startSec: shot.startSec, durationSec: shot.durationSec, localT, totalSec };
+  }
+  const beat =
+    OMNI_STORYBOARD_BEATS.find((b) => clamped >= b.startSec && clamped < b.startSec + b.durationSec) ??
+    OMNI_STORYBOARD_BEATS[OMNI_STORYBOARD_BEATS.length - 1];
+  const localT = Math.max(0, Math.min(1, (clamped - beat.startSec) / Math.max(0.01, beat.durationSec)));
+  return { beat, shot: null, startSec: beat.startSec, durationSec: beat.durationSec, localT, totalSec };
+}
+
+function getActiveSegment(t: number, shot: ManifestShot | null): ManifestSegment | null {
+  if (!shot) return null;
+  return shot.segments.find((seg) => t >= seg.absStart - 0.12 && t <= seg.absEnd + 0.25) ?? null;
+}
+
+export function OmniStoryboard3D({ english = false, captureMode = false }: OmniStoryboard3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [playing, setPlaying] = useState(true);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const capCaptionWrapRef = useRef<HTMLDivElement | null>(null);
+  const capSpeakerRef = useRef<HTMLSpanElement | null>(null);
+  const capTextRef = useRef<HTMLParagraphElement | null>(null);
+  const capEndSlateRef = useRef<HTMLDivElement | null>(null);
+  const capBarFillRef = useRef<HTMLDivElement | null>(null);
+
+  const media = sb3dMediaFor(english);
+  const [manifest, setManifest] = useState<StoryboardAudioManifest | null>(null);
+  const [manifestLoaded, setManifestLoaded] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('cinema');
   const [lookMode, setLookMode] = useState<LookMode>('blocking');
-  const [stageMode, setStageMode] = useState<'film' | 'previs'>('film');
+  const [stageMode, setStageMode] = useState<StageMode>(captureMode ? 'previs' : 'video3d');
+  const [video3dError, setVideo3dError] = useState(false);
   const [tab, setTab] = useState<DossierTab>('veo');
   const [timeSec, setTimeSec] = useState(0);
   const [webglError, setWebglError] = useState(false);
@@ -379,25 +481,107 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
 
   const timeRef = useRef(0);
   const playingRef = useRef(playing);
+  const stageModeRef = useRef(stageMode);
   const viewModeRef = useRef(viewMode);
   const lookModeRef = useRef(lookMode);
+  const manifestRef = useRef<StoryboardAudioManifest | null>(null);
   const lastUiSyncRef = useRef(0);
   const recorderRef = useRef<MediaRecorder | null>(null);
 
   playingRef.current = playing;
+  stageModeRef.current = stageMode;
   viewModeRef.current = viewMode;
   lookModeRef.current = lookMode;
+  manifestRef.current = manifest;
 
-  const activeBeat = getBeatAtTime(timeSec);
+  useEffect(() => {
+    let alive = true;
+    setManifestLoaded(false);
+    setVideo3dError(false);
+    void fetch(media.manifestSrc)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: StoryboardAudioManifest | null) => {
+        if (!alive) return;
+        if (data && Array.isArray(data.shots) && data.shots.length > 0) {
+          setManifest(data);
+          manifestRef.current = data;
+        }
+        setManifestLoaded(true);
+      })
+      .catch(() => {
+        if (alive) setManifestLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [media.manifestSrc]);
+
+  const timing = resolveTimingAt(timeSec, manifest);
+  const activeBeat = timing.beat;
+  const activeSeg = getActiveSegment(timeSec, timing.shot);
+  const totalSec = timing.totalSec;
+
+  const stopPlayback = useCallback(() => {
+    setPlaying(false);
+    const audio = audioRef.current;
+    if (audio && !audio.paused) audio.pause();
+  }, []);
+
+  const togglePlayback = useCallback(() => {
+    const audio = audioRef.current;
+    if (playingRef.current) {
+      setPlaying(false);
+      if (audio && !audio.paused) audio.pause();
+      return;
+    }
+    const maxSec = manifestRef.current ? manifestRef.current.totalDuration : STORYBOARD_TOTAL_SEC;
+    if (timeRef.current >= maxSec - 0.15) {
+      timeRef.current = 0;
+      setTimeSec(0);
+      if (audio) audio.currentTime = 0;
+    } else if (audio) {
+      audio.currentTime = timeRef.current;
+    }
+    setPlaying(true);
+    if (audio) {
+      void audio.play().catch(() => {
+        // Silent visual fallback if autoplay is blocked by browser policy
+      });
+    }
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      if (audioRef.current) audioRef.current.muted = next;
+      return next;
+    });
+  }, []);
+
+  const switchStage = useCallback((next: StageMode) => {
+    if (next !== 'previs') stopPlayback();
+    setStageMode(next);
+  }, [stopPlayback]);
 
   const jumpToBeat = useCallback((beat: StoryboardBeat) => {
-    timeRef.current = beat.startSec + 0.05;
-    setTimeSec(beat.startSec + 0.05);
+    const m = manifestRef.current;
+    const shot = m && m.shots[beat.index - 1];
+    const targetSec = (shot ? shot.startSec : beat.startSec) + 0.04;
+    timeRef.current = targetSec;
+    setTimeSec(targetSec);
+    const audio = audioRef.current;
+    if (audio) {
+      try {
+        audio.currentTime = targetSec;
+      } catch {
+        // Audio metadata not yet loaded; seek applied on play
+      }
+    }
   }, []);
 
   const stepBeat = useCallback(
     (delta: number) => {
-      const curIdx = getBeatAtTime(timeRef.current).index - 1;
+      const curIdx = resolveTimingAt(timeRef.current, manifestRef.current).beat.index - 1;
       const nextIdx = (curIdx + delta + OMNI_STORYBOARD_BEATS.length) % OMNI_STORYBOARD_BEATS.length;
       jumpToBeat(OMNI_STORYBOARD_BEATS[nextIdx]);
     },
@@ -448,14 +632,18 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       setRecording(false);
     };
 
-    timeRef.current = activeBeat.startSec;
-    setTimeSec(activeBeat.startSec);
+    const m = manifestRef.current;
+    const shot = m && m.shots[activeBeat.index - 1];
+    const startSec = shot ? shot.startSec : activeBeat.startSec;
+    const durSec = shot ? shot.durationSec : activeBeat.durationSec;
+    timeRef.current = startSec;
+    setTimeSec(startSec);
     setPlaying(true);
     setRecording(true);
     recorder.start();
     window.setTimeout(() => {
       if (recorder.state === 'recording') recorder.stop();
-    }, Math.round(activeBeat.durationSec * 1000));
+    }, Math.round(durSec * 1000));
   }, [recording, english, activeBeat]);
 
   useEffect(() => {
@@ -466,9 +654,10 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: captureMode ? false : !isSoftwareGl,
         alpha: false,
         powerPreference: 'high-performance',
+        preserveDrawingBuffer: captureMode,
       });
     } catch {
       setWebglError(true);
@@ -477,7 +666,7 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 0.94;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -485,14 +674,17 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf2f4f3);
-    scene.fog = new THREE.Fog(0xf2f4f3, 24, 52);
+    scene.background = new THREE.Color(0xedf0ef);
+    scene.fog = new THREE.Fog(0xedf0ef, 25, 56);
 
-    // Studio procedural reflections for crystal prism & dark coastal ocean
+    // Studio procedural reflections (subtle so whites stay crisp and obsidian ocean stays dark)
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
     scene.environment = envTex;
+    if ('environmentIntensity' in scene) {
+      (scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 0.28;
+    }
     roomEnv.dispose();
     pmrem.dispose();
 
@@ -502,8 +694,8 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     directorCam.lookAt(0, 1.0, 0);
 
     // Warm key / cool sky fill lighting rig (ratio 3:1)
-    scene.add(new THREE.HemisphereLight(0xf2f6ff, 0xc9cfc9, 0.92));
-    const sun = new THREE.DirectionalLight(0xfffaf0, 1.75);
+    scene.add(new THREE.HemisphereLight(0xeef4f8, 0xb6beb9, 0.78));
+    const sun = new THREE.DirectionalLight(0xfff8ec, 1.55);
     sun.position.set(13, 19, 11);
     sun.castShadow = !isSoftwareGl;
     sun.shadow.mapSize.set(1024, 1024);
@@ -518,14 +710,14 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     sun.shadow.camera.bottom = -d;
     scene.add(sun);
 
-    const rim = new THREE.DirectionalLight(0xd9ece5, 0.45);
+    const rim = new THREE.DirectionalLight(0xbfdfd2, 0.42);
     rim.position.set(-10, 6, -12);
     scene.add(rim);
 
-    // Ground: white minimalist Lomé + dark obsidian ocean coastline
+    // Ground: crisp minimalist Lomé + deep obsidian ocean coastline
     const cityGround = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 28),
-      new THREE.MeshStandardMaterial({ color: 0xf7f8f7, roughness: 0.92 }),
+      new THREE.MeshStandardMaterial({ color: 0xf4f5f4, roughness: 0.94, metalness: 0.0 }),
     );
     cityGround.rotation.x = -Math.PI / 2;
     cityGround.position.z = 2.5;
@@ -533,15 +725,15 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     scene.add(cityGround);
 
     const ocean = new THREE.Mesh(
-      new THREE.PlaneGeometry(54, 18),
-      new THREE.MeshStandardMaterial({ color: 0x0b0e0d, roughness: 0.24, metalness: 0.36 }),
+      new THREE.PlaneGeometry(58, 22),
+      new THREE.MeshStandardMaterial({ color: 0x090b0b, roughness: 0.72, metalness: 0.08 }),
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.set(0, -0.02, -13.5);
+    ocean.position.set(0, -0.02, -14.5);
     scene.add(ocean);
 
     // Road grid (offset Y >= 0.015 to avoid z-fighting)
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.86 });
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x161918, roughness: 0.88, metalness: 0.0 });
     const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(36, 1.85), roadMat);
     mainRoad.rotation.x = -Math.PI / 2;
     mainRoad.position.set(0, 0.016, 2.25);
@@ -555,9 +747,9 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     scene.add(crossRoad);
 
     // Storefronts & city blocks with roof trims and closed shutters
-    const blockMat = new THREE.MeshStandardMaterial({ color: 0xe6e8e7, roughness: 0.84 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
-    const shutterMat = new THREE.MeshStandardMaterial({ color: 0xb7bebc, roughness: 0.45, metalness: 0.35 });
+    const blockMat = new THREE.MeshStandardMaterial({ color: 0xdce1df, roughness: 0.86, metalness: 0.0 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58 });
+    const shutterMat = new THREE.MeshStandardMaterial({ color: 0x99a3a0, roughness: 0.5, metalness: 0.25 });
     const shopPositions: Array<[number, number, number, number, number, number, boolean]> = [
       [-6.8, 1.2, -1.6, 2.6, 2.4, 2.2, true],
       [-3.8, 1.5, -2.0, 2.4, 3.0, 2.4, true],
@@ -709,17 +901,23 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     pedestal.receiveShadow = true;
     qrStage.add(pedestal);
     const qrPrismMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      emissive: 0x2e8b6f,
-      emissiveIntensity: 0.25,
-      roughness: 0.1,
-      metalness: 0.12,
+      color: 0x3ba886,
+      emissive: 0x1e6b52,
+      emissiveIntensity: 0.52,
+      roughness: 0.14,
+      metalness: 0.18,
       transparent: true,
-      opacity: isSoftwareGl ? 0.58 : 0.88,
+      opacity: isSoftwareGl ? 0.78 : 0.9,
       clearcoat: 1.0,
     });
-    const qrPrism = new THREE.Mesh(new THREE.OctahedronGeometry(0.84, 0), qrPrismMat);
+    const qrPrismGeo = new THREE.OctahedronGeometry(0.84, 0);
+    const qrPrism = new THREE.Mesh(qrPrismGeo, qrPrismMat);
     qrPrism.position.set(0, 1.72, 0);
+    const qrEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(qrPrismGeo),
+      new THREE.LineBasicMaterial({ color: 0x0b0e0d, transparent: true, opacity: 0.55 }),
+    );
+    qrPrism.add(qrEdges);
     qrStage.add(qrPrism);
     const scanRing = new THREE.Mesh(
       new THREE.RingGeometry(0.92, 1.0, 32),
@@ -767,11 +965,11 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     scene.add(frustumHelper);
 
     const resize = () => {
-      const w = Math.max(260, host.clientWidth);
-      const h = Math.max(180, Math.round(w * (9 / 16)));
+      const w = captureMode ? 1280 : Math.max(260, host.clientWidth);
+      const h = captureMode ? 720 : Math.max(180, Math.round(w * (9 / 16)));
       renderer.setSize(w, h, false);
-      renderer.domElement.style.width = '100%';
-      renderer.domElement.style.height = `${h}px`;
+      renderer.domElement.style.width = captureMode ? '1280px' : '100%';
+      renderer.domElement.style.height = captureMode ? '720px' : `${h}px`;
       cinemaCam.aspect = w / h;
       cinemaCam.updateProjectionMatrix();
       directorCam.aspect = w / h;
@@ -781,24 +979,9 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
     const ro = new ResizeObserver(resize);
     ro.observe(host);
 
-    let rafId = 0;
-    let lastTs = performance.now();
-
-    const animate = (ts: number) => {
-      const dt = Math.min(0.05, (ts - lastTs) / 1000);
-      lastTs = ts;
-
-      if (playingRef.current) {
-        timeRef.current = (timeRef.current + dt) % STORYBOARD_TOTAL_SEC;
-        if (ts - lastUiSyncRef.current > 120) {
-          lastUiSyncRef.current = ts;
-          setTimeSec(timeRef.current);
-        }
-      }
-
-      const t = timeRef.current;
-      const beat = getBeatAtTime(t);
-      const localT = Math.max(0, Math.min(1, (t - beat.startSec) / beat.durationSec));
+    const renderAtTime = (t: number) => {
+      const resolved = resolveTimingAt(t, manifestRef.current);
+      const { beat, shot, localT, totalSec: durTotal } = resolved;
       const smooth = localT * localT * (3 - 2 * localT);
       const isClay = lookModeRef.current === 'clay';
 
@@ -948,14 +1131,75 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
 
       frustumHelper.update();
       renderer.render(scene, showDir ? directorCam : cinemaCam);
-      rafId = requestAnimationFrame(animate);
+
+      if (captureMode) {
+        const seg = getActiveSegment(t, shot);
+        if (capBarFillRef.current) {
+          capBarFillRef.current.style.width = `${Math.max(0, Math.min(100, (t / Math.max(0.01, durTotal)) * 100)).toFixed(2)}%`;
+        }
+        const slateAlpha = t >= durTotal - 2.65 ? Math.min(1, Math.max(0, (t - (durTotal - 2.65)) / 0.65)) : 0;
+        if (capEndSlateRef.current) {
+          capEndSlateRef.current.style.opacity = slateAlpha.toFixed(3);
+        }
+        if (capCaptionWrapRef.current) {
+          const showCap = Boolean(seg) && slateAlpha < 0.35;
+          capCaptionWrapRef.current.style.opacity = showCap ? '1' : '0';
+        }
+        if (seg && capSpeakerRef.current && capTextRef.current) {
+          const isNarrator = seg.speaker === 'Narrateur' || seg.speaker === 'Narrator';
+          capSpeakerRef.current.textContent = isNarrator ? '' : seg.speaker;
+          capSpeakerRef.current.style.display = isNarrator ? 'none' : 'inline-block';
+          capSpeakerRef.current.style.color = SPEAKER_COLOR_MAP[seg.speaker] ?? '#d7f5e8';
+          capTextRef.current.textContent = seg.text;
+        }
+      }
     };
 
-    rafId = requestAnimationFrame(animate);
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    if (captureMode) {
+      window.__omniSb3dSetTime = (sec: number) => {
+        timeRef.current = sec;
+        renderAtTime(sec);
+      };
+      window.__omniSb3dTotalSec = manifestRef.current ? manifestRef.current.totalDuration : STORYBOARD_TOTAL_SEC;
+      renderAtTime(0);
+    } else {
+      const animate = (ts: number) => {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+
+        if (stageModeRef.current === 'previs') {
+          if (playingRef.current) {
+            const audio = audioRef.current;
+            const maxSec = manifestRef.current ? manifestRef.current.totalDuration : STORYBOARD_TOTAL_SEC;
+            if (audio && !audio.paused && !audio.ended) {
+              timeRef.current = Math.min(maxSec, audio.currentTime);
+            } else {
+              timeRef.current = (timeRef.current + dt) % maxSec;
+            }
+            if (ts - lastUiSyncRef.current > 100) {
+              lastUiSyncRef.current = ts;
+              setTimeSec(timeRef.current);
+            }
+          }
+          renderAtTime(timeRef.current);
+        }
+        rafId = requestAnimationFrame(animate);
+      };
+      renderAtTime(timeRef.current);
+      rafId = requestAnimationFrame(animate);
+    }
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
+      if (captureMode) {
+        delete window.__omniSb3dSetTime;
+        delete window.__omniSb3dReady;
+        delete window.__omniSb3dTotalSec;
+      }
       if (recorderRef.current && recorderRef.current.state === 'recording') {
         recorderRef.current.stop();
       }
@@ -972,40 +1216,93 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
       canvasRef.current = null;
     };
-  }, []);
+  }, [captureMode]);
+
+  useEffect(() => {
+    if (!captureMode || !manifestLoaded) return;
+    window.__omniSb3dTotalSec = manifestRef.current ? manifestRef.current.totalDuration : STORYBOARD_TOTAL_SEC;
+    window.__omniSb3dReady = true;
+    window.__omniSb3dSetTime?.(0);
+  }, [captureMode, manifestLoaded]);
+
+  if (captureMode) {
+    return (
+      <div className="sb3d-capture-root" data-testid="omni-storyboard-3d-capture">
+        <div ref={mountRef} className="sb3d-capture-host" />
+        <div className="sb3d-capture-top">
+          <div className="sb3d-capture-brand">
+            <span className="sb3d-capture-dot" />
+            <span>Omni</span>
+          </div>
+        </div>
+        <div ref={capCaptionWrapRef} className="sb3d-capture-caption-wrap">
+          <div className="sb3d-capture-caption">
+            <span ref={capSpeakerRef} className="sb3d-capture-speaker" />
+            <p ref={capTextRef} className="sb3d-capture-text" />
+          </div>
+        </div>
+        <div ref={capEndSlateRef} className="sb3d-capture-endslate">
+          <span className="sb3d-capture-endslate-tag">
+            {english ? 'Holiday offers · Lomé' : 'Offres des fêtes · Lomé'}
+          </span>
+          <div className="sb3d-capture-endslate-mark">
+            <span className="sb3d-capture-dot" />
+            <span>Omni.</span>
+          </div>
+          <p className="sb3d-capture-endslate-sub">
+            {english
+              ? 'Enjoy exclusive offers from your favorite suppliers via Omni.'
+              : 'Profitez d’offres inédites chez vos fournisseurs préférés via Omni.'}
+          </p>
+        </div>
+        <div className="sb3d-capture-bar-bg">
+          <div ref={capBarFillRef} className="sb3d-capture-bar-fill" />
+        </div>
+      </div>
+    );
+  }
 
   const promptToCopy = english ? activeBeat.veoPromptEn : activeBeat.veoPromptFr;
   const fullDossier = buildFullDossierText(english);
 
-  const cinemaFilmSrc = '/demo/omni-cinema-film-fr.mp4?v=20261226-cinema1';
-  const cinemaPosterSrc = '/demo/omni-cinema-film-poster.jpg?v=20261226-cinema1';
-  const cinemaVttSrc = '/demo/omni-cinema-film-fr.vtt?v=20261226-cinema1';
-
   return (
     <div className="sb3d-wrap" data-testid="omni-storyboard-3d">
+      <audio
+        ref={audioRef}
+        src={media.audioSrc}
+        preload="metadata"
+        muted={muted}
+        onEnded={() => {
+          setPlaying(false);
+          timeRef.current = 0;
+          setTimeSec(0);
+        }}
+      />
       <div className="sb3d-topbar">
         <div>
           <div className="eyebrow">
-            {english ? 'Omni Content One · 3 Acts · 8 Shots' : 'Omni Content One · 3 Actes · 8 Plans'}
+            {english ? 'Omni · Official 3D film' : 'Omni · Film 3D officiel'}
           </div>
           <h3>
-            {english ? 'Cinema film (63 s) & 3D storyboard' : 'Film cinéma (63 s) & Storyboard 3D'}
+            {english ? 'Discover Omni in 3D (English)' : 'Découvrir Omni en 3D (français)'}
           </h3>
         </div>
         <div className="sb3d-toggles">
           <button
             type="button"
-            className={`v25-ws-pill${stageMode === 'film' ? ' on' : ''}`}
-            onClick={() => setStageMode('film')}
+            className={`v25-ws-pill${stageMode === 'video3d' ? ' on' : ''}`}
+            aria-pressed={stageMode === 'video3d'}
+            onClick={() => switchStage('video3d')}
           >
-            <Film size={12} /> {english ? 'Cinema film' : 'Film cinéma'}
+            <Film size={12} /> {english ? '3D Film (voiced)' : 'Film 3D (voix off)'}
           </button>
           <button
             type="button"
             className={`v25-ws-pill${stageMode === 'previs' ? ' on' : ''}`}
-            onClick={() => setStageMode('previs')}
+            aria-pressed={stageMode === 'previs'}
+            onClick={() => switchStage('previs')}
           >
-            <Box size={12} /> {english ? '3D Previs' : 'Previs 3D'}
+            <Box size={12} /> {english ? 'Interactive 3D' : 'Previs 3D live'}
           </button>
           {stageMode === 'previs' && (
             <>
@@ -1036,23 +1333,39 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       </div>
 
       <div className="sb3d-stage">
-        {stageMode === 'film' && (
-          <video
-            className="sb3d-cinema-video"
-            controls
-            playsInline
-            preload="metadata"
-            poster={cinemaPosterSrc}
-            src={cinemaFilmSrc}
-          >
-            <track
-              kind="captions"
-              src={cinemaVttSrc}
-              srcLang="fr"
-              label="Français"
-              default
-            />
-          </video>
+        {stageMode === 'video3d' && (
+          video3dError ? (
+            <div className="sb3d-video-fallback" role="status">
+              <Film size={24} />
+              <p className="tiny muted">
+                {english
+                  ? '3D video preview is unavailable right now. Launch the interactive 3D previs with synced voiceover.'
+                  : 'La vidéo 3D n’a pas pu se charger. Lancez la previs 3D live avec voix off synchronisée.'}
+              </p>
+              <button type="button" className="btn sm btn-xs-auto" onClick={() => switchStage('previs')}>
+                {english ? 'Open interactive 3D' : 'Ouvrir la Previs 3D live'}
+              </button>
+            </div>
+          ) : (
+            <video
+              key={media.videoSrc}
+              className="sb3d-cinema-video"
+              controls
+              playsInline
+              preload="metadata"
+              poster={SB3D_POSTER_SRC}
+              src={media.videoSrc}
+              onError={() => setVideo3dError(true)}
+            >
+              <track
+                kind="captions"
+                src={media.vttSrc}
+                srcLang={media.loc}
+                label={english ? 'English' : 'Français'}
+                default
+              />
+            </video>
+          )
         )}
         <div className={stageMode === 'previs' ? '' : 'sb3d-hidden-stage'}>
           {webglError ? (
@@ -1060,8 +1373,8 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
               <Film size={24} />
               <p className="tiny muted">
                 {english
-                  ? '3D preview unavailable on this device. The cinema film and production dossier remain ready.'
-                  : 'Prévisualisation 3D indisponible sur cet appareil. Le film cinéma et tout le dossier restent accessibles.'}
+                  ? '3D preview unavailable on this device. The voiced 3D video and production dossier remain ready.'
+                  : 'Prévisualisation 3D indisponible sur cet appareil. La vidéo 3D sonorisée et tout le dossier restent accessibles.'}
               </p>
             </div>
           ) : (
@@ -1069,12 +1382,16 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
           )}
           <div className="sb3d-hud-caption" aria-live="polite">
             <span className="sb3d-kicker">
-              {english ? activeBeat.actEn : activeBeat.actFr} · {english ? activeBeat.kickerEn : activeBeat.kickerFr} ·{' '}
-              {activeBeat.camera.specLabel}
+              {timing.shot
+                ? timing.shot.kickerFr
+                : `${english ? activeBeat.actEn : activeBeat.actFr} · ${english ? activeBeat.kickerEn : activeBeat.kickerFr}`}{' '}
+              · {activeBeat.camera.specLabel}
             </span>
             <p className="sb3d-dialogue">
-              <b>{english ? activeBeat.speakerEn : activeBeat.speakerFr} :</b>{' '}
-              {english ? activeBeat.dialogueEn : activeBeat.dialogueFr}
+              <span className="sb3d-speaker-tag">
+                {activeSeg ? activeSeg.speaker : english ? activeBeat.speakerEn : activeBeat.speakerFr} :
+              </span>{' '}
+              {activeSeg ? activeSeg.text : english ? activeBeat.dialogueEn : activeBeat.dialogueFr}
             </p>
           </div>
         </div>
@@ -1086,15 +1403,25 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
             <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => stepBeat(-1)} aria-label="Plan précédent">
               <SkipBack size={14} />
             </button>
-            <button type="button" className="btn sm btn-xs-auto" onClick={() => setPlaying((p) => !p)}>
+            <button type="button" className="btn sm btn-xs-auto" onClick={togglePlayback}>
               {playing ? <Pause size={14} /> : <Play size={14} />}
-              {playing ? (english ? 'Pause' : 'Pause') : english ? 'Play' : 'Lire'}
+              {playing ? 'Pause' : english ? 'Play with audio' : 'Lire avec son'}
             </button>
             <button type="button" className="btn ghost sm btn-xs-auto" onClick={() => stepBeat(1)} aria-label="Plan suivant">
               <SkipForward size={14} />
             </button>
+            <button
+              type="button"
+              className="btn ghost sm btn-xs-auto"
+              onClick={toggleMute}
+              aria-pressed={muted}
+              aria-label={muted ? (english ? 'Unmute' : 'Activer le son') : (english ? 'Mute' : 'Couper le son')}
+            >
+              {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              {muted ? (english ? 'Muted' : 'Muet') : english ? 'Audio' : 'Son'}
+            </button>
             <span className="tiny muted tabular sb3d-timer">
-              {timeSec.toFixed(1)} s / {STORYBOARD_TOTAL_SEC.toFixed(0)} s
+              {timeSec.toFixed(1)} s / {totalSec.toFixed(0)} s
             </span>
             <button
               type="button"
@@ -1115,10 +1442,11 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
         )}
         <a
           className="btn ok sm btn-xs-auto no-decor"
-          href={`${cinemaFilmSrc}&download=1`}
-          download="omni-film-cinema-63s-fr.mp4"
+          href={`${media.videoSrc}&download=1`}
+          download={media.downloadName}
         >
-          <Download size={13} /> {english ? 'Download film (MP4)' : 'Télécharger le film (MP4)'}
+          <Download size={13} />{' '}
+          {english ? 'Download 3D video (MP4)' : 'Télécharger vidéo 3D (MP4)'}
         </a>
         <button
           type="button"
@@ -1144,18 +1472,23 @@ export function OmniStoryboard3D({ english = false }: OmniStoryboard3DProps) {
       </div>
 
       <div className="sb3d-beat-grid" role="list" aria-label={english ? 'Storyboard shots' : 'Plans du storyboard'}>
-        {OMNI_STORYBOARD_BEATS.map((beat) => {
+        {OMNI_STORYBOARD_BEATS.map((beat, idx) => {
           const active = beat.id === activeBeat.id;
+          const mShot = manifest?.shots[idx];
+          const shotDur = mShot ? mShot.durationSec : beat.durationSec;
           return (
             <button
               key={beat.id}
               type="button"
               role="listitem"
               className={`sb3d-beat-card${active ? ' on' : ''}`}
-              onClick={() => jumpToBeat(beat)}
+              onClick={() => {
+                if (stageMode !== 'previs') setStageMode('previs');
+                jumpToBeat(beat);
+              }}
             >
               <span className="sb3d-beat-num tabular">
-                {beat.index} · {beat.durationSec.toFixed(1)} s · {english ? `Act ${beat.actIndex}` : `Acte ${beat.actIndex}`}
+                {beat.index} · {shotDur.toFixed(1)} s · {english ? `Act ${beat.actIndex}` : `Acte ${beat.actIndex}`}
               </span>
               <b>{english ? beat.titleEn : beat.titleFr}</b>
               <small>{english ? beat.speakerEn : beat.speakerFr}</small>

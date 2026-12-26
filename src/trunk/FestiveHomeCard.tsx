@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { ChevronDown, Film } from 'lucide-react';
 import { SantaHat, SheetSnowStrip } from './FestiveDecor';
+import { detectInitialLocale } from './i18n';
 
-const OmniChristmasCanvas = lazy(() =>
-  import('../omni2027/OmniChristmasCanvas').then((m) => ({ default: m.OmniChristmasCanvas })),
+const FestiveCubicDiorama = lazy(() =>
+  import('./FestiveCubicDiorama').then((m) => ({ default: m.FestiveCubicDiorama })),
 );
 
 type Props = {
@@ -13,6 +14,7 @@ type Props = {
 
 export function FestiveHomeCard({ desktop, onOpenVideo }: Props) {
   const [expanded, setExpanded] = useState(desktop);
+  const en = detectInitialLocale() === 'en';
 
   useEffect(() => {
     setExpanded(desktop);
@@ -24,45 +26,51 @@ export function FestiveHomeCard({ desktop, onOpenVideo }: Props) {
         type="button"
         className="festive-pill-fab"
         onClick={() => setExpanded(true)}
-        aria-label="Ouvrir les offres des fêtes Omni"
+        aria-label={en ? 'Open Omni holiday offers' : 'Ouvrir les offres des fêtes Omni'}
       >
         <SantaHat size={18} className="festive-pin-float" />
-        <span>Offres des fêtes</span>
+        <span>{en ? 'Holiday offers' : 'Offres des fêtes'}</span>
       </button>
     );
   }
 
   return (
-    <aside className="festive-home-card" role="complementary" aria-label="Fêtes de fin d’année avec Omni">
+    <aside
+      className="festive-home-card"
+      role="complementary"
+      aria-label={en ? 'Holidays with Omni' : 'Fêtes de fin d’année avec Omni'}
+    >
       <SheetSnowStrip />
       <div className="festive-home-head">
         <span className="festive-home-title">
           <SantaHat size={16} />
-          <span>Fêtes de fin d’année</span>
+          <span>{en ? 'Holiday offers' : 'Fêtes de fin d’année'}</span>
         </span>
         <button
           type="button"
           className="festive-home-min"
           onClick={() => setExpanded(false)}
-          aria-label="Réduire"
+          aria-label={en ? 'Collapse' : 'Réduire'}
         >
           <ChevronDown size={15} aria-hidden="true" />
         </button>
       </div>
 
       <div className="festive-home-stage">
-        <Suspense fallback={<div className="festive-home-loading" role="status">Chargement…</div>}>
-          <OmniChristmasCanvas preset="christmas_hub" festiveLevel="full" />
+        <Suspense fallback={<div className="festive-home-loading" role="status">{en ? 'Loading…' : 'Chargement…'}</div>}>
+          <FestiveCubicDiorama compact />
         </Suspense>
       </div>
 
       <p className="festive-home-copy">
-        Omni, votre regard sur les offres disponibles. Commandez près de vous et profitez des remises des fêtes.
+        {en
+          ? 'Enjoy exclusive offers from your favorite suppliers via Omni.'
+          : 'Profitez d’offres inédites chez vos fournisseurs préférés via Omni.'}
       </p>
 
       <button type="button" className="btn sm festive-home-cta" onClick={onOpenVideo}>
         <Film size={13} aria-hidden="true" />
-        <span>Regarder la vidéo</span>
+        <span>{en ? 'Watch the 3D film' : 'Regarder le film 3D'}</span>
       </button>
     </aside>
   );

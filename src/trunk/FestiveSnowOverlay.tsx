@@ -1,256 +1,281 @@
 import { useEffect, useRef } from 'react';
-
-interface Flake {
-  x: number;
-  y: number;
-  r: number;
-  vy: number;
-  vx: number;
-  wobble: number;
-  wobbleSpeed: number;
-  alpha: number;
-  gold: boolean;
-}
-
-interface Burst {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  life: number;
-  maxLife: number;
-}
-
-interface PileState {
-  clearAmount: number;
-  shiftX: number;
-  velocityX: number;
-}
+import * as THREE from 'three';
 
 interface FestiveSnowOverlayProps {
   enabled?: boolean;
 }
 
-const PILE_WIDTH = 176;
-const PILE_HEIGHT = 44;
+interface CubeFlake {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  vy: number;
+  vx: number;
+  rotX: number;
+  rotY: number;
+  spinX: number;
+  spinY: number;
+  wobble: number;
+  wobbleSpeed: number;
+}
 
+function detectSoftwareGl(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+function createVoxelGeometry(): THREE.BufferGeometry {
+  // Clean chamfered-feel miniature block matching the Omni 3D Storyboard aesthetic
+  return new THREE.BoxGeometry(1, 1, 1);
+}
+
+/**
+ * Lightweight transparent Three.js overlay rendering drifting 3D voxel snow cubes
+ * (matte white, pale emerald, and soft gold). Zero 2D corner snow piles.
+ */
 export function FestiveSnowOverlay({ enabled = true }: FestiveSnowOverlayProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const leftPileRef = useRef<PileState>({ clearAmount: 0, shiftX: 0, velocityX: 0 });
-  const rightPileRef = useRef<PileState>({ clearAmount: 0, shiftX: 0, velocityX: 0 });
-  const burstsRef = useRef<Burst[]>([]);
-  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
-    const canvas = canvasRef.current;
-    if (!canvas || typeof canvas.getContext !== 'function') return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const host = hostRef.current;
+    if (!host) return;
 
-    let rafId = 0;
-    let width = window.innerWidth || 1280;
-    let height = window.innerHeight || 720;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const resize = () => {
-      width = window.innerWidth || 1280;
-      height = window.innerHeight || 720;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-
+    const isSoftwareGl = detectSoftwareGl();
     const prefersReduced =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const flakeCount = prefersReduced ? 18 : Math.min(62, Math.max(28, Math.round(width / 26)));
-    const flakes: Flake[] = Array.from({ length: flakeCount }, (_, i) => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      r: 1.6 + Math.random() * 2.9,
-      vy: (prefersReduced ? 0.16 : 0.42) + Math.random() * (prefersReduced ? 0.18 : 0.72),
-      vx: -0.22 + Math.random() * 0.44,
-      wobble: Math.random() * Math.PI * 2,
-      wobbleSpeed: 0.008 + Math.random() * 0.014,
-      alpha: 0.42 + Math.random() * 0.44,
-      gold: i % 6 === 0,
-    }));
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: true,
+        powerPreference: 'low-power',
+      });
+    } catch {
+      return;
+    }
 
-    const drawPile = (side: 'left' | 'right', pile: PileState) => {
-      const pw = Math.min(PILE_WIDTH, Math.max(108, width * 0.22));
-      const ph = PILE_HEIGHT * (1 - pile.clearAmount * 0.68);
-      const baseY = height + 2;
-      ctx.save();
-      if (side === 'left') {
-        const tipX = Math.max(36, pw + pile.shiftX);
-        const grad = ctx.createRadialGradient(pw * 0.28, height, 6, pw * 0.36, height, pw);
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-        grad.addColorStop(0.55, 'rgba(232, 240, 237, 0.9)');
-        grad.addColorStop(1, 'rgba(20, 61, 48, 0.12)');
-        ctx.beginPath();
-        ctx.moveTo(0, baseY);
-        ctx.lineTo(0, height - ph);
-        ctx.bezierCurveTo(tipX * 0.35, height - ph * 1.18, tipX * 0.72, height - ph * 0.48, tipX, baseY);
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-        ctx.lineWidth = 1.25;
-        ctx.stroke();
-      } else {
-        const tipX = Math.min(width - 36, width - pw + pile.shiftX);
-        const grad = ctx.createRadialGradient(width - pw * 0.28, height, 6, width - pw * 0.36, height, pw);
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-        grad.addColorStop(0.55, 'rgba(232, 240, 237, 0.9)');
-        grad.addColorStop(1, 'rgba(20, 61, 48, 0.12)');
-        ctx.beginPath();
-        ctx.moveTo(width, baseY);
-        ctx.lineTo(width, height - ph);
-        ctx.bezierCurveTo(
-          width - (width - tipX) * 0.35,
-          height - ph * 1.18,
-          width - (width - tipX) * 0.72,
-          height - ph * 0.48,
-          tipX,
-          baseY,
-        );
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-        ctx.lineWidth = 1.25;
-        ctx.stroke();
-      }
-      ctx.restore();
+    renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.domElement.className = 'festive-snow-canvas';
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 40);
+    camera.position.set(0, 0, 14);
+
+    // Subtle crisp lighting matching the 3D Storyboard palette
+    scene.add(new THREE.HemisphereLight(0xf6faf8, 0x9aa6a1, 1.05));
+    const key = new THREE.DirectionalLight(0xfff6e5, 1.35);
+    key.position.set(6, 9, 10);
+    scene.add(key);
+
+    const rim = new THREE.DirectionalLight(0x7ee2be, 0.45);
+    rim.position.set(-8, -4, 6);
+    scene.add(rim);
+
+    let width = window.innerWidth || 1280;
+    let height = window.innerHeight || 720;
+    let halfW = 10;
+    let halfH = 6;
+
+    const updateBounds = () => {
+      const fovRad = THREE.MathUtils.degToRad(camera.fov);
+      halfH = Math.tan(fovRad / 2) * camera.position.z;
+      halfW = halfH * camera.aspect;
     };
 
-    const tick = () => {
-      ctx.clearRect(0, 0, width, height);
+    const resize = () => {
+      width = window.innerWidth || 1280;
+      height = window.innerHeight || 720;
+      camera.aspect = Math.max(0.4, width / Math.max(1, height));
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+      renderer.domElement.style.width = `${width}px`;
+      renderer.domElement.style.height = `${height}px`;
+      updateBounds();
+    };
+    resize();
 
-      for (const f of flakes) {
-        f.wobble += f.wobbleSpeed;
-        f.x += f.vx + Math.sin(f.wobble) * 0.28;
-        f.y += f.vy;
-        if (f.y > height + 10) {
-          f.y = -8;
-          f.x = Math.random() * width;
+    const baseCount = prefersReduced ? 16 : isSoftwareGl ? 28 : Math.min(54, Math.max(26, Math.round(width / 32)));
+    const geo = createVoxelGeometry();
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.42,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, baseCount);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
+    const palette = [
+      new THREE.Color(0xf8faf9), // matte snow white
+      new THREE.Color(0xeef4f2), // cool alabaster
+      new THREE.Color(0xd7f5e8), // pale Omni emerald
+      new THREE.Color(0xf3d47d), // soft festive gold
+    ];
+
+    const flakes: CubeFlake[] = Array.from({ length: baseCount }, (_, i) => {
+      const c = i % 7 === 0 ? palette[3] : i % 5 === 0 ? palette[2] : palette[i % 2];
+      mesh.setColorAt(i, c);
+      return {
+        x: (Math.random() * 2 - 1) * halfW * 1.15,
+        y: (Math.random() * 2 - 1) * halfH * 1.15,
+        z: -4.5 + Math.random() * 6.5,
+        scale: 0.1 + Math.random() * 0.16,
+        vy: (prefersReduced ? 0.35 : 0.72) + Math.random() * (prefersReduced ? 0.25 : 0.85),
+        vx: -0.18 + Math.random() * 0.36,
+        rotX: Math.random() * Math.PI * 2,
+        rotY: Math.random() * Math.PI * 2,
+        spinX: (Math.random() * 2 - 1) * (prefersReduced ? 0.2 : 0.85),
+        spinY: (Math.random() * 2 - 1) * (prefersReduced ? 0.2 : 0.95),
+        wobble: Math.random() * Math.PI * 2,
+        wobbleSpeed: 0.6 + Math.random() * 1.1,
+      };
+    });
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    scene.add(mesh);
+
+    const dummy = new THREE.Object3D();
+    let windTarget = 0;
+    let windCurrent = 0;
+    let contextLost = false;
+    let disposed = false;
+    let rafId = 0;
+    let timerId = 0;
+    let lastTs = performance.now();
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const norm = (ev.clientX / Math.max(1, width)) * 2 - 1;
+      windTarget = norm * (prefersReduced ? 0.12 : 0.52);
+    };
+
+    const onLost = (ev: Event) => {
+      ev.preventDefault();
+      contextLost = true;
+    };
+    const onRestored = () => {
+      contextLost = false;
+      scheduleNext();
+    };
+
+    const stepAndDraw = (dt: number) => {
+      windCurrent += (windTarget - windCurrent) * Math.min(1, dt * 3.0);
+      for (let i = 0; i < baseCount; i += 1) {
+        const f = flakes[i];
+        f.wobble += f.wobbleSpeed * dt;
+        f.x += (f.vx + windCurrent + Math.sin(f.wobble) * 0.22) * dt;
+        f.y -= f.vy * dt;
+        f.rotX += f.spinX * dt;
+        f.rotY += f.spinY * dt;
+
+        const padY = halfH + 1.4;
+        const padX = halfW + 1.6;
+        if (f.y < -padY) {
+          f.y = padY;
+          f.x = (Math.random() * 2 - 1) * padX;
         }
-        if (f.x < -10) f.x = width + 8;
-        if (f.x > width + 10) f.x = -8;
+        if (f.x < -padX) f.x = padX;
+        if (f.x > padX) f.x = -padX;
 
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        if (f.gold) {
-          ctx.fillStyle = `rgba(212, 162, 42, ${f.alpha * 0.8})`;
-        } else {
-          ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
+        dummy.position.set(f.x, f.y, f.z);
+        dummy.rotation.set(f.rotX, f.rotY, 0);
+        dummy.scale.setScalar(f.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      renderer.render(scene, camera);
+    };
+
+    const afterDraw = (done: () => void) => {
+      if (!isSoftwareGl) {
+        rafId = requestAnimationFrame(done);
+        return;
+      }
+      try {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (typeof gl.fenceSync === 'function') {
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          if (sync) {
+            const start = performance.now();
+            const poll = () => {
+              if (disposed) {
+                gl.deleteSync(sync);
+                return;
+              }
+              const status = gl.clientWaitSync(sync, 0, 0);
+              if (status === gl.TIMEOUT_EXPIRED && performance.now() - start < 100) {
+                timerId = window.setTimeout(poll, 16);
+                return;
+              }
+              gl.deleteSync(sync);
+              timerId = window.setTimeout(done, 80);
+            };
+            timerId = window.setTimeout(poll, 16);
+            return;
+          }
         }
-        ctx.shadowColor = f.gold ? 'rgba(184, 134, 11, 0.22)' : 'rgba(20, 61, 48, 0.28)';
-        ctx.shadowBlur = f.r * 2.2;
-        ctx.fill();
+      } catch {
+        // Fallback pacing on restricted WebGL contexts
       }
-      ctx.shadowBlur = 0;
-
-      // Progressive re-accumulation & spring damping for corner snow piles
-      for (const pile of [leftPileRef.current, rightPileRef.current]) {
-        pile.clearAmount = Math.max(0, pile.clearAmount - 0.0022);
-        pile.shiftX += pile.velocityX;
-        pile.velocityX *= 0.88;
-        pile.shiftX *= 0.94;
-      }
-
-      drawPile('left', leftPileRef.current);
-      drawPile('right', rightPileRef.current);
-
-      const nextBursts: Burst[] = [];
-      for (const b of burstsRef.current) {
-        b.x += b.vx;
-        b.y += b.vy;
-        b.vy += 0.12;
-        b.vx *= 0.96;
-        b.life += 1;
-        const t = 1 - b.life / b.maxLife;
-        if (t <= 0) continue;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r * (0.6 + t * 0.4), 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 255, 255, ${t * 0.92})`;
-        ctx.fill();
-        nextBursts.push(b);
-      }
-      burstsRef.current = nextBursts;
-
-      rafId = requestAnimationFrame(tick);
+      timerId = window.setTimeout(done, 80);
     };
 
-    const spawnBurst = (x: number, y: number, dirX: number) => {
-      const count = 5;
-      for (let i = 0; i < count; i += 1) {
-        burstsRef.current.push({
-          x: x + (Math.random() - 0.5) * 14,
-          y: y + (Math.random() - 0.5) * 8,
-          vx: dirX * (0.28 + Math.random() * 0.42) + (Math.random() - 0.5) * 2.2,
-          vy: -1.4 - Math.random() * 2.4,
-          r: 1.6 + Math.random() * 2.6,
-          life: 0,
-          maxLife: 24 + Math.random() * 18,
-        });
-      }
-      if (burstsRef.current.length > 90) {
-        burstsRef.current.splice(0, burstsRef.current.length - 90);
-      }
+    const loop = () => {
+      if (disposed || contextLost) return;
+      const now = performance.now();
+      const dt = Math.min(0.08, (now - lastTs) / 1000);
+      lastTs = now;
+      stepAndDraw(dt);
+      afterDraw(loop);
     };
 
-    const handlePointerMove = (event: PointerEvent) => {
-      const x = event.clientX;
-      const y = event.clientY;
-      const prev = lastPointerRef.current;
-      lastPointerRef.current = { x, y };
-      const dx = prev ? x - prev.x : 0;
-      const speed = Math.min(28, Math.abs(dx) + Math.abs(prev ? y - prev.y : 0));
-      if (y < height - 110) return;
-
-      const pw = Math.min(PILE_WIDTH, Math.max(108, width * 0.22));
-      if (x <= pw + 40) {
-        const pile = leftPileRef.current;
-        pile.clearAmount = Math.min(0.85, pile.clearAmount + 0.04 + speed * 0.008);
-        pile.velocityX += (dx >= 0 ? 1 : -1) * Math.min(4.5, 1.2 + speed * 0.14);
-        if (speed > 2) spawnBurst(x, Math.max(height - 38, y), dx || 4);
-      } else if (x >= width - pw - 40) {
-        const pile = rightPileRef.current;
-        pile.clearAmount = Math.min(0.85, pile.clearAmount + 0.04 + speed * 0.008);
-        pile.velocityX += (dx >= 0 ? 1 : -1) * Math.min(4.5, 1.2 + speed * 0.14);
-        if (speed > 2) spawnBurst(x, Math.max(height - 38, y), dx || -4);
-      }
-    };
-
-    const resetPointer = () => {
-      lastPointerRef.current = null;
+    const scheduleNext = () => {
+      if (disposed || contextLost) return;
+      lastTs = performance.now();
+      afterDraw(loop);
     };
 
     window.addEventListener('resize', resize);
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    window.addEventListener('pointerup', resetPointer, { passive: true });
-    rafId = requestAnimationFrame(tick);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    renderer.domElement.addEventListener('webglcontextlost', onLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', onRestored, false);
+
+    stepAndDraw(0.016);
+    scheduleNext();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId) window.clearTimeout(timerId);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', resetPointer);
+      window.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('webglcontextlost', onLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
+      geo.dispose();
+      mat.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
     };
   }, [enabled]);
 
   if (!enabled) return null;
 
-  return (
-    <div className="festive-snow-layer" aria-hidden="true">
-      <canvas ref={canvasRef} className="festive-snow-canvas" />
-    </div>
-  );
+  return <div ref={hostRef} className="festive-snow-layer" aria-hidden="true" />;
 }

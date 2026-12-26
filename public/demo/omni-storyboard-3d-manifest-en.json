@@ -1,0 +1,298 @@
+{
+  "locale": "en",
+  "engine": "msedge-neural-en",
+  "totalDuration": 81.416,
+  "audioUrl": "/demo/omni-storyboard-3d-en.m4a",
+  "vttUrl": "/demo/omni-storyboard-3d-en.vtt",
+  "shots": [
+    {
+      "index": 1,
+      "id": "shot-1-closed-doors",
+      "actIndex": 1,
+      "startSec": 0,
+      "endSec": 16.744,
+      "durationSec": 16.744,
+      "segments": [
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "Before Omni, finding what you wanted meant jumping across Google, TikTok, and random business pages.",
+          "relStart": 0.262,
+          "relEnd": 5.665,
+          "absStart": 0.262,
+          "absEnd": 5.665,
+          "duration": 5.403,
+          "pauseAfter": 0.202
+        },
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "Wasted time, silent sellers, and rarely at the right distance or inside your budget.",
+          "relStart": 5.866,
+          "relEnd": 10.833,
+          "absStart": 5.866,
+          "absEnd": 10.833,
+          "duration": 4.967,
+          "pauseAfter": 0.23
+        },
+        {
+          "role": "amina",
+          "speaker": "Amina",
+          "text": "Three calls, a taxi ride, and the shop is already closed. Does nobody confirm before we leave?",
+          "relStart": 11.064,
+          "relEnd": 16.42,
+          "absStart": 11.064,
+          "absEnd": 16.42,
+          "duration": 5.356,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "id": "shot-2-search-trigger",
+      "actIndex": 1,
+      "startSec": 16.744,
+      "endSec": 26.406,
+      "durationSec": 9.662,
+      "segments": [
+        {
+          "role": "amina",
+          "speaker": "Amina",
+          "text": "Let’s try Omni.",
+          "relStart": 0.225,
+          "relEnd": 1.328,
+          "absStart": 16.969,
+          "absEnd": 18.072,
+          "duration": 1.103,
+          "pauseAfter": 0.252
+        },
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "In one search, Omni checks verified places around you first, matching your distance and budget, then reaches across the open web.",
+          "relStart": 1.58,
+          "relEnd": 9.338,
+          "absStart": 18.323,
+          "absEnd": 26.082,
+          "duration": 7.758,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "id": "shot-3-city-reveal",
+      "actIndex": 2,
+      "startSec": 26.406,
+      "endSec": 34.778,
+      "durationSec": 8.372,
+      "segments": [
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "Your entire city lights up at once.",
+          "relStart": 0.262,
+          "relEnd": 2.205,
+          "absStart": 26.668,
+          "absEnd": 28.611,
+          "duration": 1.943,
+          "pauseAfter": 0.216
+        },
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "Open shops, local artisans, live confirmed stock, and online addresses ready to be claimed.",
+          "relStart": 2.421,
+          "relEnd": 7.976,
+          "absStart": 28.827,
+          "absEnd": 34.382,
+          "duration": 5.555,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "id": "shot-4-seller-check",
+      "actIndex": 2,
+      "startSec": 34.778,
+      "endSec": 44.564,
+      "durationSec": 9.786,
+      "segments": [
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "On the seller side, every shop physically checks what is on the counter before replying.",
+          "relStart": 0.225,
+          "relEnd": 4.371,
+          "absStart": 35.003,
+          "absEnd": 39.149,
+          "duration": 4.146,
+          "pauseAfter": 0.23
+        },
+        {
+          "role": "awa",
+          "speaker": "Awa",
+          "text": "The parcel is right here in front of me. One final check, and I’m confirming it now.",
+          "relStart": 4.602,
+          "relEnd": 9.462,
+          "absStart": 39.38,
+          "absEnd": 44.24,
+          "duration": 4.86,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "id": "shot-5-green-light",
+      "actIndex": 2,
+      "startSec": 44.564,
+      "endSec": 54.332,
+      "durationSec": 9.768,
+      "segments": [
+        {
+          "role": "amina",
+          "speaker": "Amina",
+          "text": "Is it really available?",
+          "relStart": 0.21,
+          "relEnd": 1.414,
+          "absStart": 44.774,
+          "absEnd": 45.978,
+          "duration": 1.204,
+          "pauseAfter": 0.252
+        },
+        {
+          "role": "awa",
+          "speaker": "Awa",
+          "text": "Accepted! My contact and our order room are now open.",
+          "relStart": 1.666,
+          "relEnd": 5.071,
+          "absStart": 46.23,
+          "absEnd": 49.635,
+          "duration": 3.406,
+          "pauseAfter": 0.23
+        },
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "Your price and exclusive Omni benefit are locked before you ever take a step.",
+          "relStart": 5.302,
+          "relEnd": 9.422,
+          "absStart": 49.866,
+          "absEnd": 53.986,
+          "duration": 4.121,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "id": "shot-6-courier-pickup",
+      "actIndex": 3,
+      "startSec": 54.332,
+      "endSec": 62.711,
+      "durationSec": 8.379,
+      "segments": [
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "In-store pickup or tracked delivery: your order moves forward without friction.",
+          "relStart": 0.24,
+          "relEnd": 4.095,
+          "absStart": 54.572,
+          "absEnd": 58.427,
+          "duration": 3.855,
+          "pauseAfter": 0.23
+        },
+        {
+          "role": "tobi",
+          "speaker": "Tobi",
+          "text": "Picked up from Awa’s shop. I’ll be at your door in fifteen minutes.",
+          "relStart": 4.325,
+          "relEnd": 8.019,
+          "absStart": 58.657,
+          "absEnd": 62.351,
+          "duration": 3.694,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "id": "shot-7-dual-qr",
+      "actIndex": 3,
+      "startSec": 62.711,
+      "endSec": 72.423,
+      "durationSec": 9.712,
+      "segments": [
+        {
+          "role": "amina",
+          "speaker": "Amina",
+          "text": "Code scanned, parcel received intact.",
+          "relStart": 0.21,
+          "relEnd": 2.676,
+          "absStart": 62.921,
+          "absEnd": 65.387,
+          "duration": 2.466,
+          "pauseAfter": 0.216
+        },
+        {
+          "role": "tobi",
+          "speaker": "Tobi",
+          "text": "Proof recorded for both of us.",
+          "relStart": 2.892,
+          "relEnd": 4.732,
+          "absStart": 65.603,
+          "absEnd": 67.443,
+          "duration": 1.839,
+          "pauseAfter": 0.23
+        },
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "One quick QR scan seals the handover and protects buyer and seller alike.",
+          "relStart": 4.962,
+          "relEnd": 9.353,
+          "absStart": 67.673,
+          "absEnd": 72.064,
+          "duration": 4.391,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "id": "shot-8-org-network",
+      "actIndex": 3,
+      "startSec": 72.423,
+      "endSec": 81.416,
+      "durationSec": 8.993,
+      "segments": [
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "No more word-of-mouth barriers. Enjoy exclusive offers from your favorite suppliers, all on one living map.",
+          "relStart": 0.262,
+          "relEnd": 6.706,
+          "absStart": 72.685,
+          "absEnd": 79.129,
+          "duration": 6.444,
+          "pauseAfter": 0.468
+        },
+        {
+          "role": "narrator",
+          "speaker": "Narrator",
+          "text": "Omni.",
+          "relStart": 7.174,
+          "relEnd": 7.591,
+          "absStart": 79.597,
+          "absEnd": 80.014,
+          "duration": 0.418,
+          "pauseAfter": 0
+        }
+      ]
+    }
+  ]
+}

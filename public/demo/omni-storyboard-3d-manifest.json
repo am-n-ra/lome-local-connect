@@ -1,0 +1,272 @@
+{
+  "engine": "msedge-neural-fr",
+  "totalDuration": 49.585,
+  "audioUrl": "/demo/omni-storyboard-3d-fr.m4a",
+  "vttUrl": "/demo/omni-storyboard-3d-fr.vtt",
+  "shots": [
+    {
+      "index": 1,
+      "id": "shot-1-closed-doors",
+      "actIndex": 1,
+      "titleFr": "Le déplacement inutile",
+      "kickerFr": "Acte I · Plan 1 · Accroche",
+      "captionFr": "Trois appels, un taxi, et la boutique est déjà fermée. Personne ne confirme avant qu’on bouge ?",
+      "startSec": 0,
+      "endSec": 6.685,
+      "durationSec": 6.685,
+      "segments": [
+        {
+          "speaker": "Amina",
+          "text": "Trois appels, un taxi, et la boutique est déjà fermée.",
+          "relStart": 0.45,
+          "relEnd": 3.83,
+          "absStart": 0.45,
+          "absEnd": 3.83,
+          "duration": 3.38,
+          "pauseAfter": 0.35
+        },
+        {
+          "speaker": "Amina",
+          "text": "Personne ne confirme avant qu’on bouge ?",
+          "relStart": 4.18,
+          "relEnd": 6.135,
+          "absStart": 4.18,
+          "absEnd": 6.135,
+          "duration": 1.954,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "id": "shot-2-search-trigger",
+      "actIndex": 1,
+      "titleFr": "Une seule recherche",
+      "kickerFr": "Acte I · Plan 2 · Bascule",
+      "captionFr": "Essayons ici. Omni interroge d’abord les lieux vérifiés près de vous, puis le reste du web.",
+      "startSec": 6.685,
+      "endSec": 12.856,
+      "durationSec": 6.171,
+      "segments": [
+        {
+          "speaker": "Amina",
+          "text": "Essayons ici.",
+          "relStart": 0.35,
+          "relEnd": 1.246,
+          "absStart": 7.035,
+          "absEnd": 7.931,
+          "duration": 0.896,
+          "pauseAfter": 0.45
+        },
+        {
+          "speaker": "Voix off",
+          "text": "Omni interroge d’abord les lieux vérifiés près de vous, puis le reste du web.",
+          "relStart": 1.696,
+          "relEnd": 5.621,
+          "absStart": 8.381,
+          "absEnd": 12.306,
+          "duration": 3.925,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "id": "shot-3-city-reveal",
+      "actIndex": 2,
+      "titleFr": "La ville qui s’éclaire",
+      "kickerFr": "Acte II · Plan 3 · Révélation",
+      "captionFr": "Toute votre ville répond en un regard : boutiques ouvertes, artisans, et adresses en ligne à revendiquer.",
+      "startSec": 12.856,
+      "endSec": 19.556,
+      "durationSec": 6.7,
+      "segments": [
+        {
+          "speaker": "Voix off",
+          "text": "Toute votre ville répond en un regard :",
+          "relStart": 0.4,
+          "relEnd": 2.082,
+          "absStart": 13.256,
+          "absEnd": 14.938,
+          "duration": 1.682,
+          "pauseAfter": 0.35
+        },
+        {
+          "speaker": "Voix off",
+          "text": "boutiques ouvertes, artisans, et adresses en ligne à revendiquer.",
+          "relStart": 2.432,
+          "relEnd": 6,
+          "absStart": 15.288,
+          "absEnd": 18.856,
+          "duration": 3.568,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "id": "shot-4-seller-check",
+      "actIndex": 2,
+      "titleFr": "Vérifié au comptoir",
+      "kickerFr": "Acte II · Plan 4 · Côté vendeur",
+      "captionFr": "Le colis est bien devant moi. Je vérifie une dernière fois et je valide maintenant.",
+      "startSec": 19.556,
+      "endSec": 24.956,
+      "durationSec": 5.4,
+      "segments": [
+        {
+          "speaker": "Awa",
+          "text": "Le colis est bien devant moi.",
+          "relStart": 0.35,
+          "relEnd": 1.981,
+          "absStart": 19.906,
+          "absEnd": 21.537,
+          "duration": 1.631,
+          "pauseAfter": 0.3
+        },
+        {
+          "speaker": "Awa",
+          "text": "Je vérifie une dernière fois et je valide maintenant.",
+          "relStart": 2.281,
+          "relEnd": 4.835,
+          "absStart": 21.837,
+          "absEnd": 24.391,
+          "duration": 2.553,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "id": "shot-5-green-light",
+      "actIndex": 2,
+      "titleFr": "Le feu vert & le contact",
+      "kickerFr": "Acte II · Plan 5 · Salon sécurisé",
+      "captionFr": "Vous confirmez ? Accepté ! Mon contact et notre salon sont ouverts.",
+      "startSec": 24.956,
+      "endSec": 30.91,
+      "durationSec": 5.954,
+      "segments": [
+        {
+          "speaker": "Amina",
+          "text": "Vous confirmez ?",
+          "relStart": 0.35,
+          "relEnd": 1.142,
+          "absStart": 25.306,
+          "absEnd": 26.098,
+          "duration": 0.792,
+          "pauseAfter": 0.5
+        },
+        {
+          "speaker": "Awa",
+          "text": "Accepté ! Mon contact et notre salon sont ouverts.",
+          "relStart": 1.642,
+          "relEnd": 5.354,
+          "absStart": 26.598,
+          "absEnd": 30.31,
+          "duration": 3.711,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "id": "shot-6-courier-pickup",
+      "actIndex": 3,
+      "titleFr": "Le relais livraison",
+      "kickerFr": "Acte III · Plan 6 · Logistique",
+      "captionFr": "Colis pris en charge chez Awa. J’arrive chez vous dans quinze minutes.",
+      "startSec": 30.91,
+      "endSec": 36.31,
+      "durationSec": 5.4,
+      "segments": [
+        {
+          "speaker": "Tobi",
+          "text": "Colis pris en charge chez Awa.",
+          "relStart": 0.4,
+          "relEnd": 1.829,
+          "absStart": 31.31,
+          "absEnd": 32.739,
+          "duration": 1.429,
+          "pauseAfter": 0.3
+        },
+        {
+          "speaker": "Tobi",
+          "text": "J’arrive chez vous dans quinze minutes.",
+          "relStart": 2.129,
+          "relEnd": 3.691,
+          "absStart": 33.038,
+          "absEnd": 34.601,
+          "duration": 1.562,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "id": "shot-7-dual-qr",
+      "actIndex": 3,
+      "titleFr": "Double QR & preuve scellée",
+      "kickerFr": "Acte III · Plan 7 · Preuve QR",
+      "captionFr": "Code scanné, colis reçu intact. Preuve enregistrée pour chacun de nous.",
+      "startSec": 36.31,
+      "endSec": 41.727,
+      "durationSec": 5.417,
+      "segments": [
+        {
+          "speaker": "Amina",
+          "text": "Code scanné, colis reçu intact.",
+          "relStart": 0.35,
+          "relEnd": 2.573,
+          "absStart": 36.66,
+          "absEnd": 38.883,
+          "duration": 2.223,
+          "pauseAfter": 0.4
+        },
+        {
+          "speaker": "Tobi",
+          "text": "Preuve enregistrée pour chacun de nous.",
+          "relStart": 2.973,
+          "relEnd": 4.817,
+          "absStart": 39.283,
+          "absEnd": 41.127,
+          "duration": 1.844,
+          "pauseAfter": 0
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "id": "shot-8-org-network",
+      "actIndex": 3,
+      "titleFr": "Organisations & ville connectée",
+      "kickerFr": "Acte III · Plan 8 · Réseau Omni",
+      "captionFr": "Boutiques, équipes et organisations : trouvez ce qui existe vraiment, près de vous. Omni.",
+      "startSec": 41.727,
+      "endSec": 49.585,
+      "durationSec": 7.858,
+      "segments": [
+        {
+          "speaker": "Voix off",
+          "text": "Boutiques, équipes et organisations : trouvez ce qui existe vraiment, près de vous.",
+          "relStart": 0.45,
+          "relEnd": 5.231,
+          "absStart": 42.177,
+          "absEnd": 46.958,
+          "duration": 4.781,
+          "pauseAfter": 0.65
+        },
+        {
+          "speaker": "Voix off",
+          "text": "Omni.",
+          "relStart": 5.881,
+          "relEnd": 6.308,
+          "absStart": 47.608,
+          "absEnd": 48.035,
+          "duration": 0.427,
+          "pauseAfter": 0
+        }
+      ]
+    }
+  ]
+}

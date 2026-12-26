@@ -15,7 +15,7 @@ export const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 export const LOCAL_GLOBE_STYLE_URL = '/omni-local-style.json';
 
 function vectorStyle(): StyleChoice {
-  return { url: VECTOR_STYLE_URL, basemap: 'local' };
+  return { url: LOCAL_GLOBE_STYLE_URL, basemap: 'local' };
 }
 
 export function styleChoiceFor(_basemap: MapBasemap = 'local', _retryVector: boolean = false): StyleChoice {

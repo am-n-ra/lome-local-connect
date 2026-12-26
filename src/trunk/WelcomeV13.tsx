@@ -32,7 +32,7 @@ const OmniStoryboard3D = lazy(() =>
 
 const APK_DOWNLOAD_URL =
   'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.1/omni-1.0.1.apk';
-const MEDIA_CACHE_VER = '20261226-cinema1';
+const MEDIA_CACHE_VER = '20261226-sb3d2';
 
 type WelcomeStep = 1 | 2 | 3 | 4 | 5;
 export type WelcomeRole = 'buyer' | 'seller';
@@ -201,8 +201,8 @@ export function WelcomeV13({
                     </h3>
                     <p className="guide-note">
                       {en
-                        ? DUAL_INDEX_DEFINITION.en.summary
-                        : 'En une recherche, voyez qui a réellement ce que vous voulez, au bon prix et à la bonne distance.'}
+                        ? `${DUAL_INDEX_DEFINITION.en.summary} No more jumping across Google, TikTok, and random business pages.`
+                        : 'Avant Omni, il fallait fouiller Google, TikTok ou des fiches business. En une recherche, voyez qui a réellement ce que vous voulez, au bon prix et à la bonne distance.'}
                     </p>
                   </div>
                   <div className="welcome-pillar-list">
@@ -241,10 +241,7 @@ export function WelcomeV13({
                   {en ? 'Continue' : 'Continuer'} <ArrowRight size={15} />
                 </button>
                 <button className="btn ghost" type="button" onClick={() => { setShowVideo(true); setStep(3); }}>
-                  <Film size={14} /> {en ? 'Watch 3D film' : 'Mini-film 3D'}
-                </button>
-                <button className="btn ghost" type="button" onClick={() => setShowStoryboard(true)}>
-                  <Compass size={14} /> {en ? '3D Storyboard' : 'Storyboard 3D'}
+                  <Film size={14} /> {en ? 'Watch 3D film' : 'Regarder le film 3D'}
                 </button>
               </div>
               <p className="welcome-skip">{en ? 'You can skip anytime: the map stays open.' : 'Vous pouvez passer : la carte reste disponible.'}</p>
@@ -296,22 +293,22 @@ export function WelcomeV13({
               <div className="welcome-step3-grid">
                 <div className="welcome-step3-demo">
                   <div className="welcome-pitch-head">
-                    <h3>{en ? 'See how Omni saves time before you move.' : 'Voyez comment Omni évite les déplacements à vide.'}</h3>
-                    <p className="tiny muted">{en ? 'Test the live silence alert or watch the 15s AI 3D film.' : 'Testez le signal en direct ou lancez le mini-film 3D avec voix off IA.'}</p>
+                    <h3>{en ? 'See how Omni saves time before you move.' : 'Voyez comment Omni dépasse la barrière du bouche-à-oreille.'}</h3>
+                    <p className="tiny muted">{en ? 'Test the live silence alert or watch the voiced 3D Storyboard.' : 'Testez le signal en direct ou regardez le Storyboard 3D sonorisé avec voix off.'}</p>
                   </div>
                   <div className="guide-card">
                     <div className="inline-row-between">
-                      <div className="eyebrow">{en ? 'Live preview' : 'Film cinéma (63 s)'}</div>
+                      <div className="eyebrow">{en ? 'Omni 3D Film' : 'Film 3D Omni'}</div>
                       <button type="button" className="chip" onClick={() => setShowVideo((v) => !v)}>
-                        <Film size={12} /> {showVideo ? (en ? 'Hide video' : 'Masquer') : (en ? 'Watch film (63 s)' : 'Voir le film (63 s)')}
+                        <Film size={12} /> {showVideo ? (en ? 'Hide video' : 'Masquer') : (en ? 'Watch video' : 'Voir la vidéo')}
                       </button>
                     </div>
                     {showVideo && (
                       <div className="welcome-video-wrap">
                         <video
-                          key="cinema-film-63s"
-                          src={`/demo/omni-cinema-film-fr.mp4?v=${MEDIA_CACHE_VER}`}
-                          poster={`/demo/omni-cinema-film-poster.jpg?v=${MEDIA_CACHE_VER}`}
+                          key={`film-3d-${locale}`}
+                          src={`/demo/omni-storyboard-3d-${locale}.mp4?v=${MEDIA_CACHE_VER}`}
+                          poster={`/demo/omni-storyboard-3d-poster.jpg?v=${MEDIA_CACHE_VER}`}
                           controls
                           playsInline
                           preload="metadata"
@@ -319,19 +316,19 @@ export function WelcomeV13({
                         >
                           <track
                             kind="captions"
-                            src={`/demo/omni-cinema-film-fr.vtt?v=${MEDIA_CACHE_VER}`}
-                            srcLang="fr"
-                            label="Français"
+                            src={`/demo/omni-storyboard-3d-${locale}.vtt?v=${MEDIA_CACHE_VER}`}
+                            srcLang={locale}
+                            label={en ? 'English' : 'Français'}
                             default
                           />
                         </video>
                         <div className="btnrow mt-6">
                           <a
                             className="btn ghost sm btn-xs-auto no-decor"
-                            href={`/demo/omni-cinema-film-fr.mp4?v=${MEDIA_CACHE_VER}&download=1`}
-                            download="omni-film-cinema-63s-fr.mp4"
+                            href={`/demo/omni-storyboard-3d-${locale}.mp4?v=${MEDIA_CACHE_VER}&download=1`}
+                            download={en ? 'omni-3d-film-en.mp4' : 'omni-film-3d-fr.mp4'}
                           >
-                            <Download size={13} /> {en ? 'Download film (MP4)' : 'Télécharger le film (MP4)'}
+                            <Download size={13} /> {en ? 'Download video (MP4)' : 'Télécharger la vidéo (MP4)'}
                           </a>
                         </div>
                       </div>
@@ -376,7 +373,7 @@ export function WelcomeV13({
                 </button>
                 {onOpenDemo && (
                   <button className="btn ghost" type="button" onClick={onOpenDemo}>
-                    <Film size={14} /> {en ? 'Full presentation film' : 'Film de présentation'}
+                    <Film size={14} /> {en ? 'Open full screen' : 'Ouvrir en grand'}
                   </button>
                 )}
               </div>

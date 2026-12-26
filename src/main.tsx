@@ -73,7 +73,19 @@ window.addEventListener('unhandledrejection', (event) => {
 
 const rootElement = document.getElementById('root');
 if (rootElement) {
-  try {
+  const params = new URLSearchParams(window.location.search);
+  const isCapture3d = params.get('capture3d') === '1';
+  const captureEn = params.get('locale') === 'en';
+  if (isCapture3d) {
+    void import('./trunk/OmniStoryboard3D').then(({ OmniStoryboard3D }) => {
+      createRoot(rootElement).render(
+        <StrictMode>
+          <OmniStoryboard3D captureMode english={captureEn} />
+        </StrictMode>,
+      );
+      window.__omniMounted = true;
+    });
+  } else try {
     createRoot(rootElement).render(
       <StrictMode>
         <AppErrorBoundary>
