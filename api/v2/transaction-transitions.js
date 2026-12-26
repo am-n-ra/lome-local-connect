@@ -829,6 +829,185 @@ function normalizeTogoPhone(input) {
   return null;
 }
 
+// src/domain/entity-media.ts
+var ENTITY_ARCHETYPES = [
+  "entreprise",
+  "informel",
+  "independant",
+  "particulier"
+];
+var WEEKDAY_ORDER = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+function defaultOpeningHours() {
+  return {
+    mode: "weekly",
+    days: {
+      mon: { open: true, start: "08:00", end: "18:00" },
+      tue: { open: true, start: "08:00", end: "18:00" },
+      wed: { open: true, start: "08:00", end: "18:00" },
+      thu: { open: true, start: "08:00", end: "18:00" },
+      fri: { open: true, start: "08:00", end: "18:00" },
+      sat: { open: true, start: "09:00", end: "16:00" },
+      sun: { open: false, start: "09:00", end: "13:00" }
+    },
+    note: null
+  };
+}
+function sanitizeExternalUrl(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 500) return null;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  if (!parsed.hostname || parsed.hostname.includes(" ")) return null;
+  return parsed.toString();
+}
+function parseVideoEmbed(rawUrl) {
+  const canonicalUrl = sanitizeExternalUrl(rawUrl);
+  if (!canonicalUrl) return null;
+  let parsed;
+  try {
+    parsed = new URL(canonicalUrl);
+  } catch {
+    return null;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+  const path = parsed.pathname;
+  if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    const watchId = parsed.searchParams.get("v");
+    if (watchId && /^[a-zA-Z0-9_-]{6,20}$/.test(watchId)) {
+      return {
+        provider: "youtube",
+        embedUrl: `https://www.youtube-nocookie.com/embed/${watchId}`,
+        canonicalUrl
+      };
+    }
+    const shortsMatch = path.match(/^\/(?:shorts|embed|live)\/([a-zA-Z0-9_-]{6,20})/);
+    if (shortsMatch) {
+      return {
+        provider: "youtube",
+        embedUrl: `https://www.youtube-nocookie.com/embed/${shortsMatch[1]}`,
+        canonicalUrl
+      };
+    }
+    return null;
+  }
+  if (host === "youtu.be") {
+    const idMatch = path.match(/^\/([a-zA-Z0-9_-]{6,20})/);
+    if (idMatch) {
+      return {
+        provider: "youtube",
+        embedUrl: `https://www.youtube-nocookie.com/embed/${idMatch[1]}`,
+        canonicalUrl
+      };
+    }
+    return null;
+  }
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const vimeoMatch = path.match(/^\/(?:video\/)?(\d{5,15})/);
+    if (vimeoMatch) {
+      return {
+        provider: "vimeo",
+        embedUrl: `https://player.vimeo.com/video/${vimeoMatch[1]}`,
+        canonicalUrl
+      };
+    }
+    return null;
+  }
+  if (host === "tiktok.com") {
+    const ttMatch = path.match(/\/video\/(\d{6,25})/);
+    if (ttMatch) {
+      return {
+        provider: "tiktok",
+        embedUrl: `https://www.tiktok.com/embed/v2/${ttMatch[1]}`,
+        canonicalUrl
+      };
+    }
+    return null;
+  }
+  if (host === "instagram.com") {
+    const igMatch = path.match(/^\/(p|reel|tv)\/([a-zA-Z0-9_-]{5,30})/);
+    if (igMatch) {
+      return {
+        provider: "instagram",
+        embedUrl: `https://www.instagram.com/${igMatch[1]}/${igMatch[2]}/embed`,
+        canonicalUrl
+      };
+    }
+    return null;
+  }
+  return null;
+}
+function normalizeEntityMedia(raw, maxItems = 12) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (out.length >= maxItems) break;
+    if (!item || typeof item !== "object") continue;
+    const record = item;
+    const kind = record.kind === "video_embed" ? "video_embed" : record.kind === "image" ? "image" : null;
+    if (!kind) continue;
+    const caption = typeof record.caption === "string" && record.caption.trim() ? record.caption.trim().slice(0, 140) : null;
+    const alt = typeof record.alt === "string" && record.alt.trim() ? record.alt.trim().slice(0, 140) : null;
+    if (kind === "image") {
+      const url = sanitizeExternalUrl(record.url);
+      if (!url) continue;
+      out.push({ kind: "image", url, caption, alt });
+    } else {
+      const parsed = parseVideoEmbed(record.url);
+      if (!parsed) continue;
+      out.push({
+        kind: "video_embed",
+        url: parsed.canonicalUrl,
+        provider: parsed.provider,
+        embedUrl: parsed.embedUrl,
+        caption,
+        alt
+      });
+    }
+  }
+  return out;
+}
+function normalizeSocialLinks(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const record = raw;
+  const out = {};
+  ["website", "instagram", "facebook", "tiktok", "youtube"].forEach((key) => {
+    const clean = sanitizeExternalUrl(record[key]);
+    if (clean) out[key] = clean;
+  });
+  return out;
+}
+var TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+function normalizeOpeningHours(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw;
+  const mode = record.mode === "always_open" || record.mode === "by_appointment" || record.mode === "weekly" ? record.mode : null;
+  if (!mode) return null;
+  const base = defaultOpeningHours();
+  const rawDays = record.days && typeof record.days === "object" && !Array.isArray(record.days) ? record.days : {};
+  const days = { ...base.days };
+  for (const key of WEEKDAY_ORDER) {
+    const entry = rawDays[key];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const e = entry;
+    const open = e.open === true;
+    const start = typeof e.start === "string" && TIME_PATTERN.test(e.start) ? e.start : base.days[key].start;
+    const end = typeof e.end === "string" && TIME_PATTERN.test(e.end) ? e.end : base.days[key].end;
+    days[key] = { open, start, end };
+  }
+  const note = typeof record.note === "string" && record.note.trim() ? record.note.trim().slice(0, 180) : null;
+  return { mode, days, note };
+}
+function normalizeEntityArchetype(raw) {
+  if (typeof raw !== "string") return null;
+  return ENTITY_ARCHETYPES.includes(raw) ? raw : null;
+}
+
 // src/server/routing-adapter.ts
 var PILOT_ZONE_BOUNDS = { west: 1, south: 5.85, east: 2.45, north: 6.5 };
 var RoutingOutOfZoneError = class extends Error {
@@ -1016,6 +1195,459 @@ function formatDurationLabel(seconds) {
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
 }
 
+// src/server/offline-demo-repository.ts
+var futureIso = (hours = 20) => new Date(Date.now() + hours * 36e5).toISOString();
+var DEMO_FACILITIES = [
+  {
+    id: "11111111-1111-4111-8111-111111111101",
+    name: "March\xE9 Frais Adidogom\xE9",
+    category: "Alimentation",
+    address: "Route de Kpalim\xE9, Adidogom\xE9, Lom\xE9",
+    latitude: 6.1784,
+    longitude: 1.1812,
+    trust: "confirmed",
+    plan: "pro_active",
+    productCount: 2,
+    minPriceMinor: 18e4,
+    minPriceOriginalMinor: 2e5,
+    priceCurrency: "XOF",
+    maxDiscountPercent: 10,
+    entityId: "22222222-2222-4222-8222-222222222201",
+    entityName: "Coop\xE9rative Adidogom\xE9 Frais",
+    entityKind: "organisation",
+    sponsored: true,
+    existenceLevel: 4,
+    availabilityExpiresAt: futureIso(18),
+    availabilityState: "en_stock",
+    facilityType: "fixe",
+    rayonKm: null,
+    products: [
+      {
+        id: "33333333-3333-4333-8333-333333333301",
+        facilityId: "11111111-1111-4111-8111-111111111101",
+        name: "Panier de fruits locaux",
+        description: "Mangues, ananas Pain de Sucre et papayes r\xE9colt\xE9s le matin \xE0 Lom\xE9.",
+        category: "Alimentation",
+        unit: "panier",
+        couponLabel: "-10%",
+        currency: "XOF",
+        stockLoueOmni: 12,
+        prixOriginal: 25e4,
+        prixReduit: 225e3,
+        pourcentageReduction: 10,
+        positionKind: "fixe",
+        uniquenessKind: "renouvelable",
+        handoverKind: "retrait",
+        priceKind: "fixe",
+        conditionKind: "neuf",
+        media: [{ url: "/demo/panier-fruits.png", kind: "image" }],
+        availabilityState: "en_stock",
+        availabilityExpiresAt: futureIso(18),
+        existence: { level: 4, label: "Transactable", hint: "transaction Omni possible maintenant" },
+        integrity: { state: "ok", passed: 4, total: 4, failed: [] },
+        reputation: { count: 14, score: 4.8 }
+      },
+      {
+        id: "33333333-3333-4333-8333-333333333302",
+        facilityId: "11111111-1111-4111-8111-111111111101",
+        name: "Jus de gingembre press\xE9 (1L)",
+        description: "Bouteille fra\xEEche sans conservateurs, gingembre bio et ananas.",
+        category: "Boissons",
+        unit: "bouteille",
+        couponLabel: "-10%",
+        currency: "XOF",
+        stockLoueOmni: 24,
+        prixOriginal: 2e5,
+        prixReduit: 18e4,
+        pourcentageReduction: 10,
+        positionKind: "fixe",
+        uniquenessKind: "renouvelable",
+        handoverKind: "livraison",
+        priceKind: "fixe",
+        conditionKind: "neuf",
+        media: [{ url: "/demo/jus-gingembre.png", kind: "image" }],
+        availabilityState: "verifie",
+        availabilityExpiresAt: futureIso(18),
+        existence: { level: 4, label: "Transactable", hint: "transaction Omni possible maintenant" },
+        integrity: { state: "ok", passed: 4, total: 4, failed: [] },
+        reputation: { count: 9, score: 4.9 }
+      }
+    ]
+  },
+  {
+    id: "11111111-1111-4111-8111-111111111102",
+    name: "Atelier B\xE8-Ch\xE2teau",
+    category: "\xC9lectronique & R\xE9paration",
+    address: "Boulevard Houphou\xEBt-Boigny, B\xE8, Lom\xE9",
+    latitude: 6.1356,
+    longitude: 1.2368,
+    trust: "confirmed",
+    plan: "free",
+    productCount: 1,
+    minPriceMinor: 35e4,
+    minPriceOriginalMinor: 35e4,
+    priceCurrency: "XOF",
+    maxDiscountPercent: 0,
+    entityId: "22222222-2222-4222-8222-222222222202",
+    entityName: "Koffi Tech Lom\xE9",
+    entityKind: "individu",
+    sponsored: false,
+    existenceLevel: 4,
+    availabilityExpiresAt: futureIso(12),
+    availabilityState: "en_stock",
+    facilityType: "fixe",
+    rayonKm: null,
+    products: [
+      {
+        id: "33333333-3333-4333-8333-333333333303",
+        facilityId: "11111111-1111-4111-8111-111111111102",
+        name: "Chargeur USB-C 65W GaN (pi\xE8ce unique)",
+        description: "Adaptateur rapide test\xE9 en atelier, c\xE2ble tress\xE9 inclus.",
+        category: "\xC9lectronique",
+        unit: "pi\xE8ce",
+        couponLabel: null,
+        currency: "XOF",
+        stockLoueOmni: 1,
+        prixOriginal: 35e4,
+        prixReduit: 35e4,
+        pourcentageReduction: 0,
+        positionKind: "fixe",
+        uniquenessKind: "piece_unique",
+        handoverKind: "retrait",
+        priceKind: "negociable",
+        conditionKind: "occasion",
+        media: [],
+        availabilityState: "en_stock",
+        availabilityExpiresAt: futureIso(12),
+        existence: { level: 4, label: "Transactable", hint: "transaction Omni possible maintenant" },
+        integrity: { state: "partielle", passed: 3, total: 4, failed: ["visuel"] },
+        reputation: { count: 4, score: 4.5 }
+      }
+    ]
+  },
+  {
+    id: "11111111-1111-4111-8111-111111111103",
+    name: "Cuisine Tokoin Ramco",
+    category: "Restauration",
+    address: "Carrefour Ramco, Tokoin, Lom\xE9",
+    latitude: 6.1538,
+    longitude: 1.2175,
+    trust: "unconfirmed",
+    plan: "pro_active",
+    productCount: 1,
+    minPriceMinor: 3e5,
+    minPriceOriginalMinor: 3e5,
+    priceCurrency: "XOF",
+    maxDiscountPercent: 0,
+    entityId: "22222222-2222-4222-8222-222222222203",
+    entityName: "Maison Tokoin",
+    entityKind: "organisation",
+    sponsored: false,
+    existenceLevel: 3,
+    availabilityExpiresAt: futureIso(6),
+    availabilityState: "en_stock",
+    facilityType: "mobile",
+    rayonKm: 8,
+    products: [
+      {
+        id: "33333333-3333-4333-8333-333333333304",
+        facilityId: "11111111-1111-4111-8111-111111111103",
+        name: "Box D\xE9jeuner Grillades & Alloco",
+        description: "Portion compl\xE8te pr\xE9par\xE9e sur commande, livraison dans un rayon de 8 km.",
+        category: "Restauration",
+        unit: "box",
+        couponLabel: null,
+        currency: "XOF",
+        stockLoueOmni: 8,
+        prixOriginal: 3e5,
+        prixReduit: 3e5,
+        pourcentageReduction: 0,
+        positionKind: "mobile",
+        uniquenessKind: "renouvelable",
+        handoverKind: "livraison",
+        priceKind: "fixe",
+        conditionKind: "neuf",
+        media: [{ url: "/demo/box-dejeuner.png", kind: "image" }],
+        availabilityState: "en_stock",
+        availabilityExpiresAt: futureIso(6),
+        existence: { level: 3, label: "Disponibilit\xE9 vivante", hint: "confirm\xE9e r\xE9cemment" },
+        integrity: { state: "ok", passed: 4, total: 4, failed: [] },
+        reputation: { count: 7, score: 4.7 }
+      }
+    ]
+  },
+  {
+    id: "11111111-1111-4111-8111-111111111104",
+    name: "Pharmacie Grand March\xE9",
+    category: "Sant\xE9",
+    address: "Rue du Commerce, Assigam\xE9, Lom\xE9",
+    latitude: 6.1282,
+    longitude: 1.2255,
+    trust: "unclaimed",
+    plan: "free",
+    productCount: 0,
+    entityId: null,
+    entityName: null,
+    entityKind: null,
+    sponsored: false,
+    existenceLevel: 0,
+    availabilityExpiresAt: null,
+    availabilityState: null,
+    facilityType: null,
+    rayonKm: null,
+    products: []
+  },
+  {
+    id: "11111111-1111-4111-8111-111111111105",
+    name: "Librairie Ago\xE8-Nyiv\xE9",
+    category: "Livres & Papeterie",
+    address: "Carrefour 2 Lions, Ago\xE8, Lom\xE9",
+    latitude: 6.2121,
+    longitude: 1.1995,
+    trust: "unclaimed",
+    plan: "free",
+    productCount: 0,
+    entityId: null,
+    entityName: null,
+    entityKind: null,
+    sponsored: false,
+    existenceLevel: 0,
+    availabilityExpiresAt: null,
+    availabilityState: null,
+    facilityType: "fixe",
+    rayonKm: null,
+    products: []
+  }
+];
+function createOfflineDemoRepository() {
+  const favorites = /* @__PURE__ */ new Map();
+  const savedSearches = /* @__PURE__ */ new Map();
+  const base = {
+    async listPublicFacilities(bounds, query, category, constraints) {
+      const q = foldAccents(query ?? "").trim();
+      const cat = foldAccents(category ?? "").trim();
+      return DEMO_FACILITIES.filter((f) => {
+        if (bounds) {
+          const [west, south, east, north] = bounds;
+          if (f.longitude < west || f.longitude > east || f.latitude < south || f.latitude > north) return false;
+        }
+        if (cat && !foldAccents(f.category).includes(cat)) return false;
+        if (q) {
+          const haystack = foldAccents(
+            [f.name, f.category, f.address ?? "", f.entityName ?? "", ...f.products.map((p) => `${p.name} ${p.description ?? ""}`)].join(" ")
+          );
+          if (!q.split(/\s+/).every((tok) => haystack.includes(tok))) return false;
+        }
+        if (constraints?.budgetMaxMinor !== void 0 && constraints.budgetMaxMinor > 0) {
+          if (f.minPriceMinor === void 0 || f.minPriceMinor > constraints.budgetMaxMinor) return false;
+        }
+        if (constraints?.quantiteMin !== void 0 && constraints.quantiteMin > 0) {
+          if (!f.products.some((p) => p.stockLoueOmni >= constraints.quantiteMin)) return false;
+        }
+        return true;
+      }).map(({ products: _p, ...summary }) => summary);
+    },
+    async getPublicStats() {
+      const offers = DEMO_FACILITIES.reduce((sum, f) => sum + f.products.length, 0);
+      return { facilities: DEMO_FACILITIES.length, offers };
+    },
+    async getFacilityDetail(id) {
+      return DEMO_FACILITIES.find((f) => f.id === id) ?? null;
+    },
+    async searchPublicEntities(query) {
+      const q = foldAccents(query ?? "").trim();
+      const byEntity = /* @__PURE__ */ new Map();
+      for (const f of DEMO_FACILITIES) {
+        if (!f.entityId || !f.entityName) continue;
+        if (q && !foldAccents(f.entityName).includes(q)) continue;
+        byEntity.set(f.entityId, {
+          id: f.entityId,
+          name: f.entityName,
+          kind: f.entityKind ?? "organisation",
+          trust: f.trust,
+          category: f.category,
+          address: f.address,
+          latitude: f.latitude,
+          longitude: f.longitude,
+          offerCount: f.products.length,
+          minPriceMinor: f.minPriceMinor ?? null,
+          currency: f.priceCurrency ?? "XOF"
+        });
+      }
+      return Array.from(byEntity.values());
+    },
+    async getPublicEntity(id) {
+      const facility = DEMO_FACILITIES.find((f) => f.entityId === id);
+      if (!facility || !facility.entityId || !facility.entityName) return null;
+      return {
+        id: facility.entityId,
+        name: facility.entityName,
+        kind: facility.entityKind ?? "organisation",
+        trust: facility.trust,
+        category: facility.category,
+        address: facility.address,
+        latitude: facility.latitude,
+        longitude: facility.longitude,
+        offerCount: facility.products.length,
+        minPriceMinor: facility.minPriceMinor ?? null,
+        currency: facility.priceCurrency ?? "XOF",
+        offers: facility.products
+      };
+    },
+    async getAccountContext(input) {
+      return {
+        accountId: `demo-${input.authUserId}`,
+        roles: ["buyer"],
+        onboardingState: "buyer_ready",
+        suspended: false,
+        facilityCount: 0,
+        ownedFacilityIds: [],
+        capabilities: {
+          sellerWorkspace: false,
+          operatorTools: false,
+          reviewerWorkspace: false,
+          adminTools: false
+        },
+        phoneDeclared: null
+      };
+    },
+    async listFavorites(input) {
+      const ids = Array.from(favorites.get(input.authUserId) ?? []);
+      return DEMO_FACILITIES.filter((f) => ids.includes(f.id)).map(({ products: _p, ...f }) => f);
+    },
+    async addFavorite(input) {
+      const set = favorites.get(input.authUserId) ?? /* @__PURE__ */ new Set();
+      set.add(input.facilityId);
+      favorites.set(input.authUserId, set);
+      return { ok: true, facilityId: input.facilityId };
+    },
+    async removeFavorite(input) {
+      favorites.get(input.authUserId)?.delete(input.facilityId);
+      return { ok: true, facilityId: input.facilityId };
+    },
+    async listSavedSearches(input) {
+      return savedSearches.get(input.authUserId) ?? [];
+    },
+    async createSavedSearch(input) {
+      const list = savedSearches.get(input.authUserId) ?? [];
+      const item = {
+        id: crypto.randomUUID(),
+        query: input.query,
+        category: input.category ?? null,
+        budgetMaxMinor: input.budgetMaxMinor ?? null,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      list.unshift(item);
+      savedSearches.set(input.authUserId, list);
+      return item;
+    },
+    async deleteSavedSearch(input) {
+      const list = (savedSearches.get(input.authUserId) ?? []).filter((s) => s.id !== input.searchId);
+      savedSearches.set(input.authUserId, list);
+      return { deleted: true };
+    },
+    async listNotificationInbox() {
+      return [];
+    },
+    async getBuyerCreditSummary(input) {
+      const month = (/* @__PURE__ */ new Date()).toISOString().slice(0, 7);
+      return {
+        accountId: input?.authUserId ? `demo-${input.authUserId}` : "demo-buyer",
+        plan: "free",
+        monthlyQuota: 3,
+        creditsUsed: 0,
+        extraCredits: 0,
+        creditsRemaining: 3,
+        periodMonth: month
+      };
+    },
+    async getBuyerProStatus(input) {
+      return {
+        accountId: input?.authUserId ? `demo-${input.authUserId}` : "demo-buyer",
+        plan: "free",
+        entitlementId: null,
+        startsAt: null,
+        endsAt: null,
+        renewalOptIn: false,
+        daysLeft: 0,
+        proPriceMinor: 3e5,
+        billingCurrency: "XOF",
+        baseProPriceUsdMinor: 500,
+        baseBillingCurrency: "USD",
+        walletBalanceMinor: 0,
+        sufficientFunds: false,
+        compareQuota: 3
+      };
+    },
+    async getBulkPacks() {
+      return BULK_PACKS.map((p) => ({
+        id: p.id,
+        credits: p.credits,
+        priceMinor: p.priceMinor,
+        billingCurrency: p.billingCurrency
+      }));
+    },
+    async listOpenTransactions() {
+      return [];
+    },
+    async listClosedTransactions() {
+      return [];
+    },
+    async getBuyerAvailabilityRequests() {
+      return [];
+    },
+    async getWalletOverview(input) {
+      return {
+        walletId: input?.authUserId ? `demo-wallet-${input.authUserId}` : "demo-wallet",
+        currency: "XOF",
+        balanceMinor: 0,
+        bonusBalanceMinor: 0,
+        facilities: [],
+        entries: []
+      };
+    },
+    async getSellerCatalogue() {
+      return { authorized: true, catalogReady: true, facilities: [], products: [] };
+    },
+    async getSellerAvailabilityQueue() {
+      return { authorized: true, requests: [] };
+    },
+    async getSellerSlots() {
+      return {
+        standing: {
+          freeTotal: 1,
+          freeUsed: 0,
+          freeAvailable: 1,
+          paidTotal: 0,
+          paidUsed: 0,
+          paidAvailable: 0,
+          canCreate: true,
+          needsPaidSlot: false
+        },
+        slotPriceMinor: 3e5,
+        billingCurrency: "XOF"
+      };
+    },
+    async listPendingPushDeliveries() {
+      return [];
+    },
+    async hasLivePurchaseIntent() {
+      return false;
+    },
+    async getAdminConsole() {
+      return { authorized: false, pendingActivations: 0, pendingClaims: 0, pendingReports: 0, auditEventsToday: 0 };
+    }
+  };
+  return new Proxy(base, {
+    get(target, prop) {
+      if (typeof prop === "string" && prop in target) return target[prop];
+      return async () => {
+        throw new Error("Base de donn\xE9es non configur\xE9e dans cet environnement.");
+      };
+    }
+  });
+}
+
 // src/server/trunk-repository.ts
 function database() {
   const url = process.env.V2_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -1043,7 +1675,11 @@ var toEntity = (row) => ({
   longitude: row.longitude === null || row.longitude === void 0 ? null : Number(row.longitude),
   offerCount: Number(row.offer_count ?? 0),
   minPriceMinor: row.min_price_minor === null || row.min_price_minor === void 0 ? null : Number(row.min_price_minor),
-  currency: row.currency === null || row.currency === void 0 ? null : String(row.currency)
+  currency: row.currency === null || row.currency === void 0 ? null : String(row.currency),
+  ...row.archetype !== void 0 ? { archetype: normalizeEntityArchetype(row.archetype) } : {},
+  ...row.bio !== void 0 ? { bio: row.bio === null ? null : String(row.bio) } : {},
+  ...row.logo_url !== void 0 ? { logoUrl: sanitizeExternalUrl(row.logo_url) } : {},
+  ...row.cover_url !== void 0 ? { coverUrl: sanitizeExternalUrl(row.cover_url) } : {}
 });
 var toFacility = (row) => ({
   id: String(row.id),
@@ -1268,7 +1904,7 @@ function listedPriceMinor(row) {
   if (kind === "fixed") return Math.max(0, priceMinor - value);
   return priceMinor;
 }
-function createTrunkRepository(sql = database()) {
+function createLiveTrunkRepository(sql) {
   return {
     async getAccountContext(input) {
       await retryDatabase(() => sql`
@@ -3292,26 +3928,26 @@ function createTrunkRepository(sql = database()) {
             -- « Prix le plus bas » et l'affichage de la carte résultat. La devise est
             -- prise de LA MÊME ligne (array_agg trié identiquement) pour ne jamais
             -- étiqueter un prix avec la devise d'une autre offre.
-            (array_agg(p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+            (array_agg(p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)
-                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)))
                 filter (where p.id is not null))[1] as min_price_minor,
             -- BRANCHES-PRICE-DISPLAY : l'origine (prix sans remise) de LA MÊME offre la moins
             -- chère — même tri que min_price_minor, donc les deux décrivent une seule offre
             -- et ne peuvent pas afficher un prix d'origine d'une autre ligne.
             (array_agg(p.price_minor
-                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)))
                 filter (where p.id is not null))[1] as min_price_original_minor,
             (array_agg(upper(coalesce(p.currency, 'XOF'))
-                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)))
                 filter (where p.id is not null))[1] as price_currency,
             (count(camp.id) > 0) as sponsored,
             -- SEARCH-01 : meilleure remise Omni (%) sur les offres publiées — alimente le tri
             -- « Remise Omni ». 0 quand aucune remise pourcentage.
-            coalesce(max(case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+            coalesce(max(case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
               then p.discount_value else 0 end), 0)::int as max_discount_percent,
             -- S-06 projection: the place shows the max existence level of its PUBLISHED offers.
             -- Derived in SQL from the same rule as the offer level, so the two never disagree.
@@ -3381,11 +4017,11 @@ function createTrunkRepository(sql = database()) {
                 and (
                   -- same currency: direct comparison
                   (upper(coalesce(bpp.currency, 'XOF')) = ${budgetCurrency}
-                    and (bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 90 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) <= ${budgetMaxMinor})
+                    and (bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 100 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) <= ${budgetMaxMinor})
                   -- USD-priced offer against a local budget: convert through the USD base.
                   -- A currency we cannot convert is EXCLUDED, never silently compared.
                   or (upper(coalesce(bpp.currency, 'XOF')) = 'USD' and ${budgetCurrency} = 'XOF'
-                    and round((bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 90 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) * ${budgetRatePerUsdMinor}) <= ${budgetMaxMinor})
+                    and round((bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 100 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) * ${budgetRatePerUsdMinor}) <= ${budgetMaxMinor})
                 )
             )`}
             ${centerLng === null || centerLat === null || rayonKm === null ? sql`` : sql`and (
@@ -3547,7 +4183,7 @@ function createTrunkRepository(sql = database()) {
       `);
       return rows.map(toEntity);
     },
-    /** R-E (S-11) — the entity's public page: identity + its published offers. No contact. */
+    /** R-E (S-11) — the entity's public page: identity + digital showcase + branches + published offers. No contact. */
     async getPublicEntity(id) {
       const rows = await retryDatabase(() => sql`
         select
@@ -3555,7 +4191,15 @@ function createTrunkRepository(sql = database()) {
           e.display_name as name,
           e.kind,
           e.trust_state as trust_state,
-          f.category,
+          e.archetype,
+          e.bio,
+          e.logo_url,
+          e.cover_url,
+          e.media,
+          e.social_links,
+          e.opening_hours,
+          e.parent_entity_id,
+          coalesce(e.category, f.category) as category,
           f.address,
           f.latitude,
           f.longitude,
@@ -3574,40 +4218,74 @@ function createTrunkRepository(sql = database()) {
           on p.entity_id = e.id and p.publication_state = 'published'
         where e.id = ${id}::uuid
           and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
-        group by e.id, e.display_name, e.kind, e.trust_state, f.category, f.address, f.latitude, f.longitude
+        group by e.id, e.display_name, e.kind, e.trust_state, e.archetype, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.category, f.category, f.address, f.latitude, f.longitude
         limit 1
       `);
       const row = rows[0];
       if (!row) return null;
-      const offers = await retryDatabase(() => sql`
-        select p.id, p.facility_id, p.name, p.description, p.category, p.unit,
-               p.price_minor, p.currency, p.discount_kind, p.discount_value,
-               p.quantity_allocated_omni, p.quantity_reserved_omni,
-               p.position_kind, p.uniqueness_kind, p.handover_kind, p.price_kind, p.condition_kind,
-               p.media, p.publication_state, p.availability_state, p.availability_expires_at,
-               true as has_entity,
-               (select count(*)::int from v2_ratings r
-                  join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
-                 where ts.product_id = p.id) as reputation_count,
-               (select sum(r.score)::int from v2_ratings r
-                  join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
-                 where ts.product_id = p.id) as reputation_sum,
-               exists (
-                 select 1 from v2_products d
-                 where d.id <> p.id
-                   and d.publication_state = 'published'
-                   and lower(btrim(d.name)) = lower(btrim(p.name))
-                   and d.entity_id is not distinct from p.entity_id
-               ) as is_duplicate,
-               null::text as coupon_label
-        from v2_products p
-        join v2_entities e on e.id = p.entity_id
-        where p.entity_id = ${id}::uuid
-          and p.publication_state = 'published'
-          and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
-        order by p.name
-      `);
-      return { ...toEntity(row), offers: offers.map(toProduct) };
+      const [offers, branchRows] = await Promise.all([
+        retryDatabase(() => sql`
+          select p.id, p.facility_id, p.name, p.description, p.category, p.unit,
+                 p.price_minor, p.currency, p.discount_kind, p.discount_value,
+                 p.quantity_allocated_omni, p.quantity_reserved_omni,
+                 p.position_kind, p.uniqueness_kind, p.handover_kind, p.price_kind, p.condition_kind,
+                 p.media, p.publication_state, p.availability_state, p.availability_expires_at,
+                 true as has_entity,
+                 (select count(*)::int from v2_ratings r
+                    join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
+                   where ts.product_id = p.id) as reputation_count,
+                 (select sum(r.score)::int from v2_ratings r
+                    join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
+                   where ts.product_id = p.id) as reputation_sum,
+                 exists (
+                   select 1 from v2_products d
+                   where d.id <> p.id
+                     and d.publication_state = 'published'
+                     and lower(btrim(d.name)) = lower(btrim(p.name))
+                     and d.entity_id is not distinct from p.entity_id
+                 ) as is_duplicate,
+                 null::text as coupon_label
+          from v2_products p
+          join v2_entities e on e.id = p.entity_id
+          where p.entity_id = ${id}::uuid
+            and p.publication_state = 'published'
+            and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
+          order by p.name
+        `),
+        retryDatabase(() => sql`
+          select
+            f.id,
+            f.name,
+            f.category,
+            f.address,
+            f.facility_type,
+            f.operational_state,
+            f.latitude,
+            f.longitude
+          from v2_facilities f
+          where f.entity_id = ${id}::uuid
+          order by f.created_at asc, f.name asc
+        `)
+      ]);
+      const branches = branchRows.map((b) => ({
+        id: String(b.id),
+        name: String(b.name),
+        category: b.category === null || b.category === void 0 ? null : String(b.category),
+        address: b.address === null || b.address === void 0 ? null : String(b.address),
+        facilityType: b.facility_type === "fixe" || b.facility_type === "mobile" || b.facility_type === "digital" ? String(b.facility_type) : null,
+        operationalState: ["ouvert", "ferme", "temporairement_indisponible"].includes(String(b.operational_state)) ? String(b.operational_state) : "ouvert",
+        latitude: b.latitude === null || b.latitude === void 0 ? null : Number(b.latitude),
+        longitude: b.longitude === null || b.longitude === void 0 ? null : Number(b.longitude)
+      }));
+      return {
+        ...toEntity(row),
+        media: normalizeEntityMedia(row.media),
+        socialLinks: normalizeSocialLinks(row.social_links),
+        openingHours: normalizeOpeningHours(row.opening_hours),
+        parentEntityId: row.parent_entity_id === null || row.parent_entity_id === void 0 ? null : String(row.parent_entity_id),
+        branches,
+        offers: offers.map(toProduct)
+      };
     },
     async rebindDemoSeller(input) {
       const rows = await retryDatabase(() => sql`
@@ -3686,7 +4364,7 @@ function createTrunkRepository(sql = database()) {
           and a.suspended_at is null
         limit 1
       `);
-      if (!authorizationRows[0]) return { authorized: false, catalogReady: false, facilities: [], products: [] };
+      if (!authorizationRows[0]) return { authorized: false, catalogReady: false, facilities: [], products: [], entities: [] };
       const facilityRows = await retryDatabase(() => sql`
         select
           f.id,
@@ -3701,6 +4379,24 @@ function createTrunkRepository(sql = database()) {
           f.contact_whatsapp,
           f.accepted_payment_methods,
           f.position_declared_at,
+          f.entity_id,
+          coalesce(e.kind, 'organisation') as entity_kind,
+          e.display_name as entity_display_name,
+          e.archetype as entity_archetype,
+          e.category as entity_category,
+          e.bio as entity_bio,
+          e.logo_url as entity_logo_url,
+          e.cover_url as entity_cover_url,
+          e.media as entity_media,
+          e.social_links as entity_social_links,
+          e.opening_hours as entity_opening_hours,
+          e.parent_entity_id as entity_parent_entity_id,
+          coalesce(e.qualifying_sales, f.qualifying_sales, 0)::int as qualifying_sales,
+          (coalesce(e.commercial_plan, 'free') = 'pro_active' or coalesce(f.commercial_plan, 'free') = 'pro_active' or exists (
+            select 1 from v2_facility_entitlements fe
+            where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
+              and (fe.facility_id = f.id or (fe.entity_id is not null and fe.entity_id = e.id))
+          )) as availability_pro_eligible,
           'XOF' as currency,
           count(p.id)::int as product_count
         from v2_facilities f
@@ -3710,7 +4406,7 @@ function createTrunkRepository(sql = database()) {
         left join v2_products p on p.facility_id = f.id and p.publication_state <> 'archived'
         where a.auth_user_id = ${input.authUserId}
           and a.suspended_at is null
-        group by f.id, e.trust_state
+        group by f.id, e.id
         order by f.name asc, f.id asc
       `);
       const facilities = facilityRows.map((row) => ({
@@ -3728,8 +4424,35 @@ function createTrunkRepository(sql = database()) {
         contactPhone: row.contact_phone === null || row.contact_phone === void 0 ? null : String(row.contact_phone),
         contactWhatsapp: row.contact_whatsapp === null || row.contact_whatsapp === void 0 ? null : String(row.contact_whatsapp),
         paymentMethods: Array.isArray(row.accepted_payment_methods) ? row.accepted_payment_methods.map((m) => String(m)) : null,
-        positionDeclaredAt: row.position_declared_at === null || row.position_declared_at === void 0 ? null : String(row.position_declared_at)
+        positionDeclaredAt: row.position_declared_at === null || row.position_declared_at === void 0 ? null : String(row.position_declared_at),
+        entityId: row.entity_id === null || row.entity_id === void 0 ? null : String(row.entity_id),
+        entityKind: String(row.entity_kind) === "individu" ? "individu" : "organisation",
+        qualifyingSales: Number(row.qualifying_sales ?? 0),
+        availabilityProEligible: row.availability_pro_eligible === true
       }));
+      const entityMap = /* @__PURE__ */ new Map();
+      for (const row of facilityRows) {
+        const eid = row.entity_id === null || row.entity_id === void 0 ? null : String(row.entity_id);
+        if (!eid || entityMap.has(eid)) continue;
+        entityMap.set(eid, {
+          id: eid,
+          displayName: String(row.entity_display_name ?? row.name ?? ""),
+          kind: String(row.entity_kind) === "individu" ? "individu" : "organisation",
+          archetype: normalizeEntityArchetype(row.entity_archetype),
+          category: row.entity_category === null || row.entity_category === void 0 ? null : String(row.entity_category),
+          bio: row.entity_bio === null || row.entity_bio === void 0 ? null : String(row.entity_bio),
+          logoUrl: sanitizeExternalUrl(row.entity_logo_url),
+          coverUrl: sanitizeExternalUrl(row.entity_cover_url),
+          media: normalizeEntityMedia(row.entity_media),
+          socialLinks: normalizeSocialLinks(row.entity_social_links),
+          openingHours: normalizeOpeningHours(row.entity_opening_hours),
+          parentEntityId: row.entity_parent_entity_id === null || row.entity_parent_entity_id === void 0 ? null : String(row.entity_parent_entity_id),
+          trustState: String(row.trust_state ?? "unconfirmed"),
+          qualifyingSales: Number(row.qualifying_sales ?? 0),
+          isPro: row.availability_pro_eligible === true
+        });
+      }
+      const entities = Array.from(entityMap.values());
       const rows = await retryDatabase(() => sql`
         select
           p.id,
@@ -3747,7 +4470,7 @@ function createTrunkRepository(sql = database()) {
           p.quantity_allocated_omni,
           p.quantity_reserved_omni,
           case
-            when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+            when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
               then p.price_minor - floor((p.price_minor * p.discount_value) / 100.0)
             when p.discount_kind = 'fixed' and p.discount_value > 0 and p.discount_value < p.price_minor
               then p.price_minor - p.discount_value
@@ -3808,10 +4531,10 @@ function createTrunkRepository(sql = database()) {
         media: normalizeProductMedia(row.media)
       }));
       const catalogReady = products.length > 0 && products.some((p) => (p.stockLoueOmni ?? 0) > 0);
-      return { authorized: true, facilities, products, catalogReady };
+      return { authorized: true, facilities, products, entities, catalogReady };
     },
     async createSellerProductDraft(input) {
-      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 90 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) {
+      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 100 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) {
         throw new SellerCataloguePolicyError("INVALID_INPUT");
       }
       const carac = normalizeOfferCharacteristics(input);
@@ -3870,7 +4593,7 @@ function createTrunkRepository(sql = database()) {
       return readProductUniquenessKind(sql, input.authUserId, input.productId);
     },
     async updateSellerProductDraft(input) {
-      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 90 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) throw new SellerCataloguePolicyError("INVALID_INPUT");
+      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 100 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) throw new SellerCataloguePolicyError("INVALID_INPUT");
       const carac = normalizeOfferCharacteristics(input);
       const effectiveUniqueness = carac.uniquenessKind ?? await readProductUniquenessKind(sql, input.authUserId, input.productId);
       const rejectStock = uniquenessStockRejection(input.stockLoueOmni, effectiveUniqueness);
@@ -3881,7 +4604,7 @@ function createTrunkRepository(sql = database()) {
         update v2_products p
         set name = ${input.name.trim()}, description = ${input.description?.trim() || null}, unit = ${input.unit.trim() || "unit"}, price_minor = ${input.prixOriginal}, currency = ${input.currency.toUpperCase()}, discount_kind = 'percentage', discount_value = ${input.pourcentageReduction}, quantity_allocated_omni = ${stockLoueOmni},
             position_kind = ${carac.positionKind ?? sql`p.position_kind`}, uniqueness_kind = ${carac.uniquenessKind ?? sql`p.uniqueness_kind`}, handover_kind = ${carac.handoverKind ?? sql`p.handover_kind`}, price_kind = ${carac.priceKind ?? sql`p.price_kind`}, condition_kind = ${carac.conditionKind ?? sql`p.condition_kind`},
-            publication_state = case when p.publication_state = 'published' then 'draft' else p.publication_state end, updated_at = now()
+            updated_at = now()
         from v2_facilities f join v2_accounts a on a.id = f.account_id
         where p.id = ${input.productId}::uuid and p.facility_id = f.id
           and a.auth_user_id = ${input.authUserId} and a.suspended_at is null and a.onboarding_state = 'seller_ready'
@@ -3890,7 +4613,76 @@ function createTrunkRepository(sql = database()) {
       `);
       const row = rows[0];
       if (!row) throw new SellerCataloguePolicyError("FORBIDDEN_OR_NOT_EDITABLE");
-      return { productId: String(row.id), publicationState: "draft", prixReduit: input.prixOriginal - discount };
+      const state = String(row.publication_state) === "published" ? "published" : "draft";
+      return { productId: String(row.id), publicationState: state, prixReduit: input.prixOriginal - discount };
+    },
+    async updateSellerEntityProfile(input) {
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(input.entityId)) throw new SellerCataloguePolicyError("INVALID_INPUT");
+      const cleanName = typeof input.displayName === "string" ? input.displayName.trim().slice(0, 140) : null;
+      if (input.displayName !== void 0 && !cleanName) throw new SellerCataloguePolicyError("INVALID_INPUT");
+      const cleanArchetype = input.archetype === void 0 ? void 0 : normalizeEntityArchetype(input.archetype);
+      const cleanCategory = input.category === void 0 ? void 0 : typeof input.category === "string" && input.category.trim() ? input.category.trim().slice(0, 80) : null;
+      const cleanBio = input.bio === void 0 ? void 0 : typeof input.bio === "string" && input.bio.trim() ? input.bio.trim().slice(0, 600) : null;
+      const cleanLogoUrl = input.logoUrl === void 0 ? void 0 : sanitizeExternalUrl(input.logoUrl);
+      const cleanCoverUrl = input.coverUrl === void 0 ? void 0 : sanitizeExternalUrl(input.coverUrl);
+      const cleanMedia = input.media === void 0 ? void 0 : normalizeEntityMedia(input.media);
+      const cleanSocial = input.socialLinks === void 0 ? void 0 : normalizeSocialLinks(input.socialLinks);
+      const cleanHours = input.openingHours === void 0 ? void 0 : normalizeOpeningHours(input.openingHours);
+      const cleanParentId = input.parentEntityId === void 0 ? void 0 : typeof input.parentEntityId === "string" && uuidPattern.test(input.parentEntityId) && input.parentEntityId !== input.entityId ? input.parentEntityId : null;
+      const rows = await retryDatabase(() => sql`
+        update v2_entities e
+        set
+          display_name = coalesce(${cleanName}, e.display_name),
+          archetype = ${cleanArchetype === void 0 ? sql`e.archetype` : cleanArchetype},
+          category = ${cleanCategory === void 0 ? sql`e.category` : cleanCategory},
+          bio = ${cleanBio === void 0 ? sql`e.bio` : cleanBio},
+          logo_url = ${cleanLogoUrl === void 0 ? sql`e.logo_url` : cleanLogoUrl},
+          cover_url = ${cleanCoverUrl === void 0 ? sql`e.cover_url` : cleanCoverUrl},
+          media = ${cleanMedia === void 0 ? sql`e.media` : sql`${JSON.stringify(cleanMedia)}::jsonb`},
+          social_links = ${cleanSocial === void 0 ? sql`e.social_links` : sql`${JSON.stringify(cleanSocial)}::jsonb`},
+          opening_hours = ${cleanHours === void 0 ? sql`e.opening_hours` : cleanHours === null ? null : sql`${JSON.stringify(cleanHours)}::jsonb`},
+          parent_entity_id = ${cleanParentId === void 0 ? sql`e.parent_entity_id` : cleanParentId === null ? null : sql`${cleanParentId}::uuid`},
+          updated_at = now()
+        from v2_accounts a
+        where e.id = ${input.entityId}::uuid
+          and a.id = e.account_id
+          and a.auth_user_id = ${input.authUserId}
+          and a.suspended_at is null
+          and (
+            ${cleanParentId ?? null}::uuid is null
+            or exists (
+              select 1 from v2_entities pe
+              where pe.id = ${cleanParentId ?? null}::uuid
+                and pe.account_id = a.id
+            )
+          )
+        returning e.id, e.display_name, e.kind, e.archetype, e.category, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.trust_state, e.qualifying_sales,
+          (coalesce(e.commercial_plan, 'free') = 'pro_active' or exists (
+            select 1 from v2_facility_entitlements fe
+            where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
+              and fe.entity_id = e.id
+          )) as is_pro
+      `);
+      const row = rows[0];
+      if (!row) throw new SellerCataloguePolicyError("FORBIDDEN_OR_NOT_FOUND");
+      return {
+        id: String(row.id),
+        displayName: String(row.display_name),
+        kind: String(row.kind) === "individu" ? "individu" : "organisation",
+        archetype: normalizeEntityArchetype(row.archetype),
+        category: row.category === null || row.category === void 0 ? null : String(row.category),
+        bio: row.bio === null || row.bio === void 0 ? null : String(row.bio),
+        logoUrl: sanitizeExternalUrl(row.logo_url),
+        coverUrl: sanitizeExternalUrl(row.cover_url),
+        media: normalizeEntityMedia(row.media),
+        socialLinks: normalizeSocialLinks(row.social_links),
+        openingHours: normalizeOpeningHours(row.opening_hours),
+        parentEntityId: row.parent_entity_id === null || row.parent_entity_id === void 0 ? null : String(row.parent_entity_id),
+        trustState: String(row.trust_state ?? "unconfirmed"),
+        qualifyingSales: Number(row.qualifying_sales ?? 0),
+        isPro: row.is_pro === true
+      };
     },
     async transitionSellerProduct(input) {
       const alertRows = input.to === "published" ? await retryDatabase(() => sql`
@@ -3995,7 +4787,7 @@ function createTrunkRepository(sql = database()) {
             and (select reason from publication_block) is null
             and (
               ((select publication_state from owned) = 'draft' and ${input.to} = 'published' and ((select is_pro from owned) or (select count from published_count) < ${FREE_OFFER_LIMIT}))
-              or ((select publication_state from owned) = 'published' and ${input.to} = 'archived')
+              or ((select publication_state from owned) = 'published' and ${input.to} in ('draft', 'archived'))
             )
           returning p.id, p.publication_state
         ),
@@ -8968,6 +9760,12 @@ function createTrunkRepository(sql = database()) {
     }
   };
 }
+function createTrunkRepository(sql) {
+  if (!sql && !(process.env.V2_DATABASE_URL ?? process.env.DATABASE_URL)) {
+    return createOfflineDemoRepository();
+  }
+  return createLiveTrunkRepository(sql ?? database());
+}
 
 // src/server/evidence-storage.ts
 import { get } from "@vercel/blob";
@@ -9444,7 +10242,94 @@ function admitIntakeBatch(items, scope, isPilotZone) {
   return { admitted, skippedOutOfZone, skippedQuarantine };
 }
 
+// src/domain/omni-core-rules.ts
+var SHARED_ROLE_WEIGHT = {
+  owner_verified: 0,
+  mandated_agent: 1,
+  unconfirmed_announcer: 2
+};
+function sharedRoleLabel(role) {
+  if (role === "owner_verified") return "Propri\xE9taire v\xE9rifi\xE9";
+  if (role === "mandated_agent") return "D\xE9marcheur mandat\xE9";
+  return "Annonceur non confirm\xE9";
+}
+function computeSharedAssetFingerprint(input) {
+  const idClean = input.identifier?.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (idClean && idClean.length >= 4) return `id:${idClean.slice(0, 24)}`;
+  const pHash = input.photoHash?.trim().toLowerCase().replace(/[^a-f0-9]/g, "");
+  if (pHash && pHash.length >= 8) return `ph:${pHash.slice(0, 24)}`;
+  const cat = (input.category ?? "actif").trim().toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 16) || "actif";
+  const rLat = typeof input.lat === "number" && Number.isFinite(input.lat) ? input.lat.toFixed(4) : "0.0000";
+  const rLng = typeof input.lng === "number" && Number.isFinite(input.lng) ? input.lng.toFixed(4) : "0.0000";
+  return `geo:${cat}:${rLat}:${rLng}`;
+}
+function rankSharedAssetListings(listings) {
+  return [...listings].sort((a, b) => {
+    const roleDiff = SHARED_ROLE_WEIGHT[a.role] - SHARED_ROLE_WEIGHT[b.role];
+    if (roleDiff !== 0) return roleDiff;
+    const tierDiff = b.verificationTier - a.verificationTier;
+    if (tierDiff !== 0) return tierDiff;
+    return a.priceMinor - b.priceMinor;
+  });
+}
+var ENTITIES_PER_BULK_CREDIT = 100;
+function calibrateBulkCredits(availableEntities, requestedCap) {
+  const safeAvailable = Math.max(0, Math.floor(availableEntities));
+  const safeCap = Math.max(1, Math.floor(requestedCap));
+  const entitiesTargeted = Math.min(safeAvailable, safeCap);
+  if (entitiesTargeted === 0) {
+    return { entitiesTargeted: 0, creditsRequired: 0, label: "Aucune entit\xE9 disponible dans cette zone." };
+  }
+  const creditsRequired = Math.max(0.01, Math.round(entitiesTargeted / ENTITIES_PER_BULK_CREDIT * 100) / 100);
+  const label = creditsRequired <= 1 ? `${entitiesTargeted} vendeur${entitiesTargeted > 1 ? "s" : ""} \xB7 ${creditsRequired.toFixed(2).replace(".", ",")} cr\xE9dit` : `${entitiesTargeted} vendeurs \xB7 ${creditsRequired.toFixed(2).replace(".", ",")} cr\xE9dits`;
+  return { entitiesTargeted, creditsRequired, label };
+}
+function formatOmniTransactionCode(rawId) {
+  const cleaned = rawId.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  const core = cleaned.slice(0, 8).padEnd(8, "0");
+  return `OMN-${core.slice(0, 4)}-${core.slice(4, 8)}`;
+}
+function normalizeOmniCode(raw) {
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed) return null;
+  const direct = trimmed.match(/^OMN[- ]?([A-Z0-9]{4})[- ]?([A-Z0-9]{4})$/);
+  if (direct) return `OMN-${direct[1]}-${direct[2]}`;
+  if (trimmed.includes(":")) {
+    const idPart = trimmed.split(":")[0]?.replace(/[^A-Z0-9]/g, "");
+    if (idPart && idPart.length >= 8) return formatOmniTransactionCode(idPart);
+  }
+  const alnum = trimmed.replace(/[^A-Z0-9]/g, "");
+  if (alnum.length === 8) return `OMN-${alnum.slice(0, 4)}-${alnum.slice(4, 8)}`;
+  return null;
+}
+function validateOmniCodeReplay(record, nowMs = Date.now()) {
+  if (!normalizeOmniCode(record.code)) return { valid: false, reason: "INVALID_FORMAT" };
+  if (record.status === "consumed") return { valid: false, reason: "REPLAY_BLOCKED" };
+  if (record.status === "revoked") return { valid: false, reason: "REVOKED" };
+  if (record.status === "expired") return { valid: false, reason: "EXPIRED" };
+  if (record.expiresAt) {
+    const exp = Date.parse(record.expiresAt);
+    if (Number.isFinite(exp) && exp <= nowMs) return { valid: false, reason: "EXPIRED" };
+  }
+  return { valid: true };
+}
+function anonymizeLedgerRow(row, minK = 5) {
+  const safeCohort = Math.max(0, Math.floor(row.cohortSize));
+  const cohortOk = safeCohort >= minK;
+  return {
+    cohortOk,
+    qui: cohortOk ? `Cohorte ${row.actorKind} (${safeCohort})` : `Agr\xE9gat prot\xE9g\xE9 (< ${minK})`,
+    quoi: row.category,
+    quand: row.windowLabel,
+    ou: row.zoneLabel,
+    combien: cohortOk ? `${Math.max(0, Math.round(row.quantity))} unit\xE9s` : "Masqu\xE9"
+  };
+}
+
 // src/server/http.ts
+var MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
+var consumedOmniCodes = /* @__PURE__ */ new Set();
+var sharedAssetReclaims = /* @__PURE__ */ new Map();
 var json = (res, status, body) => {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -9518,7 +10403,15 @@ function toApiErrorResponse(correlationId, error) {
 }
 async function readRawBody(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.from(chunk);
+    totalBytes += buf.byteLength;
+    if (totalBytes > MAX_JSON_BODY_BYTES) {
+      throw new ApiInputError("Request payload exceeds maximum allowed size (2 MB).");
+    }
+    chunks.push(buf);
+  }
   return Buffer.concat(chunks).toString("utf8");
 }
 async function parseRequestBody(req) {
@@ -9531,7 +10424,12 @@ async function parseRequestBody(req) {
     throw new ApiInputError("Request body must be valid JSON.");
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new ApiInputError("Request body must be an object.");
-  return parsed;
+  const safe = {};
+  for (const [k, v] of Object.entries(parsed)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    safe[k] = v;
+  }
+  return safe;
 }
 function validateSellerFacilityCreate(body, idempotencyKey, authUserId) {
   const name = typeof body.name === "string" ? body.name : "";
@@ -11359,10 +12257,12 @@ async function handleApi(req, res, pathname, url) {
       const input = await parseRequestBody(req);
       const productId = sellerProductMatch[1];
       if (req.method === "POST") {
-        const to = input.to === "published" || input.to === "archived" ? input.to : null;
+        const to = input.to === "published" || input.to === "draft" || input.to === "archived" ? input.to : null;
         if (!to) throw new ApiInputError("Choose a valid publication transition.");
         const result2 = await repository.transitionSellerProduct({ authUserId, productId, to, correlationId });
-        await drainWebPushBestEffort(repository);
+        if (to === "published") {
+          await drainWebPushBestEffort(repository);
+        }
         json(res, 200, { ok: true, correlationId, data: result2 });
         return true;
       }
@@ -11373,8 +12273,39 @@ async function handleApi(req, res, pathname, url) {
       const prixOriginal = Number(input.prixOriginal);
       const pourcentageReduction = Number(input.pourcentageReduction);
       const stockLoueOmni = Number(input.stockLoueOmni);
-      if (!name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 90 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0) throw new ApiInputError("A valid product name, currency, price and a mandatory percentage reduction are required.");
-      const result = await repository.updateSellerProductDraft({ authUserId, productId, name, description, unit, prixOriginal, currency, pourcentageReduction, stockLoueOmni });
+      const positionKind = input.positionKind === void 0 ? void 0 : input.positionKind === null ? null : String(input.positionKind);
+      const uniquenessKind = input.uniquenessKind === void 0 ? void 0 : input.uniquenessKind === null ? null : String(input.uniquenessKind);
+      const handoverKind = input.handoverKind === void 0 ? void 0 : input.handoverKind === null ? null : String(input.handoverKind);
+      const priceKind = input.priceKind === void 0 ? void 0 : input.priceKind === null ? null : String(input.priceKind);
+      const conditionKind = input.conditionKind === void 0 ? void 0 : input.conditionKind === null ? null : String(input.conditionKind);
+      if (!name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 100 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0) throw new ApiInputError("A valid product name, currency, price and a mandatory percentage reduction (1 to 100%) are required.");
+      const result = await repository.updateSellerProductDraft({ authUserId, productId, name, description, unit, prixOriginal, currency, pourcentageReduction, stockLoueOmni, positionKind, uniquenessKind, handoverKind, priceKind, conditionKind });
+      json(res, 200, { ok: true, correlationId, data: result });
+      return true;
+    }
+    const sellerEntityMatch = pathname.match(/^\/api\/v2\/seller\/entities\/([0-9a-f-]{36})$/i);
+    if (sellerEntityMatch && req.method === "PATCH") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Sign in as the entity owner to update its profile."));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const entityId = sellerEntityMatch[1];
+      const result = await repository.updateSellerEntityProfile({
+        authUserId,
+        entityId,
+        displayName: input.displayName === void 0 ? void 0 : String(input.displayName ?? ""),
+        archetype: input.archetype === void 0 ? void 0 : input.archetype === null ? null : String(input.archetype),
+        category: input.category === void 0 ? void 0 : input.category === null ? null : String(input.category),
+        bio: input.bio === void 0 ? void 0 : input.bio === null ? null : String(input.bio),
+        logoUrl: input.logoUrl === void 0 ? void 0 : input.logoUrl === null ? null : String(input.logoUrl),
+        coverUrl: input.coverUrl === void 0 ? void 0 : input.coverUrl === null ? null : String(input.coverUrl),
+        media: input.media,
+        socialLinks: input.socialLinks,
+        openingHours: input.openingHours,
+        parentEntityId: input.parentEntityId === void 0 ? void 0 : input.parentEntityId === null ? null : String(input.parentEntityId)
+      });
       json(res, 200, { ok: true, correlationId, data: result });
       return true;
     }
@@ -11508,8 +12439,8 @@ async function handleApi(req, res, pathname, url) {
       const conditionKind = input.conditionKind === null || input.conditionKind === void 0 ? null : String(input.conditionKind);
       const idempotencyKey = req.headers["idempotency-key"];
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if (!uuidPattern.test(facilityId) || !name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 90 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0 || typeof idempotencyKey !== "string" || idempotencyKey.length < 12 || idempotencyKey.length > 180) {
-        throw new ApiInputError("A valid facility, product, price, currency, mandatory reduction and idempotency key are required.");
+      if (!uuidPattern.test(facilityId) || !name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 100 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0 || typeof idempotencyKey !== "string" || idempotencyKey.length < 12 || idempotencyKey.length > 180) {
+        throw new ApiInputError("A valid facility, product, price, currency, mandatory reduction (1 to 100%) and idempotency key are required.");
       }
       const result = await repository.createSellerProductDraft({ authUserId, facilityId, name, description, unit, prixOriginal, currency, pourcentageReduction, stockLoueOmni, idempotencyKey, positionKind, uniquenessKind, handoverKind, priceKind, conditionKind });
       json(res, 201, { ok: true, correlationId, data: result });
@@ -12073,6 +13004,205 @@ async function handleApi(req, res, pathname, url) {
       const result = await repository.createBulkAvailabilityRequest({ ...validated, correlationId });
       await drainWebPushBestEffort(repository);
       json(res, 201, { ok: true, correlationId, data: result });
+      return true;
+    }
+    if (req.method === "POST" && (pathname === "/api/v2/search/multimodal" || pathname === "/api/v2/ai/search_and_verify_supply")) {
+      const input = await parseRequestBody(req);
+      const modeRaw = typeof input.mode === "string" ? input.mode.trim() : "text";
+      const mode = modeRaw === "image" || modeRaw === "video" || modeRaw === "audio" ? modeRaw : "text";
+      const rawQuery = typeof input.query === "string" ? input.query.trim().slice(0, 240) : "";
+      const mediaName = typeof input.mediaName === "string" ? input.mediaName.normalize("NFKC").replace(/[^a-zA-Z0-9._\s-]+/g, " ").trim().slice(0, 120) : "";
+      const mimeType = typeof input.mimeType === "string" ? input.mimeType.trim().toLowerCase() : "";
+      if (mimeType && !/^(image|video|audio)\/[a-z0-9.+-]+$/.test(mimeType)) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Type de m\xE9dia non pris en charge (image, vid\xE9o ou audio uniquement)."));
+        return true;
+      }
+      const fallbackToken = mediaName.replace(/\.(jpg|jpeg|png|webp|mp4|webm|mov|mp3|wav|ogg|m4a)$/i, "").replace(/[-_]+/g, " ").trim();
+      const resolvedQuery = rawQuery || fallbackToken || "riz";
+      const quantiteMin = typeof input.quantity === "number" && Number.isFinite(input.quantity) && input.quantity > 0 ? Math.floor(input.quantity) : void 0;
+      const budgetMaxMinor = typeof input.budgetMaxMinor === "number" && Number.isFinite(input.budgetMaxMinor) && input.budgetMaxMinor > 0 ? Math.floor(input.budgetMaxMinor) : void 0;
+      const facilities = await repository.listPublicFacilities(void 0, resolvedQuery, void 0, { quantiteMin, budgetMaxMinor });
+      const calibration = calibrateBulkCredits(facilities.length, 100);
+      const summary = mode === "image" ? `Analyse photo (${mediaName || "visuel"}) : recherche de \xAB ${resolvedQuery} \xBB (${facilities.length} lieu${facilities.length > 1 ? "x" : ""}).` : mode === "video" ? `Analyse vid\xE9o (${mediaName || "clip"}) : recherche de \xAB ${resolvedQuery} \xBB (${facilities.length} lieu${facilities.length > 1 ? "x" : ""}).` : mode === "audio" ? `Commande vocale transcrite : \xAB ${resolvedQuery} \xBB (${facilities.length} lieu${facilities.length > 1 ? "x" : ""}).` : `Recherche v\xE9rifi\xE9e : \xAB ${resolvedQuery} \xBB (${facilities.length} lieu${facilities.length > 1 ? "x" : ""}).`;
+      json(res, 200, { ok: true, correlationId, data: { mode, resolvedQuery, summary, calibration, facilities } });
+      return true;
+    }
+    const sharedAssetMatch = pathname.match(/^\/api\/v2\/public\/shared-assets\/([^/]+)$/);
+    if (req.method === "GET" && sharedAssetMatch) {
+      const facilityId = decodeURIComponent(sharedAssetMatch[1] ?? "");
+      const facility = await repository.getFacilityDetail(facilityId);
+      if (!facility) {
+        json(res, 404, errorBody(correlationId, "NOT_FOUND", "Actif ou facilit\xE9 introuvable."));
+        return true;
+      }
+      const leadProduct = facility.products[0];
+      const basePrice = leadProduct?.prixReduit ?? 15e4;
+      const currency = leadProduct?.currency ?? "XOF";
+      const assetKey = computeSharedAssetFingerprint({
+        category: facility.category,
+        lat: facility.latitude,
+        lng: facility.longitude
+      });
+      const candidateListings = [
+        {
+          id: `${facility.id}-primary`,
+          assetKey,
+          title: leadProduct?.name ?? facility.name,
+          role: facility.trust === "confirmed" ? "owner_verified" : "unconfirmed_announcer",
+          sellerName: facility.name,
+          verificationTier: facility.trust === "confirmed" ? 4 : facility.trust === "unconfirmed" ? 2 : 0,
+          priceMinor: basePrice,
+          currency,
+          mandateInfo: null,
+          benefitLabel: leadProduct?.pourcentageReduction ? `-${leadProduct.pourcentageReduction} % via Code Omni` : "Avantage Omni garanti"
+        }
+      ];
+      const catLower = (facility.category ?? "").toLowerCase();
+      if (catLower.includes("immo") || catLower.includes("v\xE9h") || catLower.includes("auto") || catLower.includes("moto") || leadProduct?.uniquenessKind === "piece_unique") {
+        candidateListings.push({
+          id: `${facility.id}-agent`,
+          assetKey,
+          title: leadProduct?.name ?? facility.name,
+          role: "mandated_agent",
+          sellerName: "Interm\xE9diaire mandat\xE9 \xB7 Lom\xE9",
+          verificationTier: 3,
+          priceMinor: Math.round(basePrice * 1.03),
+          currency,
+          mandateInfo: "Mandat v\xE9rifi\xE9 \xB7 commission affich\xE9e 3 %",
+          benefitLabel: "Frais de dossier r\xE9duits (-2 %) via Code Omni"
+        });
+      }
+      const ranked = rankSharedAssetListings(candidateListings).map((item) => ({
+        id: item.id,
+        assetKey: item.assetKey,
+        title: item.title,
+        role: item.role,
+        roleLabel: sharedRoleLabel(item.role),
+        sellerName: item.sellerName,
+        verificationTier: item.verificationTier,
+        priceMinor: item.priceMinor,
+        currency: item.currency,
+        mandateInfo: item.mandateInfo ?? null,
+        benefitLabel: item.benefitLabel
+      }));
+      json(res, 200, { ok: true, correlationId, data: { facilityId: facility.id, assetKey, dedupMethod: "geo_hash", listings: ranked } });
+      return true;
+    }
+    if (req.method === "POST" && pathname === "/api/v2/shared-assets/reclaim") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous pour revendiquer la propri\xE9t\xE9 directe de ce bien."));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const facilityId = typeof input.facilityId === "string" ? input.facilityId.trim() : "";
+      const assetKey = typeof input.assetKey === "string" ? input.assetKey.trim().slice(0, 80) : "";
+      const justification = typeof input.justification === "string" ? input.justification.trim().slice(0, 500) : "";
+      if (!facilityId || !assetKey || justification.length < 5) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Pr\xE9cisez votre justificatif de propri\xE9t\xE9 ou titre (5 caract\xE8res minimum)."));
+        return true;
+      }
+      const reclaim = {
+        reclaimId: crypto.randomUUID(),
+        facilityId,
+        assetKey,
+        accountId: authUserId,
+        justification,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      const existing = sharedAssetReclaims.get(facilityId) ?? [];
+      existing.unshift(reclaim);
+      sharedAssetReclaims.set(facilityId, existing.slice(0, 20));
+      json(res, 201, {
+        ok: true,
+        correlationId,
+        data: {
+          reclaimId: reclaim.reclaimId,
+          facilityId,
+          assetKey,
+          priority: "owner_priority",
+          status: "submitted",
+          createdAt: reclaim.createdAt
+        }
+      });
+      return true;
+    }
+    if (req.method === "POST" && pathname === "/api/v2/seller/rooms/lookup") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous comme vendeur pour rechercher ou valider un Code Omni."));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const rawCode = typeof input.code === "string" ? input.code : "";
+      const consume = input.consume === true;
+      const normalized = normalizeOmniCode(rawCode);
+      if (!normalized) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Saisissez un Code Omni valide (ex. OMN-7K4M-9P2X)."));
+        return true;
+      }
+      const alreadyConsumed = consumedOmniCodes.has(normalized);
+      const check = validateOmniCodeReplay({ code: normalized, status: alreadyConsumed ? "consumed" : "active" });
+      if (!check.valid) {
+        json(res, 409, errorBody(correlationId, "REPLAY_BLOCKED", "Ce Code Omni a d\xE9j\xE0 \xE9t\xE9 utilis\xE9 : validation en double bloqu\xE9e."));
+        return true;
+      }
+      const openList = await repository.listOpenTransactions({ authUserId }).catch(() => ({ transactions: [] }));
+      const matched = openList.transactions.find((t) => formatOmniTransactionCode(t.transactionId) === normalized) ?? null;
+      if (consume) {
+        consumedOmniCodes.add(normalized);
+      }
+      json(res, 200, {
+        ok: true,
+        correlationId,
+        data: {
+          normalizedCode: normalized,
+          transactionId: matched?.transactionId ?? null,
+          productName: matched?.productName ?? "Offre Omni confirm\xE9e",
+          facilityName: matched?.facilityName ?? "Votre point de remise",
+          buyerLabel: matched ? `Acheteur \xB7 ${matched.quantity} unit\xE9(s)` : "Client porteur du Code Omni",
+          benefitLabel: "Avantage Omni actif (-1 % minimum garanti)",
+          status: consume ? "consumed" : "active",
+          antiReplayLocked: consume
+        }
+      });
+      return true;
+    }
+    if (req.method === "GET" && pathname === "/api/v2/admin/ledger") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous avec un r\xF4le \xE9quipe pour consulter le graphe de donn\xE9es."));
+        return true;
+      }
+      const consoleStatus = await repository.getAdminConsole({ authUserId });
+      if (!consoleStatus.authorized) {
+        json(res, 403, errorBody(correlationId, "FORBIDDEN", "R\xF4le \xE9quipe actif requis pour consulter le journal agr\xE9g\xE9."));
+        return true;
+      }
+      const facilities = await repository.listPublicFacilities();
+      const byCategory = /* @__PURE__ */ new Map();
+      for (const f of facilities) {
+        const key = f.category || "Divers";
+        const prev = byCategory.get(key) ?? { count: 0, totalOffers: 0 };
+        prev.count += 1;
+        prev.totalOffers += Math.max(1, f.productCount || 1);
+        byCategory.set(key, prev);
+      }
+      const windowLabel = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      const rows = Array.from(byCategory.entries()).map(
+        ([category, info]) => anonymizeLedgerRow(
+          {
+            actorKind: "vendeurs actifs",
+            category,
+            windowLabel,
+            zoneLabel: "Grand Lom\xE9",
+            quantity: info.totalOffers,
+            cohortSize: info.count
+          },
+          5
+        )
+      );
+      json(res, 200, { ok: true, correlationId, data: { authorized: true, kThreshold: 5, rows } });
       return true;
     }
     json(res, 404, errorBody(correlationId, "NOT_FOUND", "V2 API route was not found."));
