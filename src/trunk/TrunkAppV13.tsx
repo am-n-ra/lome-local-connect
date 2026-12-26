@@ -85,12 +85,12 @@ import { OMNI_BASE_CURRENCY, OMNI_PLAN_PRICES_USD_MINOR, WALLET_RECHARGE_PRESETS
 import { resolveUserCurrency, formatMoney, type ResolvedCurrency } from '../domain/currency';
 import { planPriceLabel, localPlanPriceLabel, annualSellerProPriceLabel } from '../domain/plan-labels';
 import { normalizeTogoPhone, phoneDeclarationLabel, whatsappDeclareLink } from '../domain/phone';
-import { shouldRenderAdSlot } from '../domain/ads';
+import { shouldRenderAdSlot } from '../domain/local-boost';
 import { calibrateBulkCredits, evaluateInstantAvailabilityVerdict, HOLIDAY_SEARCH_PRESETS } from '../domain/omni-core-rules';
 import { isNativeApp } from '../platform/capacitor-bridge';
 import { OmniLogo } from './OmniLogo';
 import { FestiveOmniLogo, SheetSnowStrip } from './FestiveDecor';
-import { AdSlotCard } from './AdSlotCard';
+import { BoostShowcaseCard } from './BoostShowcaseCard';
 import { FestiveSnowOverlay } from './FestiveSnowOverlay';
 import { RoleGuideBanner } from './RoleGuideBanner';
 import './ui-v13.css';
@@ -3405,7 +3405,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             </div>
           )}
           {shouldRenderAdSlot({ surface: 'results', isProSubscriber: buyerProStatus?.plan === 'pro_active', isOnline }) && (
-            <AdSlotCard creative={null} />
+            <BoostShowcaseCard creative={null} />
           )}
           <div className="btnrow mt-10">
             <button className="btn ghost sm" type="button" disabled={results.length < 2} title={results.length < 2 ? 'Sélectionnez au moins 2 résultats' : undefined} onClick={() => void openCompare()}>Comparer</button>

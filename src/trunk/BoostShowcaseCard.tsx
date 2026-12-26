@@ -1,7 +1,7 @@
 import { ArrowUpRight } from 'lucide-react';
-import { sanitizeAdCreative, type AdCreative } from '../domain/ads';
+import { sanitizeAdCreative, type AdCreative } from '../domain/local-boost';
 
-interface AdSlotCardProps {
+interface BoostShowcaseCardProps {
   creative: AdCreative | null | undefined;
   onOpenFacility?: (facilityId: string) => void;
   compact?: boolean;
@@ -11,31 +11,31 @@ interface AdSlotCardProps {
  * Non-intrusive, clearly labeled native sponsored placement.
  * Renders nothing if no safe creative is active (zero broken boxes or layout shift).
  */
-export function AdSlotCard({ creative, onOpenFacility, compact = false }: AdSlotCardProps) {
+export function BoostShowcaseCard({ creative, onOpenFacility, compact = false }: BoostShowcaseCardProps) {
   const safe = sanitizeAdCreative(creative);
   if (!safe) return null;
 
   const content = (
     <>
-      <div className="ad-slot-meta">
-        <span className="ad-slot-badge">{safe.badgeLabel ?? 'Sponsorisé'}</span>
-        <span className="ad-slot-sponsor">{safe.sponsorName}</span>
+      <div className="boost-slot-meta">
+        <span className="boost-slot-badge">{safe.badgeLabel ?? 'Sponsorisé'}</span>
+        <span className="boost-slot-sponsor">{safe.sponsorName}</span>
       </div>
-      <div className="ad-slot-body">
+      <div className="boost-slot-body">
         {safe.imageUrl && (
           <img
             src={safe.imageUrl}
             alt=""
-            className="ad-slot-thumb"
+            className="boost-slot-thumb"
             loading="lazy"
             decoding="async"
           />
         )}
-        <div className="ad-slot-copy">
+        <div className="boost-slot-copy">
           <b>{safe.headline}</b>
           {safe.subtitle && <small>{safe.subtitle}</small>}
         </div>
-        <span className="ad-slot-cta" aria-hidden="true">
+        <span className="boost-slot-cta" aria-hidden="true">
           <ArrowUpRight size={15} />
         </span>
       </div>
@@ -46,7 +46,7 @@ export function AdSlotCard({ creative, onOpenFacility, compact = false }: AdSlot
     return (
       <button
         type="button"
-        className={`ad-slot-card${compact ? ' compact' : ''}`}
+        className={`boost-slot-card${compact ? ' compact' : ''}`}
         onClick={() => onOpenFacility(safe.facilityId!)}
         aria-label={`Sponsorisé : ${safe.sponsorName} · ${safe.headline}`}
       >
@@ -61,7 +61,7 @@ export function AdSlotCard({ creative, onOpenFacility, compact = false }: AdSlot
         href={safe.targetUrl}
         target="_blank"
         rel="noopener noreferrer sponsored"
-        className={`ad-slot-card${compact ? ' compact' : ''}`}
+        className={`boost-slot-card${compact ? ' compact' : ''}`}
         aria-label={`Sponsorisé : ${safe.sponsorName} · ${safe.headline}`}
       >
         {content}
@@ -70,7 +70,7 @@ export function AdSlotCard({ creative, onOpenFacility, compact = false }: AdSlot
   }
 
   return (
-    <div className={`ad-slot-card${compact ? ' compact' : ''}`} role="complementary" aria-label="Annonce sponsorisée">
+    <div className={`boost-slot-card${compact ? ' compact' : ''}`} role="complementary" aria-label="Annonce sponsorisée">
       {content}
     </div>
   );

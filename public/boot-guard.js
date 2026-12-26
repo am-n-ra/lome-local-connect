@@ -223,8 +223,12 @@
   function tryAutoHealReload(reasonText) {
     var didAutoHeal = false;
     try {
-      didAutoHeal = window.sessionStorage && window.sessionStorage.getItem('omni-boot-heal-v1') === '1';
-    } catch (_err) {}
+      didAutoHeal =
+        (window.sessionStorage && window.sessionStorage.getItem('omni-boot-heal-v1') === '1') ||
+        window.location.search.indexOf('__omni_heal=1') !== -1;
+    } catch (_err) {
+      didAutoHeal = window.location.search.indexOf('__omni_heal=1') !== -1;
+    }
 
     if (!didAutoHeal) {
       try {
@@ -233,6 +237,7 @@
       void clearSwAndShellCaches().finally(function () {
         try {
           var nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('__omni_heal', '1');
           nextUrl.searchParams.set('v', String(Date.now()));
           window.location.replace(nextUrl.toString());
         } catch (_err) {

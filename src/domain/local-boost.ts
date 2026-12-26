@@ -1,15 +1,15 @@
 import { isSafeHttpUrl } from '../platform/capacitor-bridge';
 
 /**
- * In-app ads architecture (provider-agnostic, non-intrusive, honest labeling).
+ * Local visibility boost placements (provider-agnostic, non-intrusive, honest labeling).
  * Supports both:
  *  - Omni First-Party Sponsored Campaigns (local vendors promoted cleanly)
- *  - Future external networks (AdMob / Meta Audience / Web programmatic)
+ *  - Future external networks
  *
  * Hard product rules:
- *  - Never show ads inside trust/checkout flows (auth, transaction room, QR pass, KYC, offline).
- *  - Every ad slot must display a clear "Sponsorisé" label.
- *  - Paid Pro / Enterprise users get ad-free or reduced discovery placements.
+ *  - Never show placements inside trust/checkout flows (auth, transaction room, QR pass, KYC, offline).
+ *  - Every placement must display a clear "Sponsorisé" label.
+ *  - Paid Pro / Enterprise users get distraction-free or reduced discovery placements.
  *  - Zero blocking interstitial popups on core journeys.
  */
 
@@ -126,11 +126,6 @@ function haversineKm(aLat: number, aLng: number, bLat: number, bLng: number): nu
   return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/**
- * Scores active ad creatives against geo/category/price/time signals drawn from
- * validated QR transactions. For Buyer Pro+ `relevant_only`, only strictly
- * relevant matches (score >= 45) are eligible.
- */
 export function rankContextualAds(
   creatives: readonly AdCreative[],
   context: AdTargetingContext,
@@ -176,10 +171,6 @@ export function rankContextualAds(
   return scored.sort((a, b) => b.score - a.score).map((item) => item.creative);
 }
 
-/**
- * Computes native ad insertion indices inside a result feed without ever
- * crowding the first items or placing two ads back-to-back.
- */
 export function adInsertIndices(itemCount: number, interval = AD_MIN_RESULTS_INTERVAL): number[] {
   if (itemCount < interval || interval < 3) return [];
   const indices: number[] = [];

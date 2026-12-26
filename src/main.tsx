@@ -84,6 +84,17 @@ if (rootElement) {
       </StrictMode>,
     );
     window.__omniMounted = true;
+    try {
+      window.sessionStorage?.removeItem('omni-boot-heal-v1');
+      if (window.location.search.includes('__omni_heal=')) {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('__omni_heal');
+        cleanUrl.searchParams.delete('v');
+        window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+      }
+    } catch {
+      // Ignore history/storage cleanup failures.
+    }
   } catch (error) {
     console.error('[omni] failed to mount application', error);
   }
