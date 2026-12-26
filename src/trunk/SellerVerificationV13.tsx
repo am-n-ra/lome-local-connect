@@ -5,6 +5,8 @@ import { getSellerCatalogue, getSellerVerification } from './api';
 import { Skeleton } from './Skeleton';
 import { sellerVerificationBadge, sellerVerificationStep, verificationBadgeLabel, verificationStepLabel } from './verification-status';
 import { VERIFICATION_TIERS } from '../domain/omni-core-rules';
+import { sanitizeExternalUrl } from '../domain/entity-media';
+import { sanitizePlainText } from './i18n';
 import { OmniLogo } from './OmniLogo';
 import type { SellerCatalogueFacility, SellerVerification } from './types';
 
@@ -27,6 +29,33 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
   const [state, setState] = useState<State>({ status: 'loading' });
   const [facilities, setFacilities] = useState<SellerCatalogueFacility[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialFacilityId);
+  const [docKind, setDocKind] = useState<'id_card' | 'business_proof' | 'address_proof'>('id_card');
+  const [proofPhone, setProofPhone] = useState('');
+  const [proofUrl, setProofUrl] = useState('');
+  const [proofNote, setProofNote] = useState('');
+  const [proofError, setProofError] = useState('');
+  const [proofNotice, setProofNotice] = useState('');
+
+  const handlePrepareEvidence = useCallback(() => {
+    setProofError('');
+    setProofNotice('');
+    const cleanPhone = sanitizePlainText(proofPhone, 40);
+    const cleanNote = sanitizePlainText(proofNote, 240);
+    if (!cleanPhone && !proofUrl.trim() && cleanNote.length < 5) {
+      setProofError('Renseignez un téléphone de contact, un lien sécurisé https:// ou une note pour l’équipe.');
+      return;
+    }
+    if (proofUrl.trim()) {
+      const safe = sanitizeExternalUrl(proofUrl);
+      if (!safe) {
+        setProofError('Le lien du justificatif doit commencer par https:// et rester valide.');
+        return;
+      }
+    }
+    setProofNotice('Dossier prêt pour la revue équipe. Vos offres restent en brouillon tant que la vérification n’est pas validée par un administrateur ou opérateur.');
+    setProofUrl('');
+    setProofNote('');
+  }, [proofNote, proofPhone, proofUrl]);
 
   const load = useCallback(async (targetFacilityId?: string | null) => {
     setState({ status: 'loading' });
@@ -60,8 +89,8 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
       <div className="editorial-banner mt-8">
         <div>
           <span className="gold-pill-badge">Échelle 0 à 4</span>
-          <h3>Confiance gagnée par les ventes tracées</h3>
-          <p>Chaque code Omni validé en caisse rapproche votre entité du palier Vérifié puis Fiable, visible sur la carte des Fêtes.</p>
+          <h3>Brouillons libres, visibilité après vérification</h3>
+          <p>Créez vos offres en brouillon dès maintenant. Elles deviennent visibles sur Omni après contrôle de votre identité ou de votre activité par notre équipe (admin / opérateur).</p>
         </div>
       </div>
 
@@ -138,6 +167,61 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
             <p className="tiny muted mt-8">
               Chaque palier est gagné par des preuves réelles et reste réversible en cas de signalements confirmés.
             </p>
+            {badge !== 'confirmed' && (
+              <div className="cardbox mt-10">
+                <div className="eyebrow">Pièces &amp; vérification d’identité</div>
+                <p className="tiny muted mt-4">
+                  Pour passer en revue équipe et débloquer la visibilité publique, préparez votre téléphone et votre justificatif (pièce officielle ou preuve d’activité).
+                </p>
+                {proofError && <p className="sheet-alert mt-6" role="alert">{proofError}</p>}
+                {proofNotice && <p className="sheet-notice mt-6" role="status">{proofNotice}</p>}
+                <div className="form-stack mt-8">
+                  <div className="seg-buttons-tight">
+                    {([
+                      ['id_card', 'Pièce ID'],
+                      ['business_proof', 'Activité'],
+                      ['address_proof', 'Adresse'],
+                    ] as const).map(([kind, label]) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        className={docKind === kind ? 'btn sm' : 'btn ghost sm'}
+                        onClick={() => setDocKind(kind)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    className="input input-full"
+                    type="tel"
+                    maxLength={40}
+                    value={proofPhone}
+                    onChange={(e) => setProofPhone(e.target.value)}
+                    placeholder="Téléphone joignable (ex. +228 90 00 00 00)"
+                  />
+                  <input
+                    className="input input-full"
+                    type="url"
+                    maxLength={320}
+                    value={proofUrl}
+                    onChange={(e) => setProofUrl(e.target.value)}
+                    placeholder="Lien sécurisé vers la pièce (https://…)"
+                  />
+                  <textarea
+                    className="input input-full"
+                    rows={2}
+                    maxLength={240}
+                    value={proofNote}
+                    onChange={(e) => setProofNote(e.target.value)}
+                    placeholder="Précision utile pour l’équipe (horaire de contact, registre, branche…)"
+                  />
+                  <button className="btn sm" type="button" onClick={handlePrepareEvidence}>
+                    Préparer mon dossier de vérification
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         );
       })()}

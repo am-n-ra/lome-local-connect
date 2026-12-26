@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppErrorBoundary } from './trunk/AppErrorBoundary';
+import { I18nProvider } from './trunk/i18n';
 import { TrunkAppV13 } from './trunk/TrunkAppV13';
 import './styles.css';
 import './trunk/v3.css';
@@ -20,7 +21,9 @@ window.addEventListener('unhandledrejection', (event) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
-      <TrunkAppV13 />
+      <I18nProvider>
+        <TrunkAppV13 />
+      </I18nProvider>
     </AppErrorBoundary>
   </StrictMode>,
 );

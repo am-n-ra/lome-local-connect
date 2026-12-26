@@ -1214,3 +1214,6 @@ body{background:#ffffff;padding:0}
 .hours-times{display:inline-flex;align-items:center;gap:6px}
 .hours-times input[type="time"]{border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-size:12px;background:#fff;color:var(--ink)}
 .mb-6{margin-bottom:6px}
+.mb-8{margin-bottom:8px}
+.welcome-video{width:100%;aspect-ratio:16/9;border-radius:14px;background:#0b0e0d;object-fit:cover;display:block}
+.welcome-slider{width:100%;accent-color:#143d30;cursor:pointer}

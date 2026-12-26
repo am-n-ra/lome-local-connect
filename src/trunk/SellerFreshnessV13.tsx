@@ -3,7 +3,8 @@ import { ArrowLeft, Clock } from 'lucide-react';
 import { getAuthToken } from '../auth';
 import { getSellerCatalogue, setProductAvailability } from './api';
 import { computeOfferFreshness, freshnessLabel, worstFreshness } from './offer-freshness';
-import { INSTANT_MANUAL_REPLY_WINDOW_MIN } from '../domain/omni-core-rules';
+import { AVAILABILITY_SILENCE_WARNING_MIN, INSTANT_MANUAL_REPLY_WINDOW_MIN } from '../domain/omni-core-rules';
+import { localizeApiError } from './api-errors';
 import type { SellerCatalogueFacility, SellerCatalogueProduct } from './types';
 
 /**
@@ -59,24 +60,36 @@ export function SellerFreshnessV13({ onClose, selectedFacilityId: initialFacilit
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
 
   const reconfirm = useCallback(async (product: SellerCatalogueProduct) => {
+    const previousProducts = products;
+    const optimisticExpiry = new Date(Date.now() + windowHours * 60 * 60 * 1000).toISOString();
     setBusyId(product.id);
     setError('');
+    setNotice('');
+    setProducts((curr) => curr.map((item) => (
+      item.id === product.id
+        ? { ...item, availabilityState: 'en_stock', availabilityExpiresAt: optimisticExpiry }
+        : item
+    )));
     try {
       const token = await getAuthToken();
-      if (!token) return;
+      if (!token) {
+        setProducts(previousProducts);
+        setError(localizeApiError({ code: 'AUTH_REQUIRED' }));
+        return;
+      }
       const result = await setProductAvailability({ token, productId: product.id, to: 'en_stock', expiresInHours: windowHours });
       if (result.ok) {
         setNotice(`${product.name} : disponibilité re-confirmée (${windowHours} h).`);
         void load();
-      } else if (result.error?.code === 'FORBIDDEN_OR_PRO_REQUIRED') {
-        setError('Un abonnement Pro est requis pour déclarer une disponibilité.');
       } else {
-        setError(`Refusé : ${result.error?.message ?? 'réessayez.'}`);
+        setProducts(previousProducts);
+        setError(localizeApiError(result.error, { fr: 'Confirmation refusée. Réessayez.', en: 'Confirmation declined. Please try again.' }));
       }
     } catch {
+      setProducts(previousProducts);
       setError('Confirmation interrompue. Réessayez.');
     } finally { setBusyId(null); }
-  }, [load, windowHours]);
+  }, [load, products, windowHours]);
 
   const scopedProducts = facilityFilter ? products.filter((p) => p.facilityId === facilityFilter) : products;
   const published = scopedProducts.filter((p) => p.publicationState === 'published');
@@ -121,12 +134,12 @@ export function SellerFreshnessV13({ onClose, selectedFacilityId: initialFacilit
 
       <div className="avail-honest-box mt-8">
         <div>
-          <strong>Preuve instantanée et relais Pro</strong>
+          <strong>Délai de réponse {AVAILABILITY_SILENCE_WARNING_MIN} min &amp; automatisation Pro</strong>
           <span>
-            Une réponse manuelle reste fiable {INSTANT_MANUAL_REPLY_WINDOW_MIN} min pour la quantité demandée. Le suivi Pro prépare la future réponse automatisée par assistant sans jamais gonfler le stock réel.
+            Sans réponse sous {AVAILABILITY_SILENCE_WARNING_MIN} min, Omni avertit l’acheteur que le lieu semble indisponible avant tout déplacement. Une confirmation manuelle reste fraîche {INSTANT_MANUAL_REPLY_WINDOW_MIN} min ; le plan Pro automatise la fraîcheur selon votre stock alloué et vos horaires.
           </span>
         </div>
-        <span className="ai-ready-pill">Prêt assistant Pro</span>
+        <span className="ai-ready-pill">Auto Pro</span>
       </div>
 
       <div className="cardbox mt-10">

@@ -295,6 +295,96 @@ export interface InstantAvailabilityVerdict {
 /** Max age (minutes) for a manual seller reply to remain valid without live telemetry. */
 export const INSTANT_MANUAL_REPLY_WINDOW_MIN = 15;
 
+/** Silence threshold (minutes) before warning buyers that an open seller seems unavailable. */
+export const AVAILABILITY_SILENCE_WARNING_MIN = 5;
+
+export interface WalkInWarningResult {
+  shouldWarn: boolean;
+  tone: 'ok' | 'warn' | 'gray';
+  label: string;
+  detail: string;
+}
+
+/**
+ * Evaluate whether a buyer planning to walk in without reserving should see a warning.
+ * Handles sellers who forgot to close their shop or haven't answered a check within 5 minutes.
+ */
+export function evaluateWalkInWarning(input: {
+  operationalState?: string | null;
+  pendingReplyMinutes?: number | null;
+  signalAgeMinutes?: number | null;
+  unansweredPings?: number;
+  locale?: 'fr' | 'en';
+}): WalkInWarningResult {
+  const en = input.locale === 'en';
+  if (input.operationalState === 'ferme') {
+    return {
+      shouldWarn: true,
+      tone: 'gray',
+      label: en ? 'Marked closed' : 'Affiché fermé',
+      detail: en
+        ? 'Do not travel before checking when this place reopens.'
+        : 'Évitez de vous déplacer avant la prochaine ouverture indiquée.',
+    };
+  }
+  if (input.operationalState === 'temporairement_indisponible' || input.operationalState === 'pause') {
+    return {
+      shouldWarn: true,
+      tone: 'warn',
+      label: en ? 'Temporarily paused' : 'En pause temporaire',
+      detail: en
+        ? 'The seller paused responses. Confirm availability before heading over.'
+        : 'Le vendeur a mis ses réponses en pause. Confirmez avant de vous déplacer.',
+    };
+  }
+  const waitMin = typeof input.pendingReplyMinutes === 'number' && Number.isFinite(input.pendingReplyMinutes)
+    ? Math.max(0, Math.round(input.pendingReplyMinutes))
+    : null;
+  if (waitMin !== null && waitMin >= AVAILABILITY_SILENCE_WARNING_MIN) {
+    return {
+      shouldWarn: true,
+      tone: 'warn',
+      label: en
+        ? `No reply for ${waitMin} min (seems unavailable)`
+        : `Sans réponse depuis ${waitMin} min (semble indisponible)`,
+      detail: en
+        ? 'This seller did not confirm within 5 min. Please verify before walking in.'
+        : 'Ce vendeur n’a pas répondu sous 5 min : vérifiez avant tout déplacement sans réservation.',
+    };
+  }
+  if (shouldAutoDegradeOnSilence(input.unansweredPings ?? 0)) {
+    return {
+      shouldWarn: true,
+      tone: 'warn',
+      label: en ? 'Unresponsive recently' : 'Réactivité à confirmer',
+      detail: en
+        ? 'Recent checks went unanswered. Confirm availability before travelling.'
+        : 'Des demandes récentes sont restées sans réponse : confirmez avant de vous déplacer.',
+    };
+  }
+  const ageMin = typeof input.signalAgeMinutes === 'number' && Number.isFinite(input.signalAgeMinutes)
+    ? Math.max(0, Math.round(input.signalAgeMinutes))
+    : null;
+  if (ageMin === null || ageMin > INSTANT_MANUAL_REPLY_WINDOW_MIN) {
+    return {
+      shouldWarn: true,
+      tone: 'warn',
+      label: en ? 'Check before walking in' : 'Vérifiez avant de vous déplacer',
+      detail: en
+        ? 'No confirmation in the last 15 min. Send a quick check to avoid an unnecessary trip.'
+        : 'Aucune confirmation dans les 15 dernières minutes : envoyez une vérification rapide avant de vous déplacer.',
+    };
+  }
+  return {
+    shouldWarn: false,
+    tone: 'ok',
+    label: en ? 'Recently confirmed' : 'Confirmé récemment',
+    detail: en
+      ? `Confirmed ${ageMin} min ago.`
+      : `Confirmé il y a ${ageMin} min.`,
+  };
+}
+
 export function evaluateInstantAvailabilityVerdict(input: {
   operationalState?: string | null;
   availabilityState?: string | null;
@@ -303,6 +393,7 @@ export function evaluateInstantAvailabilityVerdict(input: {
   availableStock?: number | null;
   requestedQty?: number;
   unansweredPings?: number;
+  pendingReplyMinutes?: number | null;
   expiresAt?: string | null;
   sellerProActive?: boolean;
   nowMs?: number;
@@ -323,7 +414,7 @@ export function evaluateInstantAvailabilityVerdict(input: {
       signalAgeMinutes: ageMin,
     };
   }
-  if (input.operationalState === 'pause') {
+  if (input.operationalState === 'pause' || input.operationalState === 'temporairement_indisponible') {
     return {
       status: 'unavailable',
       shortLabel: 'En pause',
@@ -339,6 +430,16 @@ export function evaluateInstantAvailabilityVerdict(input: {
       shortLabel: 'Bientôt',
       detail: 'Réapprovisionnement annoncé : indisponible à l’instant.',
       requiresDirectCheck: false,
+      aiAutomationReady,
+      signalAgeMinutes: ageMin,
+    };
+  }
+  if (typeof input.pendingReplyMinutes === 'number' && input.pendingReplyMinutes >= AVAILABILITY_SILENCE_WARNING_MIN) {
+    return {
+      status: 'live_confirm_required',
+      shortLabel: `Semble indispo (${Math.round(input.pendingReplyMinutes)} min)`,
+      detail: `Aucune réponse depuis ${Math.round(input.pendingReplyMinutes)} min (seuil ${AVAILABILITY_SILENCE_WARNING_MIN} min) : évitez de vous déplacer sans confirmation.`,
+      requiresDirectCheck: true,
       aiAutomationReady,
       signalAgeMinutes: ageMin,
     };
@@ -380,9 +481,7 @@ export function evaluateInstantAvailabilityVerdict(input: {
     return {
       status: 'verified_instant',
       shortLabel: `Dispo à l’instant · ×${requestedQty}`,
-      detail: origin === 'pro_ai_assistant'
-        ? `Confirmé automatiquement à l’instant pour ×${requestedQty} via suivi Pro.`
-        : `Stock suivi en direct (${input.availableStock} dispo) pour votre besoin de ×${requestedQty}.`,
+      detail: `Stock suivi en direct (${input.availableStock} dispo) pour votre besoin de ×${requestedQty}.`,
       requiresDirectCheck: false,
       aiAutomationReady,
       signalAgeMinutes: ageMin ?? 0,
@@ -411,7 +510,7 @@ export function evaluateInstantAvailabilityVerdict(input: {
     shortLabel: `Vérifier en direct (×${requestedQty})`,
     detail: ageMin !== null && ageMin > INSTANT_MANUAL_REPLY_WINDOW_MIN
       ? `Dernier signal ${ageText} : insuffisant pour garantir l’article à la seconde près. Lancez une vérification directe pour ×${requestedQty}.`
-      : `Aucune preuve temps réel pour ×${requestedQty} : envoyez une demande directe en un geste.`,
+      : `Aucune preuve temps réel pour ×${requestedQty} : envoyez une demande directe avant de vous déplacer.`,
     requiresDirectCheck: true,
     aiAutomationReady,
     signalAgeMinutes: ageMin,
@@ -431,10 +530,57 @@ export const QR_ROLE_DEFINITIONS = {
   },
 } as const;
 
-export const OMNI_DISCOUNT_MODEL = {
+/** Copy addressed to BUYERS only (never show inside Seller screens). */
+export const OMNI_DISCOUNT_MODEL_BUYER = {
   headline: 'Votre avantage avec votre code Omni',
   summary: 'Passez par votre code de commande pour bloquer votre article et profiter de la remise fixée par le vendeur (dès 1 %, sans plafond, jusqu’au don gratuit à 100 %), en retrait ou en livraison.',
 } as const;
+
+/** Copy addressed to SELLERS only. */
+export const OMNI_DISCOUNT_MODEL_SELLER = {
+  headline: 'Définissez vos remises librement',
+  summary: 'Appliquez une remise de 1 % jusqu’au don gratuit (100 %). Le code de commande bloque votre stock alloué et trace chaque remise ou livraison.',
+} as const;
+
+/** Backward-compatible alias for buyer surfaces. */
+export const OMNI_DISCOUNT_MODEL = OMNI_DISCOUNT_MODEL_BUYER;
+
+/** Omni bridges digital web search and physical map discovery in one index. */
+export const DUAL_INDEX_DEFINITION = {
+  fr: {
+    title: 'Index numérique & géographique',
+    summary: 'Omni relie les offres en ligne (sites, abonnements, services) et les lieux physiques sur la carte. Même une entité digitale peut lier un siège, des points physiques ou une zone de couverture.',
+  },
+  en: {
+    title: 'Digital & physical index',
+    summary: 'Omni indexes both online offers (websites, subscriptions, services) and physical map locations. Digital entities can optionally link a headquarters, branches, or coverage zone.',
+  },
+} as const;
+
+/** Normalize a display name for safe case/accent-insensitive duplicate checks. */
+export function normalizeEntityMatchKey(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export function findExistingEntityNameMatches<T extends { id: string; name: string }>(
+  candidateName: string,
+  existing: readonly T[],
+  limit = 4,
+): T[] {
+  const key = normalizeEntityMatchKey(candidateName);
+  if (key.length < 3) return [];
+  return existing
+    .filter((item) => {
+      const other = normalizeEntityMatchKey(item.name);
+      return other.length >= 3 && (other === key || other.includes(key) || key.includes(other));
+    })
+    .slice(0, limit);
+}
 
 export const HOLIDAY_SEARCH_PRESETS: readonly { label: string; query: string }[] = [
   { label: 'Coffrets Fêtes', query: 'coffret' },

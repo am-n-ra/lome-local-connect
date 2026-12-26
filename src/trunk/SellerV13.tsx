@@ -11,7 +11,8 @@ import { formatMoney, formatUsdSticker, resolveUserCurrency } from '../domain/cu
 import { annualSellerProPriceLabel } from '../domain/plan-labels';
 import { SELLER_BONUS_USD_MINOR } from '../domain/pricing';
 import { CONFIRMED_SALES_THRESHOLD, INDIVIDUAL_CONFIRMED_SALES_THRESHOLD } from '../domain/invariants';
-import { OMNI_DISCOUNT_MODEL, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
+import { AVAILABILITY_SILENCE_WARNING_MIN, DUAL_INDEX_DEFINITION, findExistingEntityNameMatches, OMNI_DISCOUNT_MODEL_SELLER, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
+import { localizeApiError } from './api-errors';
 import { evaluateShopGeofence, type GeofenceEvaluation } from '../domain/geofence';
 import { priceDisplay } from './price-display';
 
@@ -265,12 +266,14 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
     if (offerCondition === 'occasion' && desc.length < 10) { setOfferError("Précisez l'état de cet article d'occasion (10 caractères minimum)."); return; }
     if (offerPosition === 'immaterielle' && offerHandover === 'retrait') { setOfferError("Une offre immatérielle ne peut pas être retirée sur place. Choisissez « Immatériel » ou « Livraison »."); return; }
     const token = await getAuthToken();
-    if (!token) { setOfferError('Connectez-vous pour créer une offre.'); return; }
+    if (!token) { setOfferError(localizeApiError({ code: 'AUTH_REQUIRED' })); return; }
+    const facilityCurrency = sellerFacilities.find((f) => f.id === facilityId)?.currency
+      ?? resolveUserCurrency({ locale: typeof navigator === 'undefined' ? null : navigator.language }).currency;
     setOfferBusy(true);
     try {
       const result = await createSellerProductDraft({
         token, facilityId, name: offerName.trim(), description: desc || null, unit: offerUnit.trim() || 'unit',
-        prixOriginal: price, currency: 'XOF', pourcentageReduction: discount, stockLoueOmni: qty,
+        prixOriginal: price, currency: facilityCurrency, pourcentageReduction: discount, stockLoueOmni: qty,
         idempotencyKey: crypto.randomUUID(),
         positionKind: offerPosition, uniquenessKind: offerUniqueness, handoverKind: offerHandover, priceKind: offerPriceKind, conditionKind: offerCondition,
       });
@@ -287,11 +290,11 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
         setOfferQty('1');
         if (onRefresh) onRefresh(); else void load();
       } else {
-        setOfferError(result.error?.message ?? 'Offre non enregistrée.');
+        setOfferError(localizeApiError(result.error, { fr: 'Offre non enregistrée. Vérifiez les champs.', en: 'Offer not saved. Please check your fields.' }));
       }
-    } catch { setOfferError('Offre non enregistrée.'); }
+    } catch { setOfferError(localizeApiError({ code: 'INTERNAL_RECOVERABLE' })); }
     finally { setOfferBusy(false); }
-  }, [ws.selFacilityId, offerName, offerDescription, offerUnit, offerPrice, offerDiscount, offerQty, offerUnique, offerPosition, offerUniqueness, offerHandover, offerPriceKind, offerCondition, onRefresh, load, onEngagement]);
+  }, [ws.selFacilityId, sellerFacilities, offerName, offerDescription, offerUnit, offerPrice, offerDiscount, offerQty, offerUnique, offerPosition, offerUniqueness, offerHandover, offerPriceKind, offerCondition, onRefresh, load, onEngagement]);
 
   const activeFacility = sellerFacilities.find((f) => f.id === ws.selFacilityId) ?? null;
   const trustRequiredCount = activeFacility?.entityKind === 'individu'
@@ -692,14 +695,41 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
         <div className="form-field">
           <label>Nom</label>
           <input className="input" type="text" value={facilityName} onChange={(e) => setFacilityName(e.target.value)} maxLength={180} placeholder="Ex: Le Fournil d'Or" />
+          {(() => {
+            const nameMatches = findExistingEntityNameMatches(facilityName, publicFacilities, 3);
+            if (nameMatches.length === 0) return null;
+            return (
+              <div className="nested-card mt-6" role="status">
+                <b className="tiny block">Ce nom existe déjà sur Omni</b>
+                <span className="tiny muted block mt-4">
+                  Choisissez l’action adaptée : demander l’accès au gestionnaire de l’organisation, revendiquer le lieu existant, ou confirmer qu’il s’agit d’une entité distincte avec le même nom.
+                </span>
+                <div className="chips mt-6">
+                  {nameMatches.map((match) => (
+                    <button
+                      key={match.id}
+                      type="button"
+                      className="chip"
+                      onClick={() => onClaim ? onClaim(match) : onClaimExisting?.(match.id)}
+                    >
+                      <span className="dot" />Revendiquer / accéder : {match.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
         <div className="form-field">
           <label>Catégorie (optionnel)</label>
           <input className="input" type="text" value={facilityCategory} onChange={(e) => setFacilityCategory(e.target.value)} maxLength={120} placeholder="Ex: Boulangerie & Pâtisserie" />
         </div>
         <div className="form-field">
-          <label>Adresse (optionnel)</label>
-          <input className="input" type="text" value={facilityAddress} onChange={(e) => setFacilityAddress(e.target.value)} maxLength={200} placeholder="Quartier, rue…" />
+          <label>Adresse {ownerKind === 'organisation' ? '(recommandée si activité déclarée)' : '(optionnel)'}</label>
+          <input className="input" type="text" value={facilityAddress} onChange={(e) => setFacilityAddress(e.target.value)} maxLength={200} placeholder="Quartier, rue, ville…" />
+          {ownerKind === 'organisation' && (
+            <span className="tiny muted">Pour une entreprise légalement déclarée, renseigner l’adresse accélère la vérification d’équipe.</span>
+          )}
         </div>
         {facilityType !== 'digital' ? (
           <div className="form-field">
@@ -713,7 +743,14 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
             </div>
           </div>
         ) : (
-          <p className="tiny muted">Un établissement digital n'a pas de point physique : il sera découvert par nom ou catégorie.</p>
+          <div className="nested-card">
+            <b className="tiny block">{DUAL_INDEX_DEFINITION.fr.title}</b>
+            <p className="tiny muted mt-4">{DUAL_INDEX_DEFINITION.fr.summary}</p>
+            <div className="form-row-2 mt-6">
+              <input className="input" type="number" inputMode="decimal" value={facilityLat} onChange={(e) => setFacilityLat(e.target.value)} placeholder="Latitude siège (optionnel)" />
+              <input className="input" type="number" inputMode="decimal" value={facilityLng} onChange={(e) => setFacilityLng(e.target.value)} placeholder="Longitude siège (optionnel)" />
+            </div>
+          </div>
         )}
         {facilityType === 'mobile' && (
           <div className="form-field">
@@ -868,10 +905,51 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
             )}
             {((propsCatalogue ?? catalogue)?.products?.length ?? 0) > 0 && (
               <p className={`tiny mt-6 ${(propsCatalogue ?? catalogue)?.catalogReady ? 'seller-accent-text' : 'seller-warn-text'}`}>
-                {(propsCatalogue ?? catalogue)?.catalogReady ? 'Catalogue prêt · offres visibles en ligne' : 'Catalogue incomplet pour la vente'}
+                {(propsCatalogue ?? catalogue)?.catalogReady ? 'Catalogue prêt · offres visibles après vérification' : 'Catalogue incomplet pour la publication'}
               </p>
             )}
           </div>
+
+          {(() => {
+            const hasOffers = facilityProducts.length > 0;
+            const hasMedia = facilityProducts.some((p) => (p.media?.length ?? 0) > 0);
+            const hasPublished = facilityProducts.some((p) => p.publicationState === 'published');
+            const isVerified = activeFacility?.trustState === 'confirmed' || activeFacility?.trustState === 'certified';
+            if (isVerified && hasPublished) return null;
+            const steps = [
+              { label: 'Entité & branche créées', done: Boolean(activeFacility), action: onCompany },
+              { label: 'Créer un brouillon d’offre', done: hasOffers, action: () => { setSellerTab('catalogue'); setShowOfferForm(true); } },
+              { label: 'Ajouter un visuel & aperçu', done: hasMedia, action: onProducts },
+              { label: 'Publier (visibilité après vérif)', done: hasPublished, action: onProducts },
+              { label: 'Valider l’identité / activité', done: isVerified, action: onVerification },
+            ];
+            return (
+              <div className="cardbox mt-9">
+                <div className="inline-row-between">
+                  <div>
+                    <b className="tiny block">Parcours vendeur · visibilité sur Omni</b>
+                    <span className="tiny muted">Vos brouillons sont sauvegardés tout de suite. Rien n’est visible publiquement tant que votre vérification n’est pas validée.</span>
+                  </div>
+                  <span className="status warn">{steps.filter((s) => s.done).length}/{steps.length}</span>
+                </div>
+                <div className="chips mt-8">
+                  {steps.map((s) => (
+                    <button
+                      key={s.label}
+                      type="button"
+                      className={`chip${s.done ? ' active' : ''}`}
+                      onClick={() => s.action?.()}
+                    >
+                      <span className="dot" />{s.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="tiny muted mt-6">
+                  Délai de réponse conseillé : {AVAILABILITY_SILENCE_WARNING_MIN} min. En cas de silence, Omni avertit les acheteurs avant qu’ils ne se déplacent.
+                </p>
+              </div>
+            );
+          })()}
 
           <div className="cardbox mt-9">
             <div className="inline-row-between">
@@ -996,10 +1074,10 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
         <>
           <div className="editorial-banner holiday">
             <div className="editorial-banner-head">
-              <span className="editorial-banner-title">{OMNI_DISCOUNT_MODEL.headline}</span>
-              <span className="holiday-pill-badge">Spécial Fêtes</span>
+              <span className="editorial-banner-title">{OMNI_DISCOUNT_MODEL_SELLER.headline}</span>
+              <span className="holiday-pill-badge">Espace vendeur</span>
             </div>
-            <p className="tiny muted">{OMNI_DISCOUNT_MODEL.summary}</p>
+            <p className="tiny muted">{OMNI_DISCOUNT_MODEL_SELLER.summary}</p>
           </div>
 
           {ws.selFacilityCatalogue?.name && (
@@ -1163,9 +1241,9 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
               <div className="inline-row-between">
                 <div>
                   <b className="tiny block">Automatisation · disponibilité (Pro)</b>
-                  <span className="tiny muted">Le badge suit votre stock alloué et prépare les futures réponses IA automatisées.</span>
+                  <span className="tiny muted">Le badge suit votre stock alloué, vos horaires et la règle de silence de {AVAILABILITY_SILENCE_WARNING_MIN} min.</span>
                 </div>
-                <span className="ai-ready-pill">Prêt IA</span>
+                <span className="ai-ready-pill">Auto Pro</span>
               </div>
               {!autoEligible ? (
                 <p className="tiny muted mt-6">Réservé aux facilités Pro actives. « Bientôt » reste toujours manuel.</p>

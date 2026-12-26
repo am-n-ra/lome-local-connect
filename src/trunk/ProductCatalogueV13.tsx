@@ -6,7 +6,8 @@ import { priceDisplay } from './price-display';
 import { occasionDetailMissing } from './offer-condition';
 import { handoverIncoherent } from './offer-handover';
 import { isSinglePiece } from './offer-uniqueness';
-import { OMNI_DISCOUNT_MODEL } from '../domain/omni-core-rules';
+import { OMNI_DISCOUNT_MODEL_SELLER } from '../domain/omni-core-rules';
+import { localizeApiError } from './api-errors';
 import { OfferPreviewCard } from './OfferPreviewCard';
 import type {
   OfferConditionKind,
@@ -104,11 +105,19 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement, selec
   useEffect(() => { void load(); }, [load]);
 
   const transition = useCallback(async (product: SellerCatalogueProduct, to: 'published' | 'draft' | 'archived') => {
+    const previousProducts = products;
     setBusyId(product.id);
     setError('');
+    setNotice('');
+    // Optimistic state update for instant feedback, rolled back if server refuses.
+    setProducts((curr) => curr.map((item) => (item.id === product.id ? { ...item, publicationState: to } : item)));
     try {
       const token = await getAuthToken();
-      if (!token) return;
+      if (!token) {
+        setProducts(previousProducts);
+        setError(localizeApiError({ code: 'AUTH_REQUIRED' }));
+        return;
+      }
       const result = await transitionSellerProduct({ token, productId: product.id, to });
       if (result.ok) {
         const label = to === 'published' ? 'publiée' : to === 'draft' ? 'dépubliée (brouillon)' : 'archivée';
@@ -116,10 +125,14 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement, selec
         if (to === 'published') onEngagement?.('seller-offer');
         void load();
       } else {
+        setProducts(previousProducts);
         setError(`${product.name} · ${publicationMessage(result.error?.code ?? '')}`);
       }
+    } catch {
+      setProducts(previousProducts);
+      setError(`${product.name} · ${localizeApiError({ code: 'INTERNAL_RECOVERABLE' })}`);
     } finally { setBusyId(null); }
-  }, [load, onEngagement]);
+  }, [load, onEngagement, products]);
 
   const startEdit = useCallback((product: SellerCatalogueProduct) => {
     setError('');
@@ -232,8 +245,8 @@ export function ProductCatalogueV13({ onClose, onStockEvent, onEngagement, selec
       <div className="editorial-banner holiday mt-8">
         <div>
           <span className="holiday-pill-badge">Brouillon · Aperçu · Publication libre</span>
-          <h3>{OMNI_DISCOUNT_MODEL.headline}</h3>
-          <p>{OMNI_DISCOUNT_MODEL.summary}</p>
+          <h3>{OMNI_DISCOUNT_MODEL_SELLER.headline}</h3>
+          <p>{OMNI_DISCOUNT_MODEL_SELLER.summary}</p>
         </div>
       </div>
       <div className="cat-list">

@@ -10,11 +10,13 @@ vi.mock('./api', async (importOriginal) => {
 });
 
 import { WelcomeV13, WELCOME_SEARCH_EXAMPLES } from './WelcomeV13';
+import { persistLocale } from './i18n';
 
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  persistLocale('fr');
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -189,5 +191,13 @@ describe('WelcomeV13 — parcours immersif après création (moments réels)', (
     expect(closed).toBe(true);
     expect(onChooseRole).not.toHaveBeenCalled();
     expect(onTrySearch).not.toHaveBeenCalled();
+  });
+
+  it('bascule en anglais avec le sélecteur FR/EN et garde le choix lisible', () => {
+    render(base);
+    expect(container.textContent).toContain('Bienvenue, Ama.');
+    click(/^EN$/);
+    expect(container.textContent).toContain('Welcome, Ama.');
+    expect(container.textContent).toContain('step 1 of 5');
   });
 });
