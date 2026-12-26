@@ -183,8 +183,8 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
             {activeVideo === 'full' ? (
               <video
                 key={`full-${videoLang}`}
-                src={videoLang === 'en' ? '/demo/omni-demo-35s-en.mp4' : '/demo/omni-demo-35s.mp4'}
-                poster={videoLang === 'en' ? '/demo/omni-demo-poster-en.jpg' : '/demo/omni-demo-poster.jpg'}
+                src={videoLang === 'en' ? '/demo/omni-demo-35s-en.mp4?v=20261226-ai2' : '/demo/omni-demo-35s.mp4?v=20261226-ai2'}
+                poster={videoLang === 'en' ? '/demo/omni-demo-poster-en.jpg?v=20261226-ai2' : '/demo/omni-demo-poster.jpg?v=20261226-ai2'}
                 controls
                 playsInline
                 preload="metadata"
@@ -192,7 +192,7 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
               >
                 <track
                   kind="captions"
-                  src={videoLang === 'en' ? '/demo/omni-demo-35s.en.vtt' : '/demo/omni-demo-35s.fr.vtt'}
+                  src={videoLang === 'en' ? '/demo/omni-demo-35s.en.vtt?v=20261226-ai2' : '/demo/omni-demo-35s.fr.vtt?v=20261226-ai2'}
                   srcLang={videoLang}
                   label={videoLang === 'en' ? 'English' : 'Français'}
                 />
@@ -200,8 +200,8 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
             ) : (
               <video
                 key={`teaser-${videoLang}`}
-                src={videoLang === 'en' ? '/demo/omni-teaser-15s-en.mp4' : '/demo/omni-teaser-15s.mp4'}
-                poster={videoLang === 'en' ? '/demo/omni-teaser-poster-en.jpg' : '/demo/omni-teaser-poster.jpg'}
+                src={videoLang === 'en' ? '/demo/omni-teaser-15s-en.mp4?v=20261226-ai2' : '/demo/omni-teaser-15s.mp4?v=20261226-ai2'}
+                poster={videoLang === 'en' ? '/demo/omni-teaser-poster-en.jpg?v=20261226-ai2' : '/demo/omni-teaser-poster.jpg?v=20261226-ai2'}
                 controls
                 playsInline
                 preload="metadata"
@@ -209,7 +209,7 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
               >
                 <track
                   kind="captions"
-                  src={videoLang === 'en' ? '/demo/omni-teaser-15s.en.vtt' : '/demo/omni-teaser-15s.fr.vtt'}
+                  src={videoLang === 'en' ? '/demo/omni-teaser-15s.en.vtt?v=20261226-ai2' : '/demo/omni-teaser-15s.fr.vtt?v=20261226-ai2'}
                   srcLang={videoLang}
                   label={videoLang === 'en' ? 'English' : 'Français'}
                 />

@@ -16,6 +16,12 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const ROOT = process.cwd();
+if (!process.argv.includes('--legacy-silent')) {
+  console.error(
+    'Refusing to overwrite AI-voiced 3D videos with the legacy silent script. Run scripts/generate-demo-videos-3d.mjs instead, or pass --legacy-silent explicitly.',
+  );
+  process.exit(1);
+}
 const OUT_DIR = resolve(ROOT, 'public/demo');
 mkdirSync(OUT_DIR, { recursive: true });
 

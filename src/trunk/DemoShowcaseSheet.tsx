@@ -13,6 +13,8 @@ type LocalizedMedia = {
   downloadName: string;
 };
 
+const MEDIA_CACHE_VER = '20261226-ai2';
+
 const VIDEO_TRACKS: Record<DemoTrackId, {
   id: DemoTrackId;
   tabFr: string;
@@ -25,15 +27,15 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
     tabEn: '15s Mini-film',
     media: {
       fr: {
-        src: '/demo/omni-teaser-15s.mp4',
-        poster: '/demo/omni-teaser-poster.jpg',
-        vtt: '/demo/omni-teaser-15s.fr.vtt',
+        src: `/demo/omni-teaser-15s.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-teaser-poster.jpg?v=${MEDIA_CACHE_VER}`,
+        vtt: `/demo/omni-teaser-15s.fr.vtt?v=${MEDIA_CACHE_VER}`,
         downloadName: 'omni-mini-film-15s-fr.mp4',
       },
       en: {
-        src: '/demo/omni-teaser-15s-en.mp4',
-        poster: '/demo/omni-teaser-poster-en.jpg',
-        vtt: '/demo/omni-teaser-15s.en.vtt',
+        src: `/demo/omni-teaser-15s-en.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-teaser-poster-en.jpg?v=${MEDIA_CACHE_VER}`,
+        vtt: `/demo/omni-teaser-15s.en.vtt?v=${MEDIA_CACHE_VER}`,
         downloadName: 'omni-mini-film-15s-en.mp4',
       },
     },
@@ -44,15 +46,15 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
     tabEn: '35s Presentation',
     media: {
       fr: {
-        src: '/demo/omni-demo-35s.mp4',
-        poster: '/demo/omni-demo-poster.jpg',
-        vtt: '/demo/omni-demo-35s.fr.vtt',
+        src: `/demo/omni-demo-35s.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-demo-poster.jpg?v=${MEDIA_CACHE_VER}`,
+        vtt: `/demo/omni-demo-35s.fr.vtt?v=${MEDIA_CACHE_VER}`,
         downloadName: 'omni-presentation-35s-fr.mp4',
       },
       en: {
-        src: '/demo/omni-demo-35s-en.mp4',
-        poster: '/demo/omni-demo-poster-en.jpg',
-        vtt: '/demo/omni-demo-35s.en.vtt',
+        src: `/demo/omni-demo-35s-en.mp4?v=${MEDIA_CACHE_VER}`,
+        poster: `/demo/omni-demo-poster-en.jpg?v=${MEDIA_CACHE_VER}`,
+        vtt: `/demo/omni-demo-35s.en.vtt?v=${MEDIA_CACHE_VER}`,
         downloadName: 'omni-presentation-35s-en.mp4',
       },
     },
