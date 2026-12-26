@@ -27,6 +27,10 @@ interface Props {
   onNotify: (msg: string) => void;
 }
 
+const APK_DOWNLOAD_URL =
+  'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.1/omni-1.0.1.apk';
+const APK_SHA256 = '4F710C3082BC98108BE95C378CA7CF9FEB8591E0C3295587C9DD937B2C195036';
+
 export function DownloadHub({ onNavigate, onNotify }: Props) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
@@ -153,24 +157,35 @@ export function DownloadHub({ onNavigate, onNotify }: Props) {
             </div>
             <h3 className="om-display text-2xl font-semibold text-white">Distribution directe signée</h3>
             <p className="text-sm text-white/75 leading-relaxed">
-              Le socle mobile-first d’Omni 2027 est déjà prêt pour l’empaquetage Android (Capacitor ou TWA). Dès que la
-              clé de signature de production est attachée, le fichier <span className="om-mono">.apk</span> sera
-              téléchargeable directement depuis cette carte avec empreinte de vérification.
+              L’APK Android 1.0.1 est signé avec la clé de production SparkaFrika. Téléchargez-le directement
+              depuis cette carte, vérifiez l’empreinte SHA-256 ci-dessous, puis autorisez l’installation depuis
+              le navigateur sur votre téléphone.
             </p>
             <div className="pt-3 border-t border-white/15 space-y-2 text-xs text-white/70">
               <div className="flex justify-between">
                 <span>Canal</span>
-                <span className="om-mono text-white">Omni 2027.1 · Noël</span>
+                <span className="om-mono text-white">Omni 1.0.1 · Android</span>
               </div>
               <div className="flex justify-between">
-                <span>Permissions prévues</span>
+                <span>Permissions</span>
                 <span className="text-white">Position, Caméra QR</span>
               </div>
               <div className="flex justify-between">
                 <span>Statut du binaire APK</span>
-                <span className="text-[#d4a62a] font-semibold">PWA active · Signature APK à venir</span>
+                <span className="text-white font-semibold">APK signé · v1.0.1 disponible</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="shrink-0">SHA-256</span>
+                <span className="om-mono text-white break-all text-right">{APK_SHA256}</span>
               </div>
             </div>
+            <a
+              href={APK_DOWNLOAD_URL}
+              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 text-sm font-bold text-[#0b0e0d] transition-colors hover:bg-[#d4a62a]"
+            >
+              <Download className="w-5 h-5" aria-hidden="true" />
+              Télécharger l’APK Omni 1.0.1
+            </a>
           </div>
 
           <div className="om-card p-7 space-y-5">
