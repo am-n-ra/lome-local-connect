@@ -4185,42 +4185,89 @@ function createLiveTrunkRepository(sql) {
     },
     /** R-E (S-11) — the entity's public page: identity + digital showcase + branches + published offers. No contact. */
     async getPublicEntity(id) {
-      const rows = await retryDatabase(() => sql`
-        select
-          e.id,
-          e.display_name as name,
-          e.kind,
-          e.trust_state as trust_state,
-          e.archetype,
-          e.bio,
-          e.logo_url,
-          e.cover_url,
-          e.media,
-          e.social_links,
-          e.opening_hours,
-          e.parent_entity_id,
-          coalesce(e.category, f.category) as category,
-          f.address,
-          f.latitude,
-          f.longitude,
-          count(p.id)::int as offer_count,
-          min(p.price_minor)::int as min_price_minor,
-          min(p.currency) as currency
-        from v2_entities e
-        left join lateral (
-          select pf.id, pf.category, pf.address, pf.latitude, pf.longitude
-          from v2_facilities pf
-          where pf.entity_id = e.id
-          order by pf.created_at asc
+      const isMissingColumnError = (err) => {
+        if (!err || typeof err !== "object") return false;
+        const code = err.code;
+        const message = String(err.message ?? "");
+        return code === "42703" || /column .* does not exist/i.test(message);
+      };
+      let rows;
+      try {
+        rows = await retryDatabase(() => sql`
+          select
+            e.id,
+            e.display_name as name,
+            e.kind,
+            e.trust_state as trust_state,
+            e.archetype,
+            e.bio,
+            e.logo_url,
+            e.cover_url,
+            e.media,
+            e.social_links,
+            e.opening_hours,
+            e.parent_entity_id,
+            coalesce(e.category, f.category) as category,
+            f.address,
+            f.latitude,
+            f.longitude,
+            count(p.id)::int as offer_count,
+            min(p.price_minor)::int as min_price_minor,
+            min(p.currency) as currency
+          from v2_entities e
+          left join lateral (
+            select pf.id, pf.category, pf.address, pf.latitude, pf.longitude
+            from v2_facilities pf
+            where pf.entity_id = e.id
+            order by pf.created_at asc
+            limit 1
+          ) f on true
+          left join v2_products p
+            on p.entity_id = e.id and p.publication_state = 'published'
+          where e.id = ${id}::uuid
+            and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
+          group by e.id, e.display_name, e.kind, e.trust_state, e.archetype, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.category, f.category, f.address, f.latitude, f.longitude
           limit 1
-        ) f on true
-        left join v2_products p
-          on p.entity_id = e.id and p.publication_state = 'published'
-        where e.id = ${id}::uuid
-          and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
-        group by e.id, e.display_name, e.kind, e.trust_state, e.archetype, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.category, f.category, f.address, f.latitude, f.longitude
-        limit 1
-      `);
+        `);
+      } catch (err) {
+        if (!isMissingColumnError(err)) throw err;
+        rows = await retryDatabase(() => sql`
+          select
+            e.id,
+            e.display_name as name,
+            e.kind,
+            e.trust_state as trust_state,
+            null::text as archetype,
+            null::text as bio,
+            null::text as logo_url,
+            null::text as cover_url,
+            '[]'::jsonb as media,
+            '{}'::jsonb as social_links,
+            null::jsonb as opening_hours,
+            null::uuid as parent_entity_id,
+            f.category as category,
+            f.address,
+            f.latitude,
+            f.longitude,
+            count(p.id)::int as offer_count,
+            min(p.price_minor)::int as min_price_minor,
+            min(p.currency) as currency
+          from v2_entities e
+          left join lateral (
+            select pf.id, pf.category, pf.address, pf.latitude, pf.longitude
+            from v2_facilities pf
+            where pf.entity_id = e.id
+            order by pf.created_at asc
+            limit 1
+          ) f on true
+          left join v2_products p
+            on p.entity_id = e.id and p.publication_state = 'published'
+          where e.id = ${id}::uuid
+            and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
+          group by e.id, e.display_name, e.kind, e.trust_state, f.category, f.address, f.latitude, f.longitude
+          limit 1
+        `);
+      }
       const row = rows[0];
       if (!row) return null;
       const [offers, branchRows] = await Promise.all([
@@ -4365,50 +4412,105 @@ function createLiveTrunkRepository(sql) {
         limit 1
       `);
       if (!authorizationRows[0]) return { authorized: false, catalogReady: false, facilities: [], products: [], entities: [] };
-      const facilityRows = await retryDatabase(() => sql`
-        select
-          f.id,
-          f.name,
-          coalesce(f.category, 'Autre') as category,
-          f.address,
-          f.operational_state,
-          f.facility_type,
-          f.rayon_km,
-          coalesce(e.trust_state, f.trust_state) as trust_state,
-          f.contact_phone,
-          f.contact_whatsapp,
-          f.accepted_payment_methods,
-          f.position_declared_at,
-          f.entity_id,
-          coalesce(e.kind, 'organisation') as entity_kind,
-          e.display_name as entity_display_name,
-          e.archetype as entity_archetype,
-          e.category as entity_category,
-          e.bio as entity_bio,
-          e.logo_url as entity_logo_url,
-          e.cover_url as entity_cover_url,
-          e.media as entity_media,
-          e.social_links as entity_social_links,
-          e.opening_hours as entity_opening_hours,
-          e.parent_entity_id as entity_parent_entity_id,
-          coalesce(e.qualifying_sales, f.qualifying_sales, 0)::int as qualifying_sales,
-          (coalesce(e.commercial_plan, 'free') = 'pro_active' or coalesce(f.commercial_plan, 'free') = 'pro_active' or exists (
-            select 1 from v2_facility_entitlements fe
-            where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
-              and (fe.facility_id = f.id or (fe.entity_id is not null and fe.entity_id = e.id))
-          )) as availability_pro_eligible,
-          'XOF' as currency,
-          count(p.id)::int as product_count
-        from v2_facilities f
-        left join v2_entities e on e.id = f.entity_id
-        join v2_accounts a on a.id = f.account_id
-        join v2_facility_slots fs on fs.facility_id = f.id and fs.account_id = a.id and fs.status = 'assigned'
-        left join v2_products p on p.facility_id = f.id and p.publication_state <> 'archived'
-        where a.auth_user_id = ${input.authUserId}
-          and a.suspended_at is null
-        group by f.id, e.id
-        order by f.name asc, f.id asc
-      `);
+      const isMissingColumnError = (err) => {
+        if (!err || typeof err !== "object") return false;
+        const code = err.code;
+        const message = String(err.message ?? "");
+        return code === "42703" || /column .* does not exist/i.test(message);
+      };
+      let facilityRows;
+      try {
+        facilityRows = await retryDatabase(() => sql`
+          select
+            f.id,
+            f.name,
+            coalesce(f.category, 'Autre') as category,
+            f.address,
+            f.operational_state,
+            f.facility_type,
+            f.rayon_km,
+            coalesce(e.trust_state, f.trust_state) as trust_state,
+            f.contact_phone,
+            f.contact_whatsapp,
+            f.accepted_payment_methods,
+            f.position_declared_at,
+            f.entity_id,
+            coalesce(e.kind, 'organisation') as entity_kind,
+            e.display_name as entity_display_name,
+            e.archetype as entity_archetype,
+            e.category as entity_category,
+            e.bio as entity_bio,
+            e.logo_url as entity_logo_url,
+            e.cover_url as entity_cover_url,
+            e.media as entity_media,
+            e.social_links as entity_social_links,
+            e.opening_hours as entity_opening_hours,
+            e.parent_entity_id as entity_parent_entity_id,
+            coalesce(e.qualifying_sales, f.qualifying_sales, 0)::int as qualifying_sales,
+            (coalesce(e.commercial_plan, 'free') = 'pro_active' or coalesce(f.commercial_plan, 'free') = 'pro_active' or exists (
+              select 1 from v2_facility_entitlements fe
+              where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
+                and (fe.facility_id = f.id or (fe.entity_id is not null and fe.entity_id = e.id))
+            )) as availability_pro_eligible,
+            'XOF' as currency,
+            count(p.id)::int as product_count
+          from v2_facilities f
+          left join v2_entities e on e.id = f.entity_id
+          join v2_accounts a on a.id = f.account_id
+          join v2_facility_slots fs on fs.facility_id = f.id and fs.account_id = a.id and fs.status = 'assigned'
+          left join v2_products p on p.facility_id = f.id and p.publication_state <> 'archived'
+          where a.auth_user_id = ${input.authUserId}
+            and a.suspended_at is null
+          group by f.id, e.id
+          order by f.name asc, f.id asc
+        `);
+      } catch (err) {
+        if (!isMissingColumnError(err)) throw err;
+        facilityRows = await retryDatabase(() => sql`
+          select
+            f.id,
+            f.name,
+            coalesce(f.category, 'Autre') as category,
+            f.address,
+            f.operational_state,
+            f.facility_type,
+            f.rayon_km,
+            coalesce(e.trust_state, f.trust_state) as trust_state,
+            f.contact_phone,
+            f.contact_whatsapp,
+            f.accepted_payment_methods,
+            f.position_declared_at,
+            f.entity_id,
+            coalesce(e.kind, 'organisation') as entity_kind,
+            e.display_name as entity_display_name,
+            null::text as entity_archetype,
+            null::text as entity_category,
+            null::text as entity_bio,
+            null::text as entity_logo_url,
+            null::text as entity_cover_url,
+            '[]'::jsonb as entity_media,
+            '{}'::jsonb as entity_social_links,
+            null::jsonb as entity_opening_hours,
+            null::uuid as entity_parent_entity_id,
+            coalesce(e.qualifying_sales, f.qualifying_sales, 0)::int as qualifying_sales,
+            (coalesce(e.commercial_plan, 'free') = 'pro_active' or coalesce(f.commercial_plan, 'free') = 'pro_active' or exists (
+              select 1 from v2_facility_entitlements fe
+              where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
+                and (fe.facility_id = f.id or (fe.entity_id is not null and fe.entity_id = e.id))
+            )) as availability_pro_eligible,
+            'XOF' as currency,
+            count(p.id)::int as product_count
+          from v2_facilities f
+          left join v2_entities e on e.id = f.entity_id
+          join v2_accounts a on a.id = f.account_id
+          join v2_facility_slots fs on fs.facility_id = f.id and fs.account_id = a.id and fs.status = 'assigned'
+          left join v2_products p on p.facility_id = f.id and p.publication_state <> 'archived'
+          where a.auth_user_id = ${input.authUserId}
+            and a.suspended_at is null
+          group by f.id, e.id
+          order by f.name asc, f.id asc
+        `);
+      }
       const facilities = facilityRows.map((row) => ({
         id: String(row.id),
         name: String(row.name),
@@ -4630,40 +4732,48 @@ function createLiveTrunkRepository(sql) {
       const cleanSocial = input.socialLinks === void 0 ? void 0 : normalizeSocialLinks(input.socialLinks);
       const cleanHours = input.openingHours === void 0 ? void 0 : normalizeOpeningHours(input.openingHours);
       const cleanParentId = input.parentEntityId === void 0 ? void 0 : typeof input.parentEntityId === "string" && uuidPattern.test(input.parentEntityId) && input.parentEntityId !== input.entityId ? input.parentEntityId : null;
-      const rows = await retryDatabase(() => sql`
-        update v2_entities e
-        set
-          display_name = coalesce(${cleanName}, e.display_name),
-          archetype = ${cleanArchetype === void 0 ? sql`e.archetype` : cleanArchetype},
-          category = ${cleanCategory === void 0 ? sql`e.category` : cleanCategory},
-          bio = ${cleanBio === void 0 ? sql`e.bio` : cleanBio},
-          logo_url = ${cleanLogoUrl === void 0 ? sql`e.logo_url` : cleanLogoUrl},
-          cover_url = ${cleanCoverUrl === void 0 ? sql`e.cover_url` : cleanCoverUrl},
-          media = ${cleanMedia === void 0 ? sql`e.media` : sql`${JSON.stringify(cleanMedia)}::jsonb`},
-          social_links = ${cleanSocial === void 0 ? sql`e.social_links` : sql`${JSON.stringify(cleanSocial)}::jsonb`},
-          opening_hours = ${cleanHours === void 0 ? sql`e.opening_hours` : cleanHours === null ? null : sql`${JSON.stringify(cleanHours)}::jsonb`},
-          parent_entity_id = ${cleanParentId === void 0 ? sql`e.parent_entity_id` : cleanParentId === null ? null : sql`${cleanParentId}::uuid`},
-          updated_at = now()
-        from v2_accounts a
-        where e.id = ${input.entityId}::uuid
-          and a.id = e.account_id
-          and a.auth_user_id = ${input.authUserId}
-          and a.suspended_at is null
-          and (
-            ${cleanParentId ?? null}::uuid is null
-            or exists (
-              select 1 from v2_entities pe
-              where pe.id = ${cleanParentId ?? null}::uuid
-                and pe.account_id = a.id
+      let rows;
+      try {
+        rows = await retryDatabase(() => sql`
+          update v2_entities e
+          set
+            display_name = coalesce(${cleanName}, e.display_name),
+            archetype = ${cleanArchetype === void 0 ? sql`e.archetype` : cleanArchetype},
+            category = ${cleanCategory === void 0 ? sql`e.category` : cleanCategory},
+            bio = ${cleanBio === void 0 ? sql`e.bio` : cleanBio},
+            logo_url = ${cleanLogoUrl === void 0 ? sql`e.logo_url` : cleanLogoUrl},
+            cover_url = ${cleanCoverUrl === void 0 ? sql`e.cover_url` : cleanCoverUrl},
+            media = ${cleanMedia === void 0 ? sql`e.media` : sql`${JSON.stringify(cleanMedia)}::jsonb`},
+            social_links = ${cleanSocial === void 0 ? sql`e.social_links` : sql`${JSON.stringify(cleanSocial)}::jsonb`},
+            opening_hours = ${cleanHours === void 0 ? sql`e.opening_hours` : cleanHours === null ? null : sql`${JSON.stringify(cleanHours)}::jsonb`},
+            parent_entity_id = ${cleanParentId === void 0 ? sql`e.parent_entity_id` : cleanParentId === null ? null : sql`${cleanParentId}::uuid`},
+            updated_at = now()
+          from v2_accounts a
+          where e.id = ${input.entityId}::uuid
+            and a.id = e.account_id
+            and a.auth_user_id = ${input.authUserId}
+            and a.suspended_at is null
+            and (
+              ${cleanParentId ?? null}::uuid is null
+              or exists (
+                select 1 from v2_entities pe
+                where pe.id = ${cleanParentId ?? null}::uuid
+                  and pe.account_id = a.id
+              )
             )
-          )
-        returning e.id, e.display_name, e.kind, e.archetype, e.category, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.trust_state, e.qualifying_sales,
-          (coalesce(e.commercial_plan, 'free') = 'pro_active' or exists (
-            select 1 from v2_facility_entitlements fe
-            where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
-              and fe.entity_id = e.id
-          )) as is_pro
-      `);
+          returning e.id, e.display_name, e.kind, e.archetype, e.category, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.trust_state, e.qualifying_sales,
+            (coalesce(e.commercial_plan, 'free') = 'pro_active' or exists (
+              select 1 from v2_facility_entitlements fe
+              where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
+                and fe.entity_id = e.id
+            )) as is_pro
+        `);
+      } catch (err) {
+        if (err && typeof err === "object" && (err.code === "42703" || /column .* does not exist/i.test(String(err.message ?? "")))) {
+          throw new SellerCataloguePolicyError("SCHEMA_UPGRADE_REQUIRED");
+        }
+        throw err;
+      }
       const row = rows[0];
       if (!row) throw new SellerCataloguePolicyError("FORBIDDEN_OR_NOT_FOUND");
       return {

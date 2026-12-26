@@ -43,6 +43,10 @@ const CODE_MESSAGES: Record<string, ErrorCatalogEntry> = {
     fr: 'Cette action ne respecte pas les règles actuelles de publication ou de vérification.',
     en: 'This action does not meet the current publishing or verification rules.',
   },
+  SCHEMA_UPGRADE_REQUIRED: {
+    fr: 'La mise à jour de base de données pour les fiches vitrine (migration 076) n’est pas encore activée. Vos offres restent accessibles.',
+    en: 'The database update for digital showcase profiles (migration 076) is not enabled yet. Your offers remain accessible.',
+  },
   INTERNAL_RECOVERABLE: {
     fr: 'Service momentanément indisponible. Réessayez dans un instant.',
     en: 'Service temporarily unavailable. Please try again in a moment.',
