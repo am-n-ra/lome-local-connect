@@ -207,7 +207,7 @@ export function WelcomeV13({
               </div>
               <div className="welcome-actions">
                 <button className="btn" type="button" onClick={() => setStep(2)}>
-                  Continuer <ArrowRight size={15} />
+                  {en ? 'Continue' : 'Continuer'} <ArrowRight size={15} />
                 </button>
                 <button className="btn ghost sm" type="button" onClick={() => { setShowVideo(true); setStep(3); }}>
                   <Film size={14} /> {en ? 'Watch 3D presentation' : 'Voir le mini-film 3D'}
@@ -313,14 +313,14 @@ export function WelcomeV13({
 
             <div className="welcome-actions">
               <button className="btn" type="button" onClick={() => setStep(4)}>
-                Continuer <ArrowRight size={15} />
+                {en ? 'Continue' : 'Continuer'} <ArrowRight size={15} />
               </button>
               {onOpenDemo && (
                 <button className="btn ghost sm" type="button" onClick={onOpenDemo}>
                   <Film size={14} /> {en ? 'Open full presentation' : 'Ouvrir la présentation complète'}
                 </button>
               )}
-              <p className="welcome-skip">Vous pouvez passer : la carte reste disponible.</p>
+              <p className="welcome-skip">{en ? 'You can skip anytime: the map stays open.' : 'Vous pouvez passer : la carte reste disponible.'}</p>
             </div>
           </div>
         )}

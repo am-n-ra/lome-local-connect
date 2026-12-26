@@ -1,3 +1,4 @@
+import './polyfills';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppErrorBoundary } from './trunk/AppErrorBoundary';
@@ -8,6 +9,20 @@ import './trunk/v3.css';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
+    if (import.meta.env.DEV) {
+      // Unregister service workers in dev preview so Vite updates never hit stale cached shells.
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+        .catch(() => {});
+      if ('caches' in window) {
+        void caches
+          .keys()
+          .then((keys) => Promise.all(keys.filter((k) => k.startsWith('omni-shell-')).map((k) => caches.delete(k))))
+          .catch(() => {});
+      }
+      return;
+    }
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloadedForSw = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -21,12 +36,6 @@ if ('serviceWorker' in navigator) {
       reloadedForSw = true;
       window.location.reload();
     });
-    if (import.meta.env.DEV && 'caches' in window) {
-      void caches
-        .keys()
-        .then((keys) => Promise.all(keys.filter((k) => k === 'omni-shell-v3').map((k) => caches.delete(k))))
-        .catch(() => {});
-    }
     void navigator.serviceWorker
       .register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => reg.update().catch(() => {}))
