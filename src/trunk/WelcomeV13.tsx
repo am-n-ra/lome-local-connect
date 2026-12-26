@@ -25,6 +25,9 @@ import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
 const OmniThreeScene = lazy(() =>
   import('./OmniThreeScene').then((m) => ({ default: m.OmniThreeScene })),
 );
+const OmniStoryboard3D = lazy(() =>
+  import('./OmniStoryboard3D').then((m) => ({ default: m.OmniStoryboard3D })),
+);
 
 const APK_DOWNLOAD_URL =
   'https://github.com/am-n-ra/lome-local-connect/releases/download/android-1.0.1/omni-1.0.1.apk';
@@ -73,6 +76,7 @@ export function WelcomeV13({
   const [role, setRole] = useState<WelcomeRole | null>(null);
   const [locale, setLocale] = useState<AppLocale>(() => detectInitialLocale());
   const [showVideo, setShowVideo] = useState(false);
+  const [showStoryboard, setShowStoryboard] = useState(false);
   const [simSilent, setSimSilent] = useState(false);
   const [simDiscount, setSimDiscount] = useState(15);
   const [sharing, setSharing] = useState(false);
@@ -146,6 +150,14 @@ export function WelcomeV13({
             </div>
           </div>
           <div className="inline-row-gap">
+            <button
+              type="button"
+              className={showStoryboard ? 'btn sm btn-xs-auto' : 'btn ghost sm btn-xs-auto'}
+              aria-pressed={showStoryboard}
+              onClick={() => setShowStoryboard((s) => !s)}
+            >
+              <Film size={13} /> {en ? '3D Storyboard' : 'Storyboard 3D'}
+            </button>
             <div className="seg-buttons-tight" role="group" aria-label={en ? 'Language' : 'Langue'}>
               <button type="button" className={locale === 'fr' ? 'btn sm btn-xs-auto' : 'btn ghost sm btn-xs-auto'} aria-pressed={locale === 'fr'} onClick={() => switchLocale('fr')}>FR</button>
               <button type="button" className={locale === 'en' ? 'btn sm btn-xs-auto' : 'btn ghost sm btn-xs-auto'} aria-pressed={locale === 'en'} onClick={() => switchLocale('en')}>EN</button>
@@ -154,6 +166,16 @@ export function WelcomeV13({
           </div>
         </div>
 
+        {showStoryboard ? (
+          <div className="welcome-fs-stage">
+            <div className="welcome-step-scroll">
+              <Suspense fallback={<div className="festive-home-loading" role="status">{en ? 'Loading 3D storyboard...' : 'Chargement du storyboard 3D...'}</div>}>
+                <OmniStoryboard3D english={en} />
+              </Suspense>
+            </div>
+          </div>
+        ) : (
+        <>
         <div className="onboard-dots" aria-hidden="true">
           {([1, 2, 3, 4, 5] as const).map((dot) => (
             <span key={dot} className={`onboard-dot${dot === step ? ' active' : dot < step ? ' done' : ''}`} />
@@ -219,6 +241,9 @@ export function WelcomeV13({
                 </button>
                 <button className="btn ghost" type="button" onClick={() => { setShowVideo(true); setStep(3); }}>
                   <Film size={14} /> {en ? 'Watch 3D film' : 'Mini-film 3D'}
+                </button>
+                <button className="btn ghost" type="button" onClick={() => setShowStoryboard(true)}>
+                  <Compass size={14} /> {en ? '3D Storyboard' : 'Storyboard 3D'}
                 </button>
               </div>
               <p className="welcome-skip">{en ? 'You can skip anytime: the map stays open.' : 'Vous pouvez passer : la carte reste disponible.'}</p>
@@ -532,6 +557,8 @@ export function WelcomeV13({
               <p className="welcome-skip">{en ? 'Nothing is forced: everything stays usable without Pro.' : 'Rien n’est imposé : tout reste accessible sans Pro.'}</p>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </section>

@@ -1076,6 +1076,26 @@ body{background:#ffffff;padding:0}
 .v25-review-item{padding:8px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
 .v25-stars-inline{display:inline-flex;gap:2px;color:var(--ink)}
 .v25-intent-grid{display:grid;gap:10px}
+.sb3d-wrap{display:grid;gap:10px;padding-bottom:12px}
+.sb3d-topbar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sb3d-topbar h3{margin:2px 0 0;font-size:17px;line-height:1.2}
+.sb3d-toggles{display:flex;flex-wrap:wrap;gap:6px}
+.sb3d-stage{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#f2f4f3}
+.sb3d-canvas-host{width:100%;aspect-ratio:16/9;background:#f2f4f3}
+.sb3d-canvas-host canvas{display:block;width:100%;height:100%}
+.sb3d-fallback{min-height:200px;display:grid;place-items:center;gap:8px;padding:24px;text-align:center}
+.sb3d-hud-caption{padding:10px 14px;background:rgba(15,15,15,.88);color:#fff;display:grid;gap:3px}
+.sb3d-kicker{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#7ee2be}
+.sb3d-dialogue{margin:0;font-size:12.5px;line-height:1.4;color:#f4f5f4}
+.sb3d-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sb3d-timer{margin-left:auto;margin-right:4px}
+.sb3d-beat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+@media (min-width:680px){.sb3d-beat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.sb3d-beat-card{display:grid;gap:2px;text-align:left;padding:9px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;transition:border-color .16s ease,background .16s ease,color .16s ease}
+.sb3d-beat-card.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.sb3d-beat-card small{font-size:10.5px;opacity:.76}
+.sb3d-beat-num{font-size:10px;font-weight:700;opacity:.72}
+.sb3d-prompt-text{line-height:1.45;word-break:break-word}
 .festive-flake{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,rgba(20,61,48,.18) 0%,rgba(255,255,255,.82) 52%,transparent 100%);box-shadow:0 0 4px rgba(184,134,11,.14);animation:festiveFall linear infinite;will-change:transform,opacity}
 .festive-flake.gold{background:radial-gradient(circle,rgba(184,134,11,.36) 0%,rgba(245,197,66,.22) 58%,transparent 100%)}
 @keyframes festiveFall{0%{transform:translate3d(0,-12px,0);opacity:0}12%{opacity:.82}88%{opacity:.68}100%{transform:translate3d(20px,104vh,0);opacity:0}}
