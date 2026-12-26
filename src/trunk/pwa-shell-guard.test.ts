@@ -28,7 +28,7 @@ describe('Phase C — shell PWA installable et dégradé honnête', () => {
     const shellLine = sw.slice(shellStart, shellEnd);
     expect(shellLine).toContain("'/offline.html'");
     expect(sw).toContain("caches.match('/offline.html')");
-    expect(sw).toContain('omni-shell-v3');
+    expect(sw).toContain('omni-shell-v4');
   });
 
   it('laisse /api/* en réseau seul, sans repli cache', () => {

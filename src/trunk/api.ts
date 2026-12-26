@@ -1,7 +1,7 @@
 import { upload as uploadBlobClient, uploadPresigned as uploadBlobClientPresigned } from '@vercel/blob/client';
 import { raceWithTimeout } from './request-timeout';
 import { localizeApiError } from './api-errors';
-import type { AccountCapabilitiesResult, AdCampaignCreateResult, AdCampaignListResult, AdminAuditListResult, AdminConsoleResult, ApiResult, BulkPack, ClaimByOsmRefInput, ClaimByOsmRefResult, CreateSellerFacilityResult, CreateTeamResult, FacilityOperationalState, FacilityType, MyTeamInvite, RoleManagementAccount, RoleManagementResult, TeamInviteResult, TeamListResult, TeamMemberResult, TeamInviteAcceptResult, FacilityZoneAssignment, AvailabilityResponseStatus, AvailabilityResponsesResult, AvailabilityResult, BuyerAvailabilityRequestList, BuyerCreditSummary, BulkAvailabilityResult, CancelAvailabilityRequestResult, ClaimDraftResult, ClaimEvidenceItem, ClaimSubmitResult, EvidenceKind, PublicEntity, PublicEntityDetail, ExternalPaymentConfirmationResult, ExternalPaymentDeclarationResult, ExternalPaymentMethod, FacilityBonusPersistenceResult, FacilityBonusStatus, FacilityDetail, FacilityRenewalOptInResult, FacilityRenewalResult, FacilityRenewalStatus, NotificationInboxResult, OperatorRunsResult, PublicFacility, PublicFacilityImportResult, PublicStats, RoutingResult, PurchaseIntentResult, QrTokenIssueResult, QrRevocationResult, QrVerificationResult, DemandSignalsResult, OfferReportMotif, OfferReportCreateResult, OfferReportListResult, OfferReportOutcome, OfferReportDecisionResult, AcquisitionObjectiveListResult, AcquisitionObjectiveCreateResult, AcquisitionObjectiveState, FieldVisitSubjectType, FieldVisitCreateResult, FieldVisitListResult, FieldVisitClaimResult, FieldVisitState, VisitReportSubmitResult, OperatorEntitySideResult, ReviewClaimResult, ReviewOutcome, ReviewQueueResult, SearchOptions, SellerAvailabilityQueue, SellerCatalogueResult, SellerFacilityAnalytics, SellerVerification, TransactionRatingResult, TransactionMessagesResult, TransactionState, TransactionTransitionResult, WalletOverviewResult, WalletRechargeResult, FacilityProActivationResult, OfferPositionKind, OfferUniquenessKind, OfferHandoverKind, OfferPriceKind, OfferConditionKind, OfferOwnerKind, SellerSlotStandingResult, FacilitySlotPurchaseResult } from './types';
+import type { AccountCapabilitiesResult, AdCampaignCreateResult, AdCampaignListResult, AdminAuditListResult, AdminConsoleResult, ApiResult, BulkPack, ClaimByOsmRefInput, ClaimByOsmRefResult, CreateSellerFacilityResult, CreateTeamResult, FacilityOperationalState, FacilityType, MyTeamInvite, RoleManagementAccount, RoleManagementResult, TeamInviteResult, TeamListResult, TeamMemberResult, TeamInviteAcceptResult, FacilityZoneAssignment, AvailabilityResponseStatus, AvailabilityResponsesResult, AvailabilityResult, BuyerAvailabilityRequestList, BuyerCreditSummary, BulkAvailabilityResult, CancelAvailabilityRequestResult, ClaimDraftResult, ClaimEvidenceItem, ClaimSubmitResult, EvidenceKind, PublicEntity, PublicEntityDetail, ExternalPaymentConfirmationResult, ExternalPaymentDeclarationResult, ExternalPaymentMethod, FacilityBonusPersistenceResult, FacilityBonusStatus, FacilityDetail, FacilityRenewalOptInResult, FacilityRenewalResult, FacilityRenewalStatus, NotificationInboxResult, OperatorRunsResult, PublicFacility, PublicFacilityImportResult, PublicStats, RoutingResult, PurchaseIntentResult, QrTokenIssueResult, QrRevocationResult, QrVerificationResult, DemandSignalsResult, OfferReportMotif, OfferReportCreateResult, OfferReportListResult, OfferReportOutcome, OfferReportDecisionResult, AcquisitionObjectiveListResult, AcquisitionObjectiveCreateResult, AcquisitionObjectiveState, FieldVisitSubjectType, FieldVisitCreateResult, FieldVisitListResult, FieldVisitClaimResult, FieldVisitState, VisitReportSubmitResult, OperatorEntitySideResult, ReviewClaimResult, ReviewOutcome, ReviewQueueResult, SearchChannel, SearchOptions, SellerAvailabilityQueue, SellerCatalogueResult, SellerFacilityAnalytics, SellerVerification, TransactionRatingResult, TransactionMessagesResult, TransactionState, TransactionTransitionResult, WalletOverviewResult, WalletRechargeResult, FacilityProActivationResult, OfferPositionKind, OfferUniquenessKind, OfferHandoverKind, OfferPriceKind, OfferConditionKind, OfferOwnerKind, SellerSlotStandingResult, FacilitySlotPurchaseResult } from './types';
 
 async function parse<T>(response: Response): Promise<ApiResult<T>> {
   const payload = (await response.json()) as ApiResult<T>;
@@ -183,6 +183,52 @@ export async function getSellerVerification(input: { token: string; facilityId: 
   return parse(response);
 }
 
+export async function getKycEnvironmentStatus(input: { token: string }): Promise<ApiResult<{ externalKyc: { configured: boolean; provider: 'didit' | null; providerLabel: string | null }; privateStorageAvailable: boolean }>> {
+  const response = await fetchWithRecovery('/api/v2/kyc/status', {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${input.token}` },
+  });
+  return parse(response);
+}
+
+export async function createSellerKycDraft(input: { token: string; facilityId: string }): Promise<ApiResult<ClaimDraftResult>> {
+  const response = await fetchWithRecovery(`/api/v2/seller/facilities/${encodeURIComponent(input.facilityId)}/verification-draft`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({}),
+  });
+  return parse<ClaimDraftResult>(response);
+}
+
+export async function submitSellerKycEvidence(input: {
+  token: string;
+  requestId: string;
+  version: number;
+  evidence: ClaimEvidenceItem[];
+  declaredPhone?: string | null;
+  note?: string | null;
+}): Promise<ApiResult<ClaimSubmitResult>> {
+  const response = await fetchWithRecovery(`/api/v2/seller/facilities/${encodeURIComponent(input.requestId)}/verification-submit`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({
+      version: input.version,
+      evidence: input.evidence,
+      declaredPhone: input.declaredPhone ?? null,
+      note: input.note ?? null,
+    }),
+  });
+  return parse<ClaimSubmitResult>(response);
+}
+
+export async function startExternalKycSession(input: { token: string; facilityId: string }): Promise<ApiResult<{ provider: 'didit'; sessionId: string; verificationUrl: string; requestId: string }>> {
+  const response = await fetchWithRecovery(`/api/v2/seller/facilities/${encodeURIComponent(input.facilityId)}/kyc-external`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({}),
+  });
+  return parse(response);
+}
+
 export async function listFacilityAdCampaigns(input: { token: string; facilityId: string }): Promise<ApiResult<AdCampaignListResult>> {
   const response = await fetchWithRecovery(`/api/v2/seller/facilities/${encodeURIComponent(input.facilityId)}/campaigns`, { headers: { Accept: 'application/json', Authorization: `Bearer ${input.token}` } });
   return parse(response);
@@ -247,10 +293,11 @@ export async function correctFacilitySalesCounter(input: { token: string; facili
   return parse(response);
 }
 
-/** R-E (S-11) — level ENTITY: find an offerer by its identity. Public, no account needed. */
-export async function searchPublicEntities(query?: string): Promise<ApiResult<PublicEntity[]>> {
+/** R-E (S-11) — level ENTITY: find an offerer by its identity or digital bio. Public, no account needed. */
+export async function searchPublicEntities(query?: string, channel?: SearchChannel): Promise<ApiResult<PublicEntity[]>> {
   const params = new URLSearchParams();
   if (query?.trim()) params.set('q', query.trim());
+  if (channel && channel !== 'all') params.set('channel', channel);
   const response = await fetchWithRecovery(`/api/v2/public/entities?${params.toString()}`, { headers: { Accept: 'application/json' } });
   return parse(response);
 }
@@ -276,6 +323,7 @@ export async function listPublicFacilities(bounds?: [number, number, number, num
   if (typeof options?.quantiteMin === 'number') params.set('quantite_min', String(options.quantiteMin));
   if (typeof options?.rayonKm === 'number') params.set('rayon_km', String(options.rayonKm));
   if (options?.operationalState) params.set('operational_state', options.operationalState);
+  if (options?.channel && options.channel !== 'all') params.set('channel', options.channel);
   const response = await fetchWithRecovery(`/api/v2/public/facilities?${params.toString()}`, { headers: { Accept: 'application/json' } });
   return parse<PublicFacility[]>(response);
 }
@@ -1293,3 +1341,90 @@ export async function getAdminDataLedger(input: { token: string }): Promise<ApiR
   return parse<import('./types').AdminDataLedgerResult>(response);
 }
 
+export async function fetchPrivateClaimEvidenceBlob(input: {
+  token: string;
+  facilityId: string;
+  requestId: string;
+  index: number;
+}): Promise<{ ok: true; objectUrl: string; contentType: string } | { ok: false; message: string }> {
+  const params = new URLSearchParams({
+    action: 'claim-evidence',
+    requestId: input.requestId,
+    index: String(input.index),
+  });
+  const response = await fetchWithRecovery(`/api/v2/facilities/${encodeURIComponent(input.facilityId)}?${params.toString()}`, {
+    headers: { Authorization: `Bearer ${input.token}` },
+  });
+  if (!response.ok) {
+    return { ok: false, message: 'Justificatif privé indisponible.' };
+  }
+  const contentType = response.headers.get('content-type') || 'application/octet-stream';
+  const blob = await response.blob();
+  return { ok: true, objectUrl: URL.createObjectURL(blob), contentType };
+}
+
+export type VideoOAuthProviderClient = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin';
+
+export type ImportedVideoCandidateClient = {
+  id: string;
+  provider: VideoOAuthProviderClient;
+  kind?: 'video_embed' | 'image';
+  title: string;
+  url: string;
+  thumbnailUrl: string | null;
+  publishedAt: string | null;
+};
+
+export type OAuthAccountProfileClient = {
+  provider: VideoOAuthProviderClient;
+  displayName?: string | null;
+  username?: string | null;
+  profileUrl?: string | null;
+  avatarUrl?: string | null;
+  bio?: string | null;
+};
+
+export type VideoOAuthStatusMap = Record<VideoOAuthProviderClient, { configured: boolean; connected: boolean }>;
+
+export async function getVideoOAuthStatus(): Promise<ApiResult<VideoOAuthStatusMap>> {
+  const response = await fetchWithRecovery('/api/v2/oauth/video/status', {
+    headers: { Accept: 'application/json' },
+  });
+  return parse(response);
+}
+
+export async function getVideoOAuthUrl(input: { token: string; provider: VideoOAuthProviderClient }): Promise<ApiResult<{ url: string; provider: VideoOAuthProviderClient }>> {
+  const response = await fetchWithRecovery(`/api/v2/oauth/video/url?provider=${encodeURIComponent(input.provider)}`, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${input.token}` },
+  });
+  return parse(response);
+}
+
+export async function listOAuthVideos(input: { token: string; provider: VideoOAuthProviderClient }): Promise<ApiResult<{
+  provider: VideoOAuthProviderClient;
+  videos: ImportedVideoCandidateClient[];
+  profile?: OAuthAccountProfileClient | null;
+}>> {
+  const response = await fetchWithRecovery(`/api/v2/oauth/video/list?provider=${encodeURIComponent(input.provider)}`, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${input.token}` },
+  });
+  return parse(response);
+}
+
+export async function logoutVideoOAuth(input: { provider: VideoOAuthProviderClient }): Promise<ApiResult<{ disconnected: true; provider: VideoOAuthProviderClient }>> {
+  const response = await fetchWithRecovery('/api/v2/oauth/video/logout', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: input.provider }),
+  });
+  return parse(response);
+}
+
+export async function importPublicChannelVideos(input: { token: string; url: string }): Promise<ApiResult<{ videos: ImportedVideoCandidateClient[] }>> {
+  const response = await fetchWithRecovery('/api/v2/media/channel-import', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({ url: input.url }),
+  });
+  return parse(response);
+}

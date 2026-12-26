@@ -47,6 +47,18 @@ describe('entity-media — digital identity & safe embed guardrails', () => {
       embedUrl: 'https://www.instagram.com/reel/AbCdEf12345/embed',
     });
 
+    const fb = parseVideoEmbed('https://www.facebook.com/watch/?v=1234567890123');
+    expect(fb).toMatchObject({
+      provider: 'facebook',
+      embedUrl: 'https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D1234567890123&show_text=false',
+    });
+
+    const li = parseVideoEmbed('https://www.linkedin.com/feed/update/urn:li:activity:7123456789012345678/');
+    expect(li).toMatchObject({
+      provider: 'linkedin',
+      embedUrl: 'https://www.linkedin.com/embed/feed/update/urn:li:activity:7123456789012345678',
+    });
+
     expect(parseVideoEmbed('https://evil.example/embed/video')).toBeNull();
     expect(parseVideoEmbed('javascript:alert(1)')).toBeNull();
   });
@@ -68,10 +80,12 @@ describe('entity-media — digital identity & safe embed guardrails', () => {
       website: 'https://monshop.tg',
       instagram: 'http://insecure.example',
       facebook: 'https://facebook.com/monshop',
+      linkedin: 'https://www.linkedin.com/company/monshop',
     });
     expect(links).toEqual({
       website: 'https://monshop.tg/',
       facebook: 'https://facebook.com/monshop',
+      linkedin: 'https://www.linkedin.com/company/monshop',
     });
 
     const base = defaultOpeningHours();

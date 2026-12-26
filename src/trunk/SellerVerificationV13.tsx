@@ -1,80 +1,216 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Camera, CheckCircle2, ExternalLink, FileText, ShieldCheck, Upload } from 'lucide-react';
 import { getAuthToken } from '../auth';
-import { getSellerCatalogue, getSellerVerification } from './api';
+import {
+  createSellerKycDraft,
+  getKycEnvironmentStatus,
+  getSellerCatalogue,
+  getSellerVerification,
+  startExternalKycSession,
+  submitSellerKycEvidence,
+  uploadFacilityEvidence,
+} from './api';
 import { Skeleton } from './Skeleton';
 import { sellerVerificationBadge, sellerVerificationStep, verificationBadgeLabel, verificationStepLabel } from './verification-status';
 import { VERIFICATION_TIERS } from '../domain/omni-core-rules';
-import { sanitizeExternalUrl } from '../domain/entity-media';
 import { sanitizePlainText } from './i18n';
 import { OmniLogo } from './OmniLogo';
-import type { SellerCatalogueFacility, SellerVerification } from './types';
+import type { ClaimDraftResult, ClaimEvidenceItem, EvidenceKind, SellerCatalogueFacility, SellerVerification } from './types';
 
 /**
- * MENU-01 « Vérification » (maquette `seller-verif`) — « État de votre vérification ».
- *
- * Le vendeur voit OÙ EN EST son badge : badge public actuel, étape vraie (visite
- * terrain programmée, revue équipe, preuves en cours), seuil de preuves selon la
- * nature de l'entité (particulier 1 · commerce 3, R-4c), zone/date de visite.
- *
- * LECTURE SEULE (D-OPS-5) : aucun contact acheteur, aucun message, aucune écriture
- * de badge (la décision badge vit dans les files existantes, D-OPS-3). Le vendeur
- * publie déjà (S-31) — la vérification est une couche gagnée, pas une barrière.
+ * MENU-01 « Vérification » — état du badge et dossier visuel vendeur.
+ * Brouillons libres pour créer ses offres ; la visibilité publique suit la
+ * vérification réelle des pièces (photo ID, activité, façade) par l'équipe ou
+ * via le parcours de contrôle express.
  */
 type Props = { onClose: () => void; selectedFacilityId?: string | null };
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'empty' } | { status: 'ready'; data: SellerVerification };
 
+type UploadedKycItem = ClaimEvidenceItem & { fileName: string; kindLabel: string };
+
+const KYC_KIND_LABELS: Record<EvidenceKind, string> = {
+  identity: 'Pièce d’identité',
+  company: 'Preuve d’activité',
+  facility: 'Façade du lieu',
+  location: 'Justificatif adresse',
+  product: 'Visuel produit',
+  service: 'Preuve service',
+};
+
 export function SellerVerificationV13({ onClose, selectedFacilityId: initialFacilityId = null }: Props) {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [facilities, setFacilities] = useState<SellerCatalogueFacility[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialFacilityId);
-  const [docKind, setDocKind] = useState<'id_card' | 'business_proof' | 'address_proof'>('id_card');
+  const [docKind, setDocKind] = useState<'identity' | 'company' | 'location'>('identity');
   const [proofPhone, setProofPhone] = useState('');
-  const [proofUrl, setProofUrl] = useState('');
   const [proofNote, setProofNote] = useState('');
   const [proofError, setProofError] = useState('');
   const [proofNotice, setProofNotice] = useState('');
 
-  const handlePrepareEvidence = useCallback(() => {
-    setProofError('');
-    setProofNotice('');
-    const cleanPhone = sanitizePlainText(proofPhone, 40);
-    const cleanNote = sanitizePlainText(proofNote, 240);
-    if (!cleanPhone && !proofUrl.trim() && cleanNote.length < 5) {
-      setProofError('Renseignez un téléphone de contact, un lien sécurisé https:// ou une note pour l’équipe.');
-      return;
-    }
-    if (proofUrl.trim()) {
-      const safe = sanitizeExternalUrl(proofUrl);
-      if (!safe) {
-        setProofError('Le lien du justificatif doit commencer par https:// et rester valide.');
-        return;
-      }
-    }
-    setProofNotice('Dossier prêt pour la revue équipe. Vos offres restent en brouillon tant que la vérification n’est pas validée par un administrateur ou opérateur.');
-    setProofUrl('');
-    setProofNote('');
-  }, [proofNote, proofPhone, proofUrl]);
+  const [kycDraft, setKycDraft] = useState<ClaimDraftResult | null>(null);
+  const [uploadedItems, setUploadedItems] = useState<UploadedKycItem[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [externalBusy, setExternalBusy] = useState(false);
+  const [kycEnv, setKycEnv] = useState<{ externalConfigured: boolean; providerLabel: string | null; storageAvailable: boolean }>({
+    externalConfigured: false,
+    providerLabel: null,
+    storageAvailable: true,
+  });
 
   const load = useCallback(async (targetFacilityId?: string | null) => {
     setState({ status: 'loading' });
     const token = await getAuthToken();
     if (!token) { setState({ status: 'empty' }); return; }
-    const catalogue = await getSellerCatalogue({ token });
+    const [catalogue, envRes] = await Promise.all([
+      getSellerCatalogue({ token }),
+      getKycEnvironmentStatus({ token }).catch(() => null),
+    ]);
+    if (envRes?.ok && envRes.data) {
+      setKycEnv({
+        externalConfigured: envRes.data.externalKyc.configured,
+        providerLabel: envRes.data.externalKyc.providerLabel,
+        storageAvailable: envRes.data.privateStorageAvailable,
+      });
+    }
     if (!catalogue.ok || !catalogue.data) { setState({ status: 'error', message: 'Votre catalogue ne peut pas être chargé pour le moment.' }); return; }
     setFacilities(catalogue.data.facilities);
     const chosenId = targetFacilityId ?? activeId;
     const facility = (chosenId ? catalogue.data.facilities.find((f) => f.id === chosenId) : null) ?? catalogue.data.facilities[0];
     if (!facility) { setState({ status: 'empty' }); return; }
+    if (facility.id !== activeId) {
+      setKycDraft(null);
+      setUploadedItems([]);
+    }
     setActiveId(facility.id);
     const result = await getSellerVerification({ token, facilityId: facility.id });
     if (!result.ok || !result.data) { setState({ status: 'error', message: result.error?.message ?? 'Votre état de vérification ne peut pas être chargé pour le moment.' }); return; }
     setState({ status: 'ready', data: result.data });
   }, [activeId]);
 
-  useEffect(() => { void load(initialFacilityId); // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    void load(initialFacilityId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFacilityId]);
+
+  const ensureDraft = useCallback(async (token: string, facilityId: string): Promise<ClaimDraftResult | null> => {
+    if (kycDraft && kycDraft.facilityId === facilityId && (kycDraft.state === 'draft' || kycDraft.state === 'needs_more_evidence')) {
+      return kycDraft;
+    }
+    const res = await createSellerKycDraft({ token, facilityId });
+    if (!res.ok || !res.data) {
+      setProofError(res.error?.message ?? 'Impossible d’ouvrir le dossier de vérification.');
+      return null;
+    }
+    setKycDraft(res.data);
+    return res.data;
+  }, [kycDraft]);
+
+  const handleFilePicked = useCallback(async (file: File | null) => {
+    if (!file || !activeId) return;
+    setProofError('');
+    setProofNotice('');
+    if (!kycEnv.storageAvailable) {
+      setProofError('Le dépôt de pièces privées est indisponible dans cet environnement.');
+      return;
+    }
+    setUploading(true);
+    setUploadProgress(5);
+    try {
+      const token = await getAuthToken();
+      if (!token) { setProofError('Reconnectez-vous pour ajouter une pièce.'); return; }
+      const draft = await ensureDraft(token, activeId);
+      if (!draft) return;
+      if (draft.state !== 'draft' && draft.state !== 'needs_more_evidence') {
+        setProofError('Un dossier est déjà en cours de revue par l’équipe.');
+        return;
+      }
+      const item = await uploadFacilityEvidence({
+        requestId: draft.requestId,
+        evidenceKind: docKind,
+        file,
+        token,
+        onProgress: (pct) => setUploadProgress(Math.max(10, Math.round(pct))),
+      });
+      setUploadedItems((prev) => [
+        ...prev,
+        {
+          ...item,
+          fileName: file.name,
+          kindLabel: KYC_KIND_LABELS[docKind],
+        },
+      ]);
+      setProofNotice(`${KYC_KIND_LABELS[docKind]} ajouté de façon confidentielle.`);
+    } catch (err) {
+      setProofError(err instanceof Error ? err.message : 'L’envoi du visuel a échoué. Réessayez avec une image JPEG/PNG/WebP ou un PDF.');
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+    }
+  }, [activeId, docKind, ensureDraft, kycEnv.storageAvailable]);
+
+  const handleSubmitDossier = useCallback(async () => {
+    if (!activeId) return;
+    setProofError('');
+    setProofNotice('');
+    if (uploadedItems.length === 0) {
+      setProofError('Ajoutez au moins une photo de pièce d’identité ou un justificatif avant d’envoyer.');
+      return;
+    }
+    const cleanPhone = sanitizePlainText(proofPhone, 40) || null;
+    const cleanNote = sanitizePlainText(proofNote, 240) || null;
+    setSubmitting(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) { setProofError('Reconnectez-vous pour soumettre votre dossier.'); return; }
+      const draft = await ensureDraft(token, activeId);
+      if (!draft) return;
+      const res = await submitSellerKycEvidence({
+        token,
+        requestId: draft.requestId,
+        version: draft.version,
+        evidence: uploadedItems.map(({ evidenceKind, objectKey, checksum }) => ({ evidenceKind, objectKey, checksum })),
+        declaredPhone: cleanPhone,
+        note: cleanNote,
+      });
+      if (!res.ok || !res.data) {
+        setProofError(res.error?.message ?? 'L’envoi du dossier a échoué.');
+        return;
+      }
+      setUploadedItems([]);
+      setProofNote('');
+      setProofNotice('Dossier visuel transmis à l’équipe. Votre fiche devient visible publiquement dès validation.');
+      await load(activeId);
+    } catch {
+      setProofError('Impossible de transmettre le dossier pour le moment.');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [activeId, ensureDraft, load, proofNote, proofPhone, uploadedItems]);
+
+  const handleStartExternalKyc = useCallback(async () => {
+    if (!activeId) return;
+    setProofError('');
+    setProofNotice('');
+    setExternalBusy(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) { setProofError('Reconnectez-vous pour lancer la vérification express.'); return; }
+      const res = await startExternalKycSession({ token, facilityId: activeId });
+      if (!res.ok || !res.data) {
+        setProofError(res.error?.message ?? 'Vérification express indisponible pour le moment.');
+        return;
+      }
+      window.open(res.data.verificationUrl, '_blank', 'noopener,noreferrer');
+      setProofNotice('Parcours de vérification d’identité ouvert dans un nouvel onglet. Revenez ici une fois terminé.');
+    } catch {
+      setProofError('Impossible d’ouvrir la vérification express.');
+    } finally {
+      setExternalBusy(false);
+    }
+  }, [activeId]);
 
   return (
     <section className="sheet h-mid" data-sheet="verification" role="region" aria-label="Vérification de l’entité">
@@ -90,7 +226,7 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
         <div>
           <span className="gold-pill-badge">Échelle 0 à 4</span>
           <h3>Brouillons libres, visibilité après vérification</h3>
-          <p>Créez vos offres en brouillon dès maintenant. Elles deviennent visibles sur Omni après contrôle de votre identité ou de votre activité par notre équipe (admin / opérateur).</p>
+          <p>Préparez vos offres en brouillon librement. Elles deviennent publiques dès que l’équipe valide votre pièce d’identité ou votre activité.</p>
         </div>
       </div>
 
@@ -120,7 +256,7 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
       )}
 
       {state.status === 'empty' && (
-        <p className="sub mt-8">Vous publiez déjà. Créez ou revendiquez un lieu pour suivre l’état de sa vérification.</p>
+        <p className="sub mt-8">Créez ou revendiquez une entité pour suivre l’état de sa vérification.</p>
       )}
 
       {state.status === 'ready' && (() => {
@@ -135,6 +271,7 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
           : badge === 'unconfirmed'
             ? (data.requestState ? 2 : 1)
             : 0;
+        const inReviewAlready = data.requestState === 'submitted' || data.requestState === 'admin_review';
         return (
           <>
             <div className="cardbox mt-10">
@@ -169,18 +306,41 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
             </p>
             {badge !== 'confirmed' && (
               <div className="cardbox mt-10">
-                <div className="eyebrow">Pièces &amp; vérification d’identité</div>
+                <div className="eyebrow">Justificatifs visuels &amp; identité</div>
                 <p className="tiny muted mt-4">
-                  Pour passer en revue équipe et débloquer la visibilité publique, préparez votre téléphone et votre justificatif (pièce officielle ou preuve d’activité).
+                  Ajoutez la photo de votre pièce officielle (CNI, passeport) ou de votre point d’activité. Vos documents restent strictement privés.
                 </p>
                 {proofError && <p className="sheet-alert mt-6" role="alert">{proofError}</p>}
                 {proofNotice && <p className="sheet-notice mt-6" role="status">{proofNotice}</p>}
+                {inReviewAlready && uploadedItems.length === 0 && (
+                  <p className="sheet-notice mt-6" role="status">
+                    Dossier déjà envoyé à l’équipe de vérification. Vous recevrez une notification dès validation.
+                  </p>
+                )}
+
+                {kycEnv.externalConfigured && (
+                  <div className="kyc-express-box mt-8">
+                    <div>
+                      <b className="tiny block">Vérification d’identité express</b>
+                      <span className="tiny muted">Contrôle automatique gratuit par caméra (pièce + selfie) en 60 s.</span>
+                    </div>
+                    <button
+                      className="btn ghost sm btn-auto"
+                      type="button"
+                      disabled={externalBusy}
+                      onClick={() => void handleStartExternalKyc()}
+                    >
+                      <ExternalLink size={13} /> {externalBusy ? 'Ouverture…' : 'Lancer express'}
+                    </button>
+                  </div>
+                )}
+
                 <div className="form-stack mt-8">
-                  <div className="seg-buttons-tight">
+                  <div className="seg-buttons-tight" role="group" aria-label="Type de justificatif">
                     {([
-                      ['id_card', 'Pièce ID'],
-                      ['business_proof', 'Activité'],
-                      ['address_proof', 'Adresse'],
+                      ['identity', 'Pièce ID'],
+                      ['company', 'Activité'],
+                      ['location', 'Façade / Adresse'],
                     ] as const).map(([kind, label]) => (
                       <button
                         key={kind}
@@ -192,6 +352,49 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
                       </button>
                     ))}
                   </div>
+
+                  <div className="inline-row-gap">
+                    <label className="btn ghost sm flex-1-fld">
+                      <Camera size={14} /> {uploading ? `Envoi ${uploadProgress}%…` : 'Prendre une photo'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        capture="environment"
+                        hidden
+                        disabled={uploading || inReviewAlready || !kycEnv.storageAvailable}
+                        onChange={(e) => { const f = e.currentTarget.files?.[0] ?? null; e.currentTarget.value = ''; void handleFilePicked(f); }}
+                      />
+                    </label>
+                    <label className="btn ghost sm flex-1-fld">
+                      <Upload size={14} /> {uploading ? '…' : 'Photo / PDF'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        hidden
+                        disabled={uploading || inReviewAlready || !kycEnv.storageAvailable}
+                        onChange={(e) => { const f = e.currentTarget.files?.[0] ?? null; e.currentTarget.value = ''; void handleFilePicked(f); }}
+                      />
+                    </label>
+                  </div>
+
+                  {!kycEnv.storageAvailable && (
+                    <p className="tiny muted">Stockage privé de documents non activé ici : utilisez le contrôle express s’il est actif ou contactez l’équipe.</p>
+                  )}
+
+                  {uploadedItems.length > 0 && (
+                    <div className="kyc-uploaded-list">
+                      {uploadedItems.map((item, idx) => (
+                        <div className="kv" key={`${item.objectKey}-${idx}`}>
+                          <span className="tiny inline-row-gap">
+                            <FileText size={13} />
+                            <b>{item.kindLabel}</b> · {item.fileName}
+                          </span>
+                          <CheckCircle2 size={14} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   <input
                     className="input input-full"
                     type="tel"
@@ -200,24 +403,21 @@ export function SellerVerificationV13({ onClose, selectedFacilityId: initialFaci
                     onChange={(e) => setProofPhone(e.target.value)}
                     placeholder="Téléphone joignable (ex. +228 90 00 00 00)"
                   />
-                  <input
-                    className="input input-full"
-                    type="url"
-                    maxLength={320}
-                    value={proofUrl}
-                    onChange={(e) => setProofUrl(e.target.value)}
-                    placeholder="Lien sécurisé vers la pièce (https://…)"
-                  />
                   <textarea
                     className="input input-full"
                     rows={2}
                     maxLength={240}
                     value={proofNote}
                     onChange={(e) => setProofNote(e.target.value)}
-                    placeholder="Précision utile pour l’équipe (horaire de contact, registre, branche…)"
+                    placeholder="Précision utile pour l’équipe (horaire d’appel, registre, point exact…)"
                   />
-                  <button className="btn sm" type="button" onClick={handlePrepareEvidence}>
-                    Préparer mon dossier de vérification
+                  <button
+                    className="btn sm"
+                    type="button"
+                    disabled={submitting || uploading || uploadedItems.length === 0 || inReviewAlready}
+                    onClick={() => void handleSubmitDossier()}
+                  >
+                    {submitting ? 'Transmission…' : `Envoyer à la revue équipe (${uploadedItems.length})`}
                   </button>
                 </div>
               </div>

@@ -189,7 +189,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
         <div className="welcome-body">
           <p className="welcome-lead">
             {en
-              ? 'Every account is a Buyer by default. You can optionally activate Seller tools anytime on the same account.'
+              ? 'Every account browses by default. You can optionally activate merchant tools anytime on the same account.'
               : 'Tout compte est acheteur par défaut. Vous pouvez activer l’espace vendeur quand vous voulez, sans créer un second compte.'}
           </p>
           <div className="welcome-role-grid">
@@ -246,7 +246,7 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
                   onClick={() => setSimSilent((s) => !s)}
                 >
                   <span className="dot" />
-                  {simSilent ? (en ? 'Seller silent 6 min' : 'Silence 6 min') : (en ? 'Seller active' : 'Vendeur actif')}
+                  {simSilent ? (en ? 'Merchant silent 6 min' : 'Silence 6 min') : (en ? 'Merchant active' : 'Vendeur actif')}
                 </button>
               </div>
               <p className="tiny muted mt-4" role="status">
@@ -322,9 +322,9 @@ export function WelcomeV13({ firstName, onChooseRole, onTrySearch, onOpenPlans, 
             <div className="mt-8">
               <div className="inline-row-between">
                 <label htmlFor="welcome-discount-slider" className="tiny">
-                  {en ? 'Discount' : 'Remise'} : <b>{simDiscount === 100 ? (en ? 'Free donation (100%)' : 'Don gratuit (100 %)') : `−${simDiscount} %`}</b>
+                  {en ? 'Discount' : 'Remise'} : <b>{simDiscount === 100 ? (en ? 'Zero-cost gift (100%)' : 'Don gratuit (100 %)') : `−${simDiscount} %`}</b>
                 </label>
-                <b className="tabular">{simPriceNet === 0 ? (en ? 'Free' : 'Gratuit') : `${simPriceNet.toLocaleString('fr-FR')} F`}</b>
+                <b className="tabular">{simPriceNet === 0 ? 'Gratuit' : `${simPriceNet.toLocaleString('fr-FR')} F`}</b>
               </div>
               <input
                 id="welcome-discount-slider"

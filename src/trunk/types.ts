@@ -2,8 +2,12 @@ import type { ExistenceLevel, OfferExistence, OfferIntegrity, OfferReputation } 
 
 export type PublicTrust = 'unclaimed' | 'unconfirmed' | 'confirmed';
 
+export type SearchChannel = 'all' | 'physical' | 'digital' | 'service';
+
 export interface SearchOptions {
   category: string;
+  /** Unified index channel filter: all, physical places, online/digital sites, or services. */
+  channel?: SearchChannel;
   /** Search constraint: maximum reduced price in minor units (budget_max). */
   budgetMaxMinor?: number | null;
   /**
@@ -66,6 +70,10 @@ export interface PublicFacility {
   facilityType?: FacilityType | null;
   /** S4 — rayon d'action d'un lieu `mobile` (km). Nul ailleurs. */
   rayonKm?: number | null;
+  /** Lien site web public de l'entité (pour index numérique + physique). */
+  websiteUrl?: string | null;
+  /** Résumé court d'entité pour pertinence/aperçu recherche. */
+  entityBio?: string | null;
 }
 
 /** R-E (S-11) — the OFFERER, as seen publicly. Never carries contact (E-2). */
@@ -98,6 +106,8 @@ export interface PublicEntity {
   bio?: string | null;
   logoUrl?: string | null;
   coverUrl?: string | null;
+  socialLinks?: import('../domain/entity-media').SocialLinks;
+  facilityType?: FacilityType | null;
 }
 
 export interface PublicEntityDetail extends PublicEntity {
@@ -760,6 +770,10 @@ export interface ReviewQueueItem {
   evidenceCount: number;
   evidenceKinds: string[];
   zone?: string | null;
+  isSellerKyc?: boolean;
+  submittedPhone?: string | null;
+  submittedNote?: string | null;
+  evidenceItems?: Array<{ index: number; evidenceKind: string }>;
 }
 
 export type FacilityOperationalState = 'ouvert' | 'ferme' | 'temporairement_indisponible';

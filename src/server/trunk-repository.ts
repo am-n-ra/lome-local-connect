@@ -101,6 +101,14 @@ const toEntity = (row: Record<string, unknown>): PublicEntity => ({
   ...(row.bio !== undefined ? { bio: row.bio === null ? null : String(row.bio) } : {}),
   ...(row.logo_url !== undefined ? { logoUrl: sanitizeExternalUrl(row.logo_url) } : {}),
   ...(row.cover_url !== undefined ? { coverUrl: sanitizeExternalUrl(row.cover_url) } : {}),
+  ...(row.social_links !== undefined ? { socialLinks: normalizeSocialLinks(row.social_links) } : {}),
+  ...(row.facility_type !== undefined
+    ? {
+        facilityType: row.facility_type === 'fixe' || row.facility_type === 'mobile' || row.facility_type === 'digital'
+          ? (String(row.facility_type) as NonNullable<PublicFacility['facilityType']>)
+          : null,
+      }
+    : {}),
 });
 
 const toFacility = (row: Record<string, unknown>): PublicFacility => ({
@@ -150,6 +158,8 @@ const toFacility = (row: Record<string, unknown>): PublicFacility => ({
         ? String(row.facility_type) as NonNullable<PublicFacility['facilityType']>
         : null),
   rayonKm: row.rayon_km === null || row.rayon_km === undefined ? null : Number(row.rayon_km),
+  ...(row.website_url !== undefined ? { websiteUrl: sanitizeExternalUrl(row.website_url) } : {}),
+  ...(row.entity_bio !== undefined ? { entityBio: row.entity_bio === null ? null : String(row.entity_bio) } : {}),
 });
 
 const retryDatabase = async <T>(operation: () => Promise<T>): Promise<T> => {
@@ -493,6 +503,11 @@ export interface ReviewQueueItem {
   submittedAt: string | null;
   evidenceCount: number;
   evidenceKinds: string[];
+  zone?: string | null;
+  isSellerKyc?: boolean;
+  submittedPhone?: string | null;
+  submittedNote?: string | null;
+  evidenceItems?: Array<{ index: number; evidenceKind: string }>;
 }
 
 export interface ReviewClaimResult {
@@ -500,7 +515,7 @@ export interface ReviewClaimResult {
   facilityId: string;
   outcome: ReviewOutcome;
   state: ReviewOutcome;
-  facilityTrust: 'unconfirmed' | 'rejected' | 'verification_draft';
+  facilityTrust: 'unconfirmed' | 'confirmed' | 'rejected' | 'verification_draft';
   version: number;
 }
 export interface AccountContextResult {
@@ -2058,7 +2073,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         where vr.id = ${input.requestId}::uuid
           and a.auth_user_id = ${input.authUserId}
           and a.suspended_at is null
-          and f.account_id is null
+          and (f.account_id is null or f.account_id = a.id)
           and vr.state in ('draft', 'needs_more_evidence')
         limit 1
       `);
@@ -2436,6 +2451,161 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       return { requestId: String(row.request_id), facilityId: String(row.facility_id), state: 'submitted', facilityTrust: 'verification_submitted', version: Number(row.version), evidenceCount: Number(row.evidence_count), created: true };
     },
 
+    async ensureSellerKycDraft(input: { authUserId: string; facilityId: string }): Promise<ClaimDraftResult> {
+      const rows = await retryDatabase(() => sql`
+        with owner as (
+          select a.id
+          from v2_accounts a
+          where a.auth_user_id = ${input.authUserId}
+            and a.suspended_at is null
+          limit 1
+        ), owned_facility as (
+          select f.id, o.id as account_id
+          from v2_facilities f
+          join owner o on o.id = f.account_id
+          where f.id = ${input.facilityId}::uuid
+          limit 1
+        ), existing as (
+          select vr.id, vr.facility_id, vr.state, vr.version, false as created
+          from v2_verification_requests vr
+          join owned_facility ofac on ofac.id = vr.facility_id and ofac.account_id = vr.claimant_account_id
+          where vr.state in ('draft', 'needs_more_evidence', 'submitted', 'admin_review')
+          order by case vr.state when 'draft' then 0 when 'needs_more_evidence' then 1 when 'admin_review' then 2 else 3 end,
+            vr.created_at desc
+          limit 1
+        ), inserted as (
+          insert into v2_verification_requests (facility_id, claimant_account_id, state, version)
+          select ofac.id, ofac.account_id, 'draft', 1
+          from owned_facility ofac
+          where not exists (select 1 from existing)
+          returning id, facility_id, state, version, true as created
+        )
+        select id as request_id, facility_id, state, version, created from inserted
+        union all
+        select id as request_id, facility_id, state, version, created from existing
+        limit 1
+      `);
+      const row = (rows as Record<string, unknown>[])[0];
+      if (!row) throw new FieldPilotPolicyError('Ce lieu n’appartient pas à votre compte vendeur.');
+      return {
+        requestId: String(row.request_id),
+        facilityId: String(row.facility_id),
+        state: String(row.state) as ClaimDraftResult['state'],
+        version: Number(row.version),
+        created: row.created === true,
+      };
+    },
+
+    async submitSellerKycEvidence(input: {
+      authUserId: string;
+      requestId: string;
+      version: number;
+      evidence: ClaimEvidenceItem[];
+      declaredPhone?: string | null;
+      note?: string | null;
+      correlationId: string;
+    }): Promise<ClaimSubmitResult> {
+      const allowedKinds = new Set(['identity', 'company', 'facility', 'product', 'service', 'location']);
+      if (!Number.isInteger(input.version) || input.version < 1 || !Array.isArray(input.evidence) || input.evidence.length < 1 || input.evidence.length > 12 || input.evidence.some((item) => !allowedKinds.has(item.evidenceKind) || typeof item.objectKey !== 'string' || !item.objectKey.startsWith('private://omni/') || item.objectKey.length > 512 || /(?:https?:|data:|\s)/i.test(item.objectKey) || (item.checksum !== null && item.checksum !== undefined && (typeof item.checksum !== 'string' || item.checksum.length > 128)))) {
+        throw new FieldPilotPolicyError('Joignez au moins une photo ou un document PDF valide.');
+      }
+      if (!hasPrivateBlobConfiguration()) throw new EvidenceStoragePolicyError('Le coffre privé de justificatifs n’est pas configuré dans cet environnement.');
+      const candidateRows = await retryDatabase(() => sql`
+        select vr.id
+        from v2_verification_requests vr
+        join v2_accounts a on a.id = vr.claimant_account_id
+        join v2_facilities f on f.id = vr.facility_id
+        where vr.id = ${input.requestId}::uuid
+          and a.auth_user_id = ${input.authUserId}
+          and a.suspended_at is null
+          and vr.version = ${input.version}
+          and vr.state in ('draft', 'needs_more_evidence')
+          and f.account_id = a.id
+        limit 1
+      `);
+      if (!(candidateRows as Record<string, unknown>[])[0]) throw new FieldPilotPolicyError('Ce dossier ne peut pas être soumis depuis ce compte.');
+      const verifiedEvidence = await verifyPrivateEvidenceObjects(input.requestId, input.evidence);
+      const evidenceJson = JSON.stringify(verifiedEvidence.map((item) => ({ evidence_kind: item.evidenceKind, object_key: item.objectKey, checksum: item.checksum ?? null })));
+      const phoneClean = input.declaredPhone?.trim().slice(0, 40) || null;
+      const noteClean = input.note?.trim().slice(0, 320) || null;
+      const auditPayload = JSON.stringify({ declaredPhone: phoneClean, note: noteClean, isSellerKyc: true });
+      const rows = await retryDatabase(() => sql`
+        with owner as (
+          select id from v2_accounts where auth_user_id = ${input.authUserId} and suspended_at is null limit 1
+        ), candidate as (
+          select vr.id, vr.facility_id, vr.claimant_account_id, vr.version
+          from v2_verification_requests vr
+          join owner on owner.id = vr.claimant_account_id
+          join v2_facilities f on f.id = vr.facility_id
+          where vr.id = ${input.requestId}::uuid
+            and vr.version = ${input.version}
+            and vr.state in ('draft', 'needs_more_evidence')
+            and f.account_id = owner.id
+          limit 1
+        ), evidence_insert as (
+          insert into v2_verification_evidence (request_id, evidence_kind, object_key, checksum, visibility)
+          select candidate.id, item.evidence_kind, item.object_key, item.checksum, 'private'
+          from candidate cross join jsonb_to_recordset(${evidenceJson}::jsonb) as item(evidence_kind text, object_key text, checksum text)
+          returning id, request_id
+        ), request_update as (
+          update v2_verification_requests vr
+          set state = 'submitted', version = vr.version + 1, submitted_at = now(), updated_at = now()
+          from candidate
+          where vr.id = candidate.id and exists (select 1 from evidence_insert)
+          returning vr.id, vr.facility_id, vr.version
+        ), audit_insert as (
+          insert into v2_audit_events (event_type, entity_type, entity_id, actor_account_id, payload, correlation_id)
+          select 'seller_kyc_submitted', 'verification_request', request_update.id::text, candidate.claimant_account_id, ${auditPayload}::jsonb, ${input.correlationId}
+          from candidate join request_update on request_update.id = candidate.id
+          returning id
+        ), reviewer_events as (
+          insert into v2_notification_events (recipient_account_id, event_type, entity_type, entity_id, dedupe_key, payload, correlation_id)
+          select ar.account_id, 'claim_submitted', 'verification_request', request_update.id::text, request_update.id::text || ':kyc:' || request_update.version::text, jsonb_build_object('state', 'submitted', 'kind', 'seller_kyc'), ${input.correlationId}
+          from request_update cross join v2_account_roles ar
+          where ar.role = 'reviewer' and ar.status = 'active'
+          on conflict (recipient_account_id, dedupe_key) do nothing
+          returning id
+        ), reviewer_deliveries as (
+          insert into v2_notification_deliveries (event_id, channel, state)
+          select id, 'in_app', 'queued' from reviewer_events
+          on conflict (event_id, channel) do nothing
+          returning id
+        )
+        select request_update.id as request_id, request_update.facility_id, request_update.version, (select count(*) from evidence_insert)::int as evidence_count
+        from request_update
+      `);
+      const row = (rows as Record<string, unknown>[])[0];
+      if (!row) throw new FieldPilotPolicyError('Ce dossier KYC n’a pas pu être soumis.');
+      return {
+        requestId: String(row.request_id),
+        facilityId: String(row.facility_id),
+        state: 'submitted',
+        facilityTrust: 'verification_submitted',
+        version: Number(row.version),
+        evidenceCount: Number(row.evidence_count),
+        created: true,
+      };
+    },
+
+    async recordExternalKycOutcome(input: {
+      requestId: string;
+      facilityId: string | null;
+      sessionId: string | null;
+      status: 'approved' | 'declined' | 'pending';
+      correlationId: string;
+    }): Promise<void> {
+      const payload = JSON.stringify({
+        provider: 'didit',
+        sessionId: input.sessionId,
+        status: input.status,
+        facilityId: input.facilityId,
+      });
+      await retryDatabase(() => sql`
+        insert into v2_audit_events (event_type, entity_type, entity_id, payload, correlation_id)
+        values ('external_kyc_status', 'verification_request', ${input.requestId}, ${payload}::jsonb, ${input.correlationId})
+      `);
+    },
+
     async listReviewQueue(input: { authUserId: string }): Promise<{ authorized: boolean; requests: ReviewQueueItem[] }> {
       const authorizationRows = await retryDatabase(() => sql`
         select a.id
@@ -2452,10 +2622,23 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         -- portent sur des imports sans entite (5/5 en base, entity_id NULL) : aucun miroir
         -- d'ecriture n'existe pour elles. Lire l'entite d'abord servirait un etat perime.
         select vr.id as request_id, vr.facility_id, f.name as facility_name, f.trust_state, f.latitude, f.longitude, f.zone, vr.state, vr.version, vr.created_at, vr.submitted_at,
-          count(ve.id)::int as evidence_count, coalesce(array_agg(distinct ve.evidence_kind) filter (where ve.id is not null), '{}'::text[]) as evidence_kinds
+          (f.account_id is not null and f.account_id = vr.claimant_account_id) as is_seller_kyc,
+          count(ve.id)::int as evidence_count,
+          coalesce(array_agg(distinct ve.evidence_kind) filter (where ve.id is not null), '{}'::text[]) as evidence_kinds,
+          coalesce(array_agg(ve.evidence_kind order by ve.created_at asc, ve.id asc) filter (where ve.id is not null), '{}'::text[]) as ordered_evidence_kinds,
+          ae.payload ->> 'declaredPhone' as submitted_phone,
+          ae.payload ->> 'note' as submitted_note
         from v2_verification_requests vr
         join v2_facilities f on f.id = vr.facility_id
         left join v2_verification_evidence ve on ve.request_id = vr.id and ve.visibility in ('private', 'admin_only')
+        left join lateral (
+          select payload from v2_audit_events
+          where entity_type = 'verification_request'
+            and entity_id = vr.id::text
+            and event_type = 'seller_kyc_submitted'
+          order by created_at desc
+          limit 1
+        ) ae on true
         where vr.state in ('submitted', 'admin_review')
           and (
             not exists (
@@ -2469,11 +2652,35 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
               where tm.account_id = ${reviewerAccountId}::uuid and tm.status = 'active'
             )
           )
-        group by vr.id, f.id
+        group by vr.id, f.id, ae.payload
         order by vr.submitted_at nulls last, vr.created_at asc, vr.id asc
         limit 100
       `);
-      return { authorized: true, requests: (rows as Record<string, unknown>[]).map((row) => ({ requestId: String(row.request_id), facilityId: String(row.facility_id), facilityName: String(row.facility_name), facilityTrust: String(row.trust_state), latitude: Number(row.latitude), longitude: Number(row.longitude), state: String(row.state), version: Number(row.version), createdAt: new Date(String(row.created_at)).toISOString(), submittedAt: row.submitted_at === null ? null : new Date(String(row.submitted_at)).toISOString(), evidenceCount: Number(row.evidence_count ?? 0), evidenceKinds: Array.isArray(row.evidence_kinds) ? row.evidence_kinds.map(String) : [], zone: row.zone === null || row.zone === undefined ? null : String(row.zone) })) };
+      return {
+        authorized: true,
+        requests: (rows as Record<string, unknown>[]).map((row) => {
+          const orderedKinds = Array.isArray(row.ordered_evidence_kinds) ? row.ordered_evidence_kinds.map(String) : [];
+          return {
+            requestId: String(row.request_id),
+            facilityId: String(row.facility_id),
+            facilityName: String(row.facility_name),
+            facilityTrust: String(row.trust_state),
+            latitude: Number(row.latitude),
+            longitude: Number(row.longitude),
+            state: String(row.state),
+            version: Number(row.version),
+            createdAt: new Date(String(row.created_at)).toISOString(),
+            submittedAt: row.submitted_at === null ? null : new Date(String(row.submitted_at)).toISOString(),
+            evidenceCount: Number(row.evidence_count ?? 0),
+            evidenceKinds: Array.isArray(row.evidence_kinds) ? row.evidence_kinds.map(String) : [],
+            zone: row.zone === null || row.zone === undefined ? null : String(row.zone),
+            isSellerKyc: row.is_seller_kyc === true,
+            submittedPhone: row.submitted_phone === null || row.submitted_phone === undefined ? null : String(row.submitted_phone),
+            submittedNote: row.submitted_note === null || row.submitted_note === undefined ? null : String(row.submitted_note),
+            evidenceItems: orderedKinds.map((kind, index) => ({ index, evidenceKind: kind })),
+          };
+        }),
+      };
     },
 
     async reviewFacilityClaim(input: { authUserId: string; requestId: string; outcome: ReviewOutcome; reason: string; correlationId: string }): Promise<ReviewClaimResult> {
@@ -2504,7 +2711,8 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
             and a.suspended_at is null
           limit 1
         ), candidate as (
-          select vr.id, vr.facility_id, vr.claimant_account_id, vr.version, f.trust_state as facility_trust
+          select vr.id, vr.facility_id, vr.claimant_account_id, vr.version, f.trust_state as facility_trust,
+            (f.account_id is not null and f.account_id = vr.claimant_account_id) as facility_already_owned
           from v2_verification_requests vr
           join v2_facilities f on f.id = vr.facility_id
           cross join reviewer
@@ -2527,7 +2735,11 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           returning vr.id, vr.facility_id, vr.version
         ), facility_update as (
           update v2_facilities f
-          set trust_state = case when ${input.outcome} = 'needs_more_evidence' then 'verification_draft' when ${input.outcome} = 'certified' then 'unconfirmed' else 'rejected' end,
+          set trust_state = case
+                when ${input.outcome} = 'needs_more_evidence' then 'verification_draft'
+                when ${input.outcome} = 'certified' then (case when candidate.facility_already_owned then 'confirmed' else 'unconfirmed' end)
+                else 'rejected'
+              end,
               account_id = case when ${input.outcome} = 'certified' then candidate.claimant_account_id else f.account_id end,
               updated_at = now()
           from candidate join request_update on request_update.facility_id = candidate.facility_id
@@ -2543,7 +2755,13 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           returning e.id
         ), history_insert as (
           insert into v2_facility_status_history (facility_id, prior_state, next_state, actor_account_id, reason, request_id, correlation_id)
-          select candidate.facility_id, candidate.facility_trust, case when ${input.outcome} = 'needs_more_evidence' then 'verification_draft' when ${input.outcome} = 'certified' then 'unconfirmed' else 'rejected' end, reviewer.id, ${input.reason.trim()}, candidate.id, ${input.correlationId}
+          select candidate.facility_id, candidate.facility_trust,
+            case
+              when ${input.outcome} = 'needs_more_evidence' then 'verification_draft'
+              when ${input.outcome} = 'certified' then (case when candidate.facility_already_owned then 'confirmed' else 'unconfirmed' end)
+              else 'rejected'
+            end,
+            reviewer.id, ${input.reason.trim()}, candidate.id, ${input.correlationId}
           from candidate cross join reviewer join request_update on request_update.facility_id = candidate.facility_id
           where exists (select 1 from facility_update)
           returning id, facility_id
@@ -2560,7 +2778,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           returning id
         )
         select request_update.id as request_id, request_update.facility_id, ${input.outcome} as outcome, request_update.version,
-          case when ${input.outcome} = 'needs_more_evidence' then 'verification_draft' when ${input.outcome} = 'certified' then 'unconfirmed' else 'rejected' end as facility_trust
+          facility_update.trust_state as facility_trust
         from request_update join facility_update on facility_update.id = request_update.facility_id join history_insert on history_insert.facility_id = request_update.facility_id
       `);
       const row = (rows as Record<string, unknown>[])[0];
@@ -2858,7 +3076,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       `);
       return (rows as Record<string, unknown>[]).length;
     },
-    async listPublicFacilities(bounds?: [number, number, number, number], query?: string, category?: string, constraints?: { budgetMaxMinor?: number | null; budgetCurrency?: string | null; budgetRatePerUsdMinor?: number | null; quantiteMin?: number | null; rayonKm?: number | null; operationalState?: 'ouvert' | null }): Promise<PublicFacility[]> {
+    async listPublicFacilities(bounds?: [number, number, number, number], query?: string, category?: string, constraints?: { budgetMaxMinor?: number | null; budgetCurrency?: string | null; budgetRatePerUsdMinor?: number | null; quantiteMin?: number | null; rayonKm?: number | null; operationalState?: 'ouvert' | null; channel?: 'all' | 'physical' | 'digital' | 'service' }): Promise<PublicFacility[]> {
       return retryDatabase(async () => {
         const [west, south, east, north] = bounds ?? [-180, -90, 180, 90];
         const queryText = query?.trim() ?? '';
@@ -2876,6 +3094,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         const quantiteMin = constraints?.quantiteMin ?? null;
         const rayonKm = constraints?.rayonKm ?? null;
         const operationalState = constraints?.operationalState ?? null;
+        const channel = constraints?.channel ?? 'all';
         const centerLat = bounds ? (south + north) / 2 : null;
         const centerLng = bounds ? (west + east) / 2 : null;
         const rows = await sql`
@@ -2889,6 +3108,8 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
             f.entity_id,
             coalesce(e.display_name, f.name) as entity_name,
             coalesce(e.kind, 'organisation') as entity_kind,
+            e.social_links ->> 'website' as website_url,
+            e.bio as entity_bio,
             -- R-4b : Pro vit sur l'ENTITE. La colonne commercial_plan n'est jamais remise a 'free'
             -- (aucun balayage d'expiration) : elle ne sert donc que d'indice. On affiche Pro seulement
             -- si la colonne le dit ET qu'un entitlement vivant le confirme — sinon un Pro echou
@@ -2977,14 +3198,19 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
               or (f.longitude between ${west} and ${east}
                 and f.latitude between ${south} and ${north}))
             and (${namePattern}::text is null
-              or translate(lower(coalesce(f.name, '') || ' ' || coalesce(f.category, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+              or translate(lower(
+                coalesce(f.name, '') || ' ' || coalesce(f.category, '') || ' ' || coalesce(f.description, '')
+                || ' ' || coalesce(e.display_name, '') || ' ' || coalesce(e.bio, '') || ' ' || coalesce(e.category, '')
+                || ' ' || coalesce(e.social_links::text, '')
+              ), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
               or exists (
                 select 1 from v2_products matched
                 where matched.facility_id = f.id
                   and matched.publication_state = 'published'
-                  and translate(lower(coalesce(matched.name, '') || ' ' || coalesce(matched.category, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+                  and translate(lower(coalesce(matched.name, '') || ' ' || coalesce(matched.category, '') || ' ' || coalesce(matched.description, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
               ))
-            and (${categoryText} = '' or coalesce(f.category, '') = ${categoryText})
+            and (${categoryText} = '' or coalesce(f.category, e.category, '') = ${categoryText})
+            ${channel === 'digital' ? sql`and (f.facility_type = 'digital' or coalesce(e.social_links ->> 'website', '') <> '')` : channel === 'physical' ? sql`and (f.facility_type is null or f.facility_type in ('fixe', 'mobile'))` : channel === 'service' ? sql`and (translate(lower(coalesce(f.category, '') || ' ' || coalesce(e.category, '') || ' ' || coalesce(f.description, '') || ' ' || coalesce(e.bio, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ 'service|reparation|livraison|abonnement|artisan|installation|coiffure|conseil' or exists (select 1 from v2_products sp where sp.facility_id = f.id and sp.publication_state = 'published' and translate(lower(coalesce(sp.category, '') || ' ' || coalesce(sp.name, '') || ' ' || coalesce(sp.description, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ 'service|reparation|abonnement|livraison|forfait|prestation|maintenance'))` : sql``}
             ${quantiteMin === null ? sql`` : sql`and exists (
               select 1 from v2_products avqp
               where avqp.facility_id = f.id
@@ -3131,27 +3357,34 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
      * Public read (D-05: browsing needs no account). Never returns contact (E-2),
      * and never filters on offer constraints (E-5) — those belong to the offer level.
      */
-    async searchPublicEntities(query?: string): Promise<PublicEntity[]> {
+    async searchPublicEntities(query?: string, channel?: 'all' | 'physical' | 'digital' | 'service'): Promise<PublicEntity[]> {
       const queryText = query?.trim() ?? '';
       // SEARCH-03 : mot entier + accents pliés, au lieu du sous-chaîne sensible à l'accent.
       const namePattern = buildWordBoundaryPattern(queryText);
+      const activeChannel = channel ?? 'all';
       const rows = await retryDatabase(() => sql`
         select
           e.id,
           e.display_name as name,
           e.kind,
           e.trust_state as trust_state,
-          f.category,
+          e.archetype,
+          e.bio,
+          e.logo_url,
+          e.cover_url,
+          e.social_links,
+          coalesce(e.category, f.category) as category,
           f.address,
           f.latitude,
           f.longitude,
+          f.facility_type,
           count(p.id)::int as offer_count,
           min(p.price_minor)::int as min_price_minor,
           min(p.currency) as currency
         from v2_entities e
         -- The entity's principal place is only "where"; a digital entity has none.
         left join lateral (
-          select pf.id, pf.category, pf.address, pf.latitude, pf.longitude
+          select pf.id, pf.category, pf.address, pf.latitude, pf.longitude, pf.facility_type
           from v2_facilities pf
           where pf.entity_id = e.id
           order by pf.created_at asc
@@ -3161,8 +3394,23 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           on p.entity_id = e.id and p.publication_state = 'published'
         where e.trust_state in ('unconfirmed', 'confirmed', 'certified')
           and (${namePattern}::text is null
-            or translate(lower(coalesce(e.display_name, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern})
-        group by e.id, e.display_name, e.kind, e.trust_state, f.category, f.address, f.latitude, f.longitude
+            or translate(lower(
+              coalesce(e.display_name, '') || ' ' || coalesce(e.bio, '') || ' ' || coalesce(e.category, f.category, '')
+              || ' ' || coalesce(e.social_links::text, '')
+            ), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+            or exists (
+              select 1 from v2_products pe
+              where pe.entity_id = e.id and pe.publication_state = 'published'
+                and translate(lower(coalesce(pe.name, '') || ' ' || coalesce(pe.category, '') || ' ' || coalesce(pe.description, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+            ))
+          ${activeChannel === 'digital'
+            ? sql`and (f.facility_type = 'digital' or coalesce(e.social_links ->> 'website', '') <> '' or f.id is null)`
+            : activeChannel === 'physical'
+              ? sql`and (f.id is not null and (f.facility_type is null or f.facility_type in ('fixe', 'mobile')))`
+              : activeChannel === 'service'
+                ? sql`and translate(lower(coalesce(e.category, f.category, '') || ' ' || coalesce(e.bio, '') || ' ' || coalesce(e.display_name, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ 'service|reparation|livraison|abonnement|artisan|installation|coiffure|conseil'`
+                : sql``}
+        group by e.id, e.display_name, e.kind, e.trust_state, e.archetype, e.bio, e.logo_url, e.cover_url, e.social_links, f.category, f.address, f.latitude, f.longitude, f.facility_type
         order by e.trust_state = 'certified' desc, count(p.id) desc, e.display_name
         limit 100
       `);

@@ -29,7 +29,7 @@ import { TransactionRoom } from './TransactionRoom';
 import { cartProductsFor, cartProductCount, clearFacilityCart, parseCarts, pruneCart, serializeCarts, toggleCartProduct, FACILITY_CARTS_STORAGE_KEY, type FacilityCarts } from './facility-cart';
 import type {
   AvailabilityResponseStatus, AvailabilityResponsesResult, BulkPack, BuyerAvailabilityRequestSummary, BuyerCreditSummary, ClaimDraftResult, ClaimEvidenceItem, ClosedTransactionSummary, EvidenceKind,
-  FacilityDetail, MultimodalMode, MyTeamInvite, NotificationSummary, OfferReportMotif, FieldVisit, OpenTransactionSummary, PublicEntity, PublicEntityDetail, PublicFacility, PublicProduct, SavedSearch, SearchOptions, SellerAvailabilityRequest, SellerCatalogueResult, SharedAssetListingSummary, WalletOverviewResult, WalletRechargeResult,
+  FacilityDetail, MultimodalMode, MyTeamInvite, NotificationSummary, OfferReportMotif, FieldVisit, OpenTransactionSummary, PublicEntity, PublicEntityDetail, PublicFacility, PublicProduct, SavedSearch, SearchChannel, SearchOptions, SellerAvailabilityRequest, SellerCatalogueResult, SharedAssetListingSummary, WalletOverviewResult, WalletRechargeResult,
 } from './types';
 import type { NotificationTarget } from './notification-center';
 import { relativeAge, transactionStateLabel } from './transaction-time';
@@ -213,6 +213,8 @@ export function TrunkAppV13() {
   const prevOnlineRef = useRef(isOnline);
   const [query, setQuery] = useState('');
   const [searchedTerm, setSearchedTerm] = useState('');
+  const searchedTermRef = useRef('');
+  useEffect(() => { searchedTermRef.current = searchedTerm; }, [searchedTerm]);
   const [constraintsOpen, setConstraintsOpen] = useState(false);
   const [desktopFiltersOpen, setDesktopFiltersOpen] = useState(false);
   // D-CON-1/2 — switches + set thresholds, not a flat chip set.
@@ -243,6 +245,7 @@ export function TrunkAppV13() {
   const [resultsLoading, setResultsLoading] = useState(false);
   // R-E (S-11): two levels of one index. 'offer' (default) or 'entity' (find an offerer by identity).
   const [searchLevel, setSearchLevel] = useState<'offer' | 'entity'>('offer');
+  const [searchChannel, setSearchChannel] = useState<SearchChannel>('all');
   const [mediaHint, setMediaHint] = useState<string | null>(null);
   const mediaFileInputRef = useRef<HTMLInputElement | null>(null);
   const [mediaPickerMode, setMediaPickerMode] = useState<'image' | 'video' | null>(null);
@@ -633,10 +636,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
   const [findingContact, setFindingContact] = useState(true);
   const [findingReserve, setFindingReserve] = useState('');
   const [findingPhotos, setFindingPhotos] = useState<string[]>([]);
+  const [findingPhotoPreviews, setFindingPhotoPreviews] = useState<string[]>([]);
   const [findingUploading, setFindingUploading] = useState(false);
   const [findingPosition, setFindingPosition] = useState<{ latitude: number; longitude: number } | null>(null);
   const [findingLocating, setFindingLocating] = useState(false);
   const [reprogramReason, setReprogramReason] = useState('');
+  const [tourFilter, setTourFilter] = useState<'all' | 'a_visiter' | 'en_cours' | 'transmis'>('all');
+  const [tourSearch, setTourSearch] = useState('');
   const [desktop, setDesktop] = useState(() => (typeof window !== 'undefined' && (window.matchMedia?.('(min-width:1040px)').matches ?? false)));
   // Le rail gauche n'apparaît que pendant une session « parcours » (results/facility/bulk/compare/flow/claim/seller —
   // exactement la règle du tiroir gauche de la maquette : destination ≠ étape du parcours actuel.
@@ -1112,7 +1118,14 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       const resolved = detail.ok && detail.data ? detail.data : null;
       setSelectedFacility(resolved);
       if (resolved) {
-        setCarts((current) => pruneCart(current, facility.id, resolved.products.map((p) => p.id)));
+        setCarts((current) => {
+          const cleaned = pruneCart(current, facility.id, resolved.products.map((p) => p.id));
+          const matchedId = highlightSearchedProduct(resolved.products, searchedTermRef.current);
+          if (matchedId && cartProductsFor(cleaned, facility.id).length === 0) {
+            return toggleCartProduct(cleaned, facility.id, matchedId);
+          }
+          return cleaned;
+        });
         void getSharedAssetListings(facility.id)
           .then((res) => { if (res.ok && res.data && res.data.listings.length > 0) setSharedListings(res.data.listings); })
           .catch(() => { /* best effort */ });
@@ -2083,6 +2096,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     setFindingContact(true);
     setFindingReserve('');
     setFindingPhotos([]);
+    setFindingPhotoPreviews((prev) => { prev.forEach((u) => URL.revokeObjectURL(u)); return []; });
     setFindingPosition(null);
     setReprogramReason('');
     setVisitToast('');
@@ -2128,8 +2142,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     try {
       const picked = Array.from(files).slice(0, 4 - findingPhotos.length);
       for (const file of picked) {
+        const previewUrl = URL.createObjectURL(file);
         const uploaded = await uploadVisitEvidence({ visitId, file, token });
         setFindingPhotos((current) => (current.length >= 4 ? current : [...current, uploaded.objectKey.replace('private://omni/', '')]));
+        setFindingPhotoPreviews((current) => (current.length >= 4 ? current : [...current, previewUrl]));
       }
     } catch (caught) {
       setVisitToast(caught instanceof Error ? caught.message : 'Ces photos n’ont pas pu être envoyées.');
@@ -2579,13 +2595,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
 
   /** Search options from the real constraint object — thresholds travel with their currency. */
   const currentSearchOptions = useCallback(
-    () => chipsToSearchOptions(searchConstraints.switches, {
-      budgetMaxMinor: searchConstraints.budgetMaxMinor,
-      quantiteMin: searchConstraints.quantiteMin,
-      budgetCurrency: userCurrency.currency,
-      budgetRatePerUsdMinor: userCurrency.ratePerUsdMinor,
+    () => ({
+      ...chipsToSearchOptions(searchConstraints.switches, {
+        budgetMaxMinor: searchConstraints.budgetMaxMinor,
+        quantiteMin: searchConstraints.quantiteMin,
+        budgetCurrency: userCurrency.currency,
+        budgetRatePerUsdMinor: userCurrency.ratePerUsdMinor,
+      }),
+      channel: searchChannel,
     }),
-    [searchConstraints, userCurrency],
+    [searchConstraints, userCurrency, searchChannel],
   );
 
   const handleSubmitSearch = (event: FormEvent) => {
@@ -2694,14 +2713,15 @@ const [compareBlocked, setCompareBlocked] = useState(0);
   /** R-E (S-11) — level ENTITY: find an offerer by identity, then open its public page.
    *  SEARCH-04 : si aucune entité ne correspond, un LIEU connu (non revendiqué) peut exister
    *  pour ce nom (S-05). On le dit, et on renvoie au niveau offre — jamais « introuvable » sec. */
-  const runEntitySearch = useCallback(async (raw: string) => {
+  const runEntitySearch = useCallback(async (raw: string, channelOverride?: SearchChannel) => {
     const trimmed = raw.trim();
+    const activeChannel = channelOverride ?? searchChannel;
     if (trimmed) { lastSearchRef.current = { query: trimmed, level: 'entity' }; setSearchCommitted({ query: trimmed, level: 'entity' }); }
     setEntityLoading(true);
     setEntityPlaceHint(null);
     setSheet('results');
     try {
-      const result = await searchPublicEntities(raw);
+      const result = await searchPublicEntities(raw, activeChannel);
       if (result.ok) {
         const entities = result.data ?? [];
         setEntityResults(entities);
@@ -2709,7 +2729,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         if (entities.length === 0 && raw.trim()) {
           // The entities level found nothing — ask the OFFER level whether a known place
           // carries the name. Read-only, same public corpus (E-1: two levels, one index).
-          const places = await listPublicFacilities(undefined, raw.trim());
+          const places = await listPublicFacilities(undefined, raw.trim(), { category: '', channel: activeChannel });
           if (places.ok && places.data && places.data.length > 0) {
             setEntityPlaceHint({ count: places.data.length, sample: places.data.slice(0, 3).map((f) => f.name) });
           }
@@ -2724,7 +2744,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
     } finally {
       setEntityLoading(false);
     }
-  }, []);
+  }, [searchChannel]);
 
   /** R-E (S-11) — the entity's public page (identity + its published offers). No contact (E-2). */
   const openEntity = useCallback(async (id: string) => {
@@ -3012,9 +3032,35 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               })()}
             </div>
           )}
+          {role === 'buyer' && (
+            <div className="chips mt-6" role="group" aria-label="Canal de recherche">
+              {([
+                ['all', 'Tout'],
+                ['physical', 'Sur place'],
+                ['digital', 'Sites & en ligne'],
+                ['service', 'Services'],
+              ] as Array<[SearchChannel, string]>).map(([ch, lbl]) => (
+                <button
+                  key={ch}
+                  type="button"
+                  className={`chip${searchChannel === ch ? ' active' : ''}`}
+                  aria-pressed={searchChannel === ch}
+                  onClick={() => {
+                    setSearchChannel(ch);
+                    if (sessionUser && query.trim()) {
+                      if (searchLevel === 'entity') void runEntitySearch(query.trim(), ch);
+                      else void runSearch(query.trim(), { ...currentSearchOptions(), channel: ch });
+                    }
+                  }}
+                >
+                  <span className="dot" />{lbl}
+                </button>
+              ))}
+            </div>
+          )}
           {!desktop && role === 'buyer' && searchLevel !== 'entity' && (
-            <div className="holiday-presets-row" role="group" aria-label="Idées Fêtes de fin d’année">
-              <span className="holiday-pill-badge">Fêtes</span>
+            <div className="holiday-presets-row" role="group" aria-label="Recherches rapides">
+              <span className="gold-pill-badge">Idées</span>
               {HOLIDAY_SEARCH_PRESETS.map((preset) => (
                 <button
                   key={preset.query}
@@ -3217,7 +3263,20 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {role === 'buyer' && (
             <div className="sortbar mt-8">
               <button type="button" className="sortchip active" onClick={() => setSearchLevel('offer')}>Offres &amp; lieux</button>
-              <button type="button" className="sortchip" onClick={() => { setSearchLevel('entity'); if (query.trim()) void runEntitySearch(query.trim()); }}>Vendeurs inscrits</button>
+              <button type="button" className="sortchip" onClick={() => { setSearchLevel('entity'); if (query.trim()) void runEntitySearch(query.trim()); }}>Vendeurs &amp; sites</button>
+              {(['all', 'physical', 'digital', 'service'] as SearchChannel[]).map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  className={`sortchip${searchChannel === ch ? ' active' : ''}`}
+                  onClick={() => {
+                    setSearchChannel(ch);
+                    if (sessionUser && query.trim()) void runSearch(query.trim(), { ...currentSearchOptions(), channel: ch });
+                  }}
+                >
+                  {ch === 'all' ? 'Tout' : ch === 'physical' ? 'Sur place' : ch === 'digital' ? 'En ligne' : 'Services'}
+                </button>
+              ))}
             </div>
           )}
           {resultsLoading && <Skeleton variant="hcard" count={3} />}
@@ -3274,6 +3333,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   )}
                   <span className="inline-row-gap mt-4">
                     <span className={`status ${verdict.status === 'verified_instant' ? 'ok' : verdict.status === 'unavailable' ? 'gray' : 'warn'}`}>{verdict.shortLabel}</span>
+                    {facility.websiteUrl && <span className="status ink"><Globe size={10} /> Site</span>}
+                    {facility.facilityType === 'digital' && !facility.websiteUrl && <span className="status gray">En ligne</span>}
                     {facility.sponsored && <span className="status gold">Sponsorisé</span>}
                   </span>
                 </div>
@@ -3567,110 +3628,203 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   {selectedFacility.entityId && (
                     <button className="btn ghost sm mt-6" type="button" onClick={() => openEntityOfFacility(selectedFacility)}>Voir la page de l’entité</button>
                   )}
-                <div className="cardbox mt-8">
-                  <div className="kv"><span>Adresse</span><b>{selectedFacility.address ?? 'Non renseignée'}</b></div>
-                  {facilityFormLabel(selectedFacility) && (
-                    <div className="kv"><span>Forme</span><b>{facilityFormLabel(selectedFacility)}</b></div>
-                  )}
-                </div>
-                {(() => {
-                  const facVerdict = evaluateInstantAvailabilityVerdict({
-                    availabilityState: selectedFacility.availabilityState ?? null,
-                    signalOrigin: selectedFacility.plan === 'pro_active' ? 'live_stock_ledger' : 'declared_catalogue',
-                    availableStock: selectedFacility.products.reduce((acc, item) => acc + Math.max(0, item.stockLoueOmni), 0),
-                    requestedQty: searchConstraints.quantiteMin ?? 1,
-                    expiresAt: selectedFacility.availabilityExpiresAt ?? null,
-                    sellerProActive: selectedFacility.plan === 'pro_active',
-                    nowMs: freshnessTick,
-                  });
-                  return (
-                    <div className={`avail-honest-box ${facVerdict.status === 'verified_instant' ? 'live' : 'confirm'}`}>
-                      <div className="avail-honest-head">
-                        <span className={`status ${facVerdict.status === 'verified_instant' ? 'ok' : 'warn'}`}>{facVerdict.shortLabel}</span>
-                        {facVerdict.aiAutomationReady && <span className="ai-ready-pill">Pro · Automatisation prête</span>}
+                  {highlightedProductId && (() => {
+                    const spotProduct = rankedFacilityProducts.find((p) => p.id === highlightedProductId);
+                    if (!spotProduct) return null;
+                    const pd = priceDisplay(spotProduct);
+                    const spotCarac = offerCharacteristics(spotProduct);
+                    const spotTrust = offerTrustLabel({ integrity: spotProduct.integrity, reputation: spotProduct.reputation });
+                    const facVerdict = evaluateInstantAvailabilityVerdict({
+                      availabilityState: selectedFacility.availabilityState ?? null,
+                      signalOrigin: selectedFacility.plan === 'pro_active' ? 'live_stock_ledger' : 'declared_catalogue',
+                      availableStock: Math.max(0, spotProduct.stockLoueOmni),
+                      requestedQty: searchConstraints.quantiteMin ?? 1,
+                      expiresAt: selectedFacility.availabilityExpiresAt ?? null,
+                      sellerProActive: selectedFacility.plan === 'pro_active',
+                      nowMs: freshnessTick,
+                    });
+                    return (
+                      <div className="fac-spotlight-card mt-8">
+                        <div className="inline-row-between">
+                          <span className="status ink">Produit recherché · « {searchedTerm} »</span>
+                          <span className={`status ${facVerdict.status === 'verified_instant' ? 'ok' : 'warn'}`}>
+                            {spotProduct.stockLoueOmni > 0 ? facVerdict.shortLabel : 'À valider'}
+                          </span>
+                        </div>
+                        <div className="fac-spotlight-row mt-6">
+                          {primaryOfferVisual(spotProduct.media) && (
+                            <img className="fac-spotlight-thumb" src={primaryOfferVisual(spotProduct.media)!} alt={spotProduct.name} loading="lazy" />
+                          )}
+                          <div className="fac-spotlight-info">
+                            <b>{spotProduct.name}</b>
+                            <span className="pr price-row mt-2">
+                              <span>{pd.price}</span>
+                              {pd.original && <span className="old">{pd.original}</span>}
+                              {pd.promo && <span className="promo">{pd.promo}</span>}
+                            </span>
+                            {spotCarac.length > 0 && (
+                              <span className="tiny muted block mt-2">{spotCarac.map((c) => c.value).join(' · ')}</span>
+                            )}
+                            <span className={`trust block mt-2${spotTrust.ok ? ' ok' : ''}${spotTrust.muted ? ' muted' : ''}`}>
+                              {spotTrust.text}
+                            </span>
+                          </div>
+                        </div>
+                        {buyerControlsVisible && (
+                          <div className="btnrow mt-8">
+                            <button
+                              className="btn ok"
+                              type="button"
+                              onClick={() => startFlow(
+                                { id: selectedFacility.id, name: selectedFacility.name, latitude: selectedFacility.latitude, longitude: selectedFacility.longitude },
+                                { id: spotProduct.id, name: spotProduct.name, priceKind: spotProduct.priceKind ?? null, listedPriceMinor: spotProduct.prixReduit ?? null },
+                              )}
+                            >
+                              Vérifier en direct
+                            </button>
+                            <button
+                              className="btn ghost sm btn-auto"
+                              type="button"
+                              onClick={() => openSignal(spotProduct.id, spotProduct.name)}
+                            >
+                              Signaler
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <p className="avail-honest-copy">{facVerdict.detail}</p>
-                    </div>
-                  );
-                })()}
-                {(() => {
-                  const facBenefit = entityBenefitLabel(selectedFacility.products);
-                  if (!facBenefit) return null;
-                  return (
-                    <div className="editorial-banner holiday" data-testid="facility-benefit">
-                      <div className="editorial-banner-head">
-                        <span className="editorial-banner-title">Remise avec votre code Omni</span>
-                        <span className="holiday-pill-badge">{facBenefit}</span>
+                    );
+                  })()}
+                  <details className="fac-accordion mt-8" open={!highlightedProductId}>
+                    <summary>Détails du lieu, avantages &amp; niveau de confiance</summary>
+                    <div className="fac-accordion-body">
+                      <div className="cardbox mt-6">
+                        <div className="kv"><span>Localisation</span><b>{selectedFacility.address ?? 'Non renseignée'}</b></div>
+                        {facilityFormLabel(selectedFacility) && (
+                          <div className="kv"><span>Forme</span><b>{facilityFormLabel(selectedFacility)}</b></div>
+                        )}
+                        {buyerControlsVisible && selectedFacility.latitude != null && selectedFacility.longitude != null && (
+                          <div className="mt-6">
+                            <button
+                              className="btn ghost sm"
+                              type="button"
+                              disabled
+                              aria-disabled="true"
+                            >
+                              Itinéraire vers ce vendeur
+                            </button>
+                            <p className="tiny muted mt-4">
+                              Requis : votre intention d’achat. Utilisez « Demander la disponibilité » pour débloquer l’itinéraire.
+                            </p>
+                          </div>
+                        )}
                       </div>
-                      <p className="tiny muted">Sélectionnez un article ci-dessous pour vérifier le stock et réserver votre remise, en retrait ou en livraison.</p>
+                      {(() => {
+                        const facVerdict = evaluateInstantAvailabilityVerdict({
+                          availabilityState: selectedFacility.availabilityState ?? null,
+                          signalOrigin: selectedFacility.plan === 'pro_active' ? 'live_stock_ledger' : 'declared_catalogue',
+                          availableStock: selectedFacility.products.reduce((acc, item) => acc + Math.max(0, item.stockLoueOmni), 0),
+                          requestedQty: searchConstraints.quantiteMin ?? 1,
+                          expiresAt: selectedFacility.availabilityExpiresAt ?? null,
+                          sellerProActive: selectedFacility.plan === 'pro_active',
+                          nowMs: freshnessTick,
+                        });
+                        return (
+                          <div className={`avail-honest-box mt-6 ${facVerdict.status === 'verified_instant' ? 'live' : 'confirm'}`}>
+                            <div className="avail-honest-head">
+                              <span className={`status ${facVerdict.status === 'verified_instant' ? 'ok' : 'warn'}`}>{facVerdict.shortLabel}</span>
+                              {facVerdict.aiAutomationReady && <span className="ai-ready-pill">Pro · Automatisation prête</span>}
+                            </div>
+                            <p className="avail-honest-copy">{facVerdict.detail}</p>
+                          </div>
+                        );
+                      })()}
+                      {(() => {
+                        const facBenefit = entityBenefitLabel(selectedFacility.products);
+                        if (!facBenefit) return null;
+                        return (
+                          <div className="editorial-banner mt-6" data-testid="facility-benefit">
+                            <div className="editorial-banner-head">
+                              <span className="editorial-banner-title">Remise avec votre code Omni</span>
+                              <span className="gold-pill-badge">{facBenefit}</span>
+                            </div>
+                            <p className="tiny muted">Sélectionnez un article ci-dessous pour vérifier le stock et réserver votre remise, en retrait ou en livraison.</p>
+                          </div>
+                        );
+                      })()}
+                      {(sharedListings && sharedListings.length > 0 || selectedFacility.products.some((p) => p.uniquenessKind === 'piece_unique')) && (
+                        <div className="shared-asset-card mt-6">
+                          <div className="inline-row-between">
+                            <div>
+                              <div className="eyebrow">Actif partagé · Multi-annonceurs</div>
+                              <b className="tiny">1 bien physique · offres classées par preuve</b>
+                            </div>
+                            <span className="status ok">Anti-doublon actif</span>
+                          </div>
+                          {(sharedListings ?? []).map((item) => (
+                            <div key={item.id} className="shared-asset-row">
+                              <div>
+                                <b>{item.sellerName}</b>
+                                <span className="tiny muted block">{item.roleLabel}{item.mandateInfo ? ` · ${item.mandateInfo}` : ''}</span>
+                              </div>
+                              <span className={`status ${item.role === 'owner_verified' ? 'ok' : item.role === 'mandated_agent' ? 'ink' : 'gray'}`}>
+                                {item.role === 'owner_verified' ? 'Prioritaire ✓' : item.role === 'mandated_agent' ? 'Mandaté' : 'Non confirmé'}
+                              </span>
+                            </div>
+                          ))}
+                          <div className="mt-8">
+                            <div className="inline-field-row">
+                              <input className="fld" value={sharedReclaimNote} onChange={(e) => setSharedReclaimNote(e.target.value)} placeholder="Preuve titre / carte grise (propriétaire)" aria-label="Justificatif de propriété" />
+                              <button
+                                className="btn ghost sm btn-auto"
+                                type="button"
+                                disabled={sharedReclaimBusy}
+                                onClick={() => {
+                                  if (!selectedFacility) return;
+                                  setSharedReclaimBusy(true);
+                                  setSharedReclaimMsg(null);
+                                  void (async () => {
+                                    try {
+                                      const token = await getAuthToken();
+                                      if (!token) {
+                                        setSharedReclaimMsg('Connectez-vous pour revendiquer la propriété de ce bien.');
+                                        return;
+                                      }
+                                      const assetKey = sharedListings?.[0]?.assetKey ?? selectedFacility.id;
+                                      const res = await submitSharedAssetReclaim({
+                                        token,
+                                        facilityId: selectedFacility.id,
+                                        assetKey,
+                                        justification: sharedReclaimNote.trim() || 'Demande de priorité propriétaire',
+                                      });
+                                      if (res.ok && res.data) {
+                                        setSharedReclaimMsg('Revendication prioritaire transmise à l’équipe vérification.');
+                                        setSharedReclaimNote('');
+                                      } else {
+                                        setSharedReclaimMsg(res.error?.message ?? 'Envoi impossible pour le moment.');
+                                      }
+                                    } finally {
+                                      setSharedReclaimBusy(false);
+                                    }
+                                  })();
+                                }}
+                              >
+                                {sharedReclaimBusy ? 'Envoi…' : 'Revendiquer ce bien'}
+                              </button>
+                            </div>
+                            {sharedReclaimMsg && <p className="sheet-notice" role="status">{sharedReclaimMsg}</p>}
+                          </div>
+                        </div>
+                      )}
+                      {typeof selectedFacility.existenceLevel === 'number' && (
+                        <div className="mt-6">
+                          <span className="exlevel">Niveau {selectedFacility.existenceLevel} · {EXISTENCE_LEVELS[selectedFacility.existenceLevel]?.label}</span>
+                          <div className="stepline" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i <= selectedFacility.existenceLevel! ? 'on' : ''} />)}</div>
+                          <div className="steplabels"><span>0 {EXISTENCE_LEVELS[0]?.label}</span><span>4 {EXISTENCE_LEVELS[4]?.label}</span></div>
+                        </div>
+                      )}
                     </div>
-                  );
-                })()}
+                  </details>
                 </>
-              )}
-              {(sharedListings && sharedListings.length > 0 || selectedFacility.products.some((p) => p.uniquenessKind === 'piece_unique')) && (
-                <div className="shared-asset-card mt-8">
-                  <div className="inline-row-between">
-                    <div>
-                      <div className="eyebrow">Actif partagé · Multi-annonceurs</div>
-                      <b className="tiny">1 bien physique · offres classées par preuve</b>
-                    </div>
-                    <span className="status ok">Anti-doublon actif</span>
-                  </div>
-                  {(sharedListings ?? []).map((item) => (
-                    <div key={item.id} className="shared-asset-row">
-                      <div>
-                        <b>{item.sellerName}</b>
-                        <span className="tiny muted block">{item.roleLabel}{item.mandateInfo ? ` · ${item.mandateInfo}` : ''}</span>
-                      </div>
-                      <span className={`status ${item.role === 'owner_verified' ? 'ok' : item.role === 'mandated_agent' ? 'ink' : 'gray'}`}>
-                        {item.role === 'owner_verified' ? 'Prioritaire ✓' : item.role === 'mandated_agent' ? 'Mandaté' : 'Non confirmé'}
-                      </span>
-                    </div>
-                  ))}
-                  <div className="mt-8">
-                    <div className="inline-field-row">
-                      <input className="fld" value={sharedReclaimNote} onChange={(e) => setSharedReclaimNote(e.target.value)} placeholder="Preuve titre / carte grise (propriétaire)" aria-label="Justificatif de propriété" />
-                      <button
-                        className="btn ghost sm btn-auto"
-                        type="button"
-                        disabled={sharedReclaimBusy}
-                        onClick={() => {
-                          if (!selectedFacility) return;
-                          setSharedReclaimBusy(true);
-                          setSharedReclaimMsg(null);
-                          void (async () => {
-                            try {
-                              const token = await getAuthToken();
-                              if (!token) {
-                                setSharedReclaimMsg('Connectez-vous pour revendiquer la propriété de ce bien.');
-                                return;
-                              }
-                              const assetKey = sharedListings?.[0]?.assetKey ?? selectedFacility.id;
-                              const res = await submitSharedAssetReclaim({
-                                token,
-                                facilityId: selectedFacility.id,
-                                assetKey,
-                                justification: sharedReclaimNote.trim() || 'Demande de priorité propriétaire',
-                              });
-                              if (res.ok && res.data) {
-                                setSharedReclaimMsg('Revendication prioritaire transmise à l’équipe vérification.');
-                                setSharedReclaimNote('');
-                              } else {
-                                setSharedReclaimMsg(res.error?.message ?? 'Envoi impossible pour le moment.');
-                              }
-                            } finally {
-                              setSharedReclaimBusy(false);
-                            }
-                          })();
-                        }}
-                      >
-                        {sharedReclaimBusy ? 'Envoi…' : 'Revendiquer ce bien'}
-                      </button>
-                    </div>
-                    {sharedReclaimMsg && <p className="sheet-notice" role="status">{sharedReclaimMsg}</p>}
-                  </div>
-                </div>
               )}
               {isOwnFacility && (
                 <div className="cardbox">
@@ -3700,15 +3854,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <p className="tiny muted">Dès que le commerce ajoutera ses articles avec leur remise Omni, ils apparaîtront immédiatement dans les recherches.</p>
                 </div>
               )}
-              {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label mt-8">{buyerControlsVisible ? 'Sélectionnez les articles à vérifier ensemble ici' : 'Offres publiées par ce lieu'}</div>}
-              {highlightedProductId && <p className="tiny mt-4"><span className="status ink">Produit recherché</span> mis en avant pour « {searchedTerm} ».</p>}
-              {typeof selectedFacility.existenceLevel === 'number' && (
-                <div className="mt-8">
-                  <span className="exlevel">Niveau {selectedFacility.existenceLevel} · {EXISTENCE_LEVELS[selectedFacility.existenceLevel]?.label}</span>
-                  <div className="stepline" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i <= selectedFacility.existenceLevel! ? 'on' : ''} />)}</div>
-                  <div className="steplabels"><span>0 {EXISTENCE_LEVELS[0]?.label}</span><span>4 {EXISTENCE_LEVELS[4]?.label}</span></div>
-                </div>
-              )}
+              {selectedFacility.trust !== 'unclaimed' && selectedFacility.products.length > 0 && <div className="label mt-8">{highlightedProductId ? 'Autres offres de ce lieu' : (buyerControlsVisible ? 'Sélectionnez les articles à vérifier ensemble ici' : 'Offres publiées par ce lieu')}</div>}
               {rankedFacilityProducts.map((product) => {
                 const on = buyerControlsVisible && facProductSel.includes(product.id);
                 const highlighted = product.id === highlightedProductId;
@@ -3833,12 +3979,12 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             )}
             {selectedEntity.socialLinks && Object.values(selectedEntity.socialLinks).some((v) => sanitizeExternalUrl(v)) && (
               <div className="chips">
-                {(['website', 'instagram', 'facebook', 'tiktok', 'youtube'] as const).map((k) => {
+                {(['website', 'instagram', 'facebook', 'tiktok', 'youtube', 'linkedin'] as const).map((k) => {
                   const safe = sanitizeExternalUrl(selectedEntity.socialLinks?.[k]);
                   if (!safe) return null;
                   return (
                     <a key={k} className="chip" href={safe} target="_blank" rel="noopener noreferrer">
-                      <Globe size={12} /> {k === 'website' ? 'Site' : k}
+                      <Globe size={12} /> {k === 'website' ? 'Site' : k === 'linkedin' ? 'LinkedIn' : k}
                     </a>
                   );
                 })}
@@ -3969,12 +4115,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </Suspense>
       )}
       {sheet === 'menu' && (
-        <section className="sheet h-mid festive-sheet" data-sheet="menu" key={role} role="dialog" aria-modal="false" aria-label="Espace" onKeyDown={trapDrawerFocus}>
-          <SheetSnowStrip />
+        <section className="sheet h-mid" data-sheet="menu" key={role} role="dialog" aria-modal="false" aria-label="Espace" onKeyDown={trapDrawerFocus}>
           <div className="handle" />
           <div className="sheet-head">
             <div className="menu-head-brand">
-              <FestiveOmniLogo size={30} />
+              <OmniLogo size={30} />
               <div>
                 <div className="eyebrow">Menu · {role === 'admin' ? 'Admin' : role === 'operator' ? 'Opérateur' : role === 'seller' ? 'Vendeur' : 'Acheteur'}</div>
                 <h1>Tout Omni, depuis ici</h1>
@@ -3984,12 +4129,12 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
 
           <div className="menu-sections">
-            <div className="editorial-banner holiday">
+            <div className="editorial-banner">
               <div className="editorial-banner-head">
-                <span className="editorial-banner-title">Joyeux Noël &amp; belles fêtes</span>
-                <span className="holiday-pill-badge">Offre de fin d’année</span>
+                <span className="editorial-banner-title">Omni · En ligne &amp; autour de vous</span>
+                <span className="gold-pill-badge">Index réel</span>
               </div>
-              <p className="tiny muted">Omni, votre regard sur les offres disponibles : vérifiez en direct, commandez en retrait ou en livraison et profitez des remises des fêtes.</p>
+              <p className="tiny muted">Trouvez lieux, services et sites web en direct, vérifiez la disponibilité en 5 minutes et réservez avec votre code QR Omni.</p>
             </div>
 
             {!sessionUser && (
@@ -4107,7 +4252,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
                   <span className="mi"><Film size={15} /></span>
-                  <span><b>Découvrir Omni en vidéo</b><small>aperçu 15 s, film 35 s et remises des fêtes</small></span>
+                  <span><b>Découvrir Omni en vidéo</b><small>aperçu 15 s, film 35 s et fonctionnement réel</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>
@@ -4961,7 +5106,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         <section className="sheet h-mid" data-sheet="tour" role="region" aria-label="Tournée du jour">
           <div className="handle" />
           <div className="sheet-head">
-            <div><div className="eyebrow">Terrain</div><h1>Ma tournée du jour</h1></div>
+            <div><div className="eyebrow">Terrain · Lomé</div><h1>Ma tournée du jour</h1></div>
             <button type="button" className="sheet-close" onClick={() => { setSelVisitId(null); setSheet('menu'); }} aria-label="Fermer"><X size={15} /></button>
           </div>
           {tourState === 'loading' && <Skeleton variant="pitem" count={4} />}
@@ -4974,24 +5119,63 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           {visitToast !== '' && <p className="sheet-notice" role="status">{visitToast}</p>}
           {tourState === 'idle' && selVisitId === null && (
             <>
-              {visits.length === 0 && <p className="sub">Aucun dossier à visiter pour le moment.</p>}
-              {visits.map((visit) => (
-                <div className="cardbox mt-8" key={visit.id}>
-                  <div className="inline-row-between">
-                    <div>
-                      <b>{visit.subjectName || (visit.subjectType === 'offer_report' ? 'Signalement' : visit.subjectType === 'claim' ? 'Revendication' : 'Vérification')}</b>
-                      <br />
-                      <span className="tiny muted">{visit.subjectType === 'offer_report' ? 'Signalement' : visit.subjectType === 'claim' ? 'Revendication' : 'Vérification'}{visit.zone ? ` · ${visit.zone}` : ''}</span>
-                    </div>
-                    <span className="status ink">{visit.state === 'a_visiter' ? 'À visiter' : visit.state === 'en_cours' ? (visit.mine ? 'À constater' : 'Pris') : visit.state === 'transmis' ? 'Transmis' : 'Reprogrammé'}</span>
-                  </div>
-                  <div className="btnrow mt-6">
-                    {(visit.state === 'a_visiter' || (visit.state === 'en_cours' && visit.mine)) && (
-                      <button className="btn sm" type="button" disabled={visitBusy === visit.id} onClick={() => { openDossier(visit); }}>{visit.state === 'a_visiter' ? 'Prendre' : 'Constater'}</button>
-                    )}
-                  </div>
+              <div className="admin-filter-row mt-6">
+                <div className="fld flex-1-fld">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    value={tourSearch}
+                    onChange={(e) => setTourSearch(e.target.value)}
+                    placeholder="Rechercher un lieu ou une zone…"
+                    aria-label="Filtrer les visites terrain"
+                  />
                 </div>
-              ))}
+                <div className="chips mt-6" role="group" aria-label="Statut de visite">
+                  {([
+                    ['all', 'Tout'],
+                    ['a_visiter', 'À visiter'],
+                    ['en_cours', 'En cours'],
+                    ['transmis', 'Transmis'],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`chip${tourFilter === key ? ' active' : ''}`}
+                      aria-pressed={tourFilter === key}
+                      onClick={() => setTourFilter(key)}
+                    >
+                      <span className="dot" />{label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {(() => {
+                const q = tourSearch.trim().toLowerCase();
+                const visibleVisits = visits.filter((v) => {
+                  if (tourFilter !== 'all' && v.state !== tourFilter) return false;
+                  if (!q) return true;
+                  return (v.subjectName ?? '').toLowerCase().includes(q) || (v.zone ?? '').toLowerCase().includes(q);
+                });
+                if (visibleVisits.length === 0) {
+                  return <p className="sub mt-8">Aucun dossier à afficher pour ce filtre.</p>;
+                }
+                return visibleVisits.map((visit) => (
+                  <div className="cardbox mt-8" key={visit.id}>
+                    <div className="inline-row-between">
+                      <div>
+                        <b>{visit.subjectName || (visit.subjectType === 'offer_report' ? 'Signalement' : visit.subjectType === 'claim' ? 'Revendication' : 'Vérification')}</b>
+                        <br />
+                        <span className="tiny muted">{visit.subjectType === 'offer_report' ? 'Signalement' : visit.subjectType === 'claim' ? 'Revendication' : 'Vérification'}{visit.zone ? ` · ${visit.zone}` : ''}</span>
+                      </div>
+                      <span className="status ink">{visit.state === 'a_visiter' ? 'À visiter' : visit.state === 'en_cours' ? (visit.mine ? 'À constater' : 'Pris') : visit.state === 'transmis' ? 'Transmis' : 'Reprogrammé'}</span>
+                    </div>
+                    <div className="btnrow mt-6">
+                      {(visit.state === 'a_visiter' || (visit.state === 'en_cours' && visit.mine)) && (
+                        <button className="btn sm" type="button" disabled={visitBusy === visit.id} onClick={() => { openDossier(visit); }}>{visit.state === 'a_visiter' ? 'Prendre' : 'Constater'}</button>
+                      )}
+                    </div>
+                  </div>
+                ));
+              })()}
             </>
           )}
           {tourState === 'idle' && selVisitId !== null && (() => {
@@ -5019,6 +5203,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                       </label>
                       <button className="btn ghost sm btn-auto" type="button" disabled={findingLocating} onClick={() => locateForFinding()}>{findingPosition ? 'Position relevée ✓' : findingLocating ? 'Localisation…' : 'Relever la position'}</button>
                     </div>
+                    {findingPhotoPreviews.length > 0 && (
+                      <div className="tour-photo-strip mt-6">
+                        {findingPhotoPreviews.map((url, idx) => (
+                          <img key={`${url}-${idx}`} src={url} alt={`Photo terrain ${idx + 1}`} className="tour-photo-thumb" />
+                        ))}
+                      </div>
+                    )}
                     <div className="eyebrow mt-11">Ce que j’ai constaté</div>
                     <div className="chiprow mt-6">
                       <span className={`chip${findingLieu ? ' active' : ''}`} role="button" tabIndex={0} onClick={() => setFindingLieu(true)}><span className="dot" />Lieu conforme</span>
@@ -5034,7 +5225,9 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     <div className="fld mt-9">
                       <input value={findingReserve} onChange={(event) => setFindingReserve(event.target.value)} placeholder="Réserve (optionnel)…" aria-label="Réserve optionnelle" maxLength={500} />
                     </div>
-                    <button className="btn ok mt-10" type="button" disabled={visitBusy === visit.id || findingUploading} onClick={() => void transmitConstat(visit.id)}>{visitBusy === visit.id ? 'Transmission…' : 'Transmettre à l’admin'}</button>
+                    <div className="tour-sticky-bar mt-10">
+                      <button className="btn ok" type="button" disabled={visitBusy === visit.id || findingUploading} onClick={() => void transmitConstat(visit.id)}>{visitBusy === visit.id ? 'Transmission…' : 'Transmettre à l’admin'}</button>
+                    </div>
                     <div className="fld mt-9">
                       <input value={reprogramReason} onChange={(event) => setReprogramReason(event.target.value)} placeholder="Motif de reprogrammation…" aria-label="Motif de reprogrammation" maxLength={1000} />
                     </div>
@@ -5171,6 +5364,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             } else if (created) {
               // BRANCHES — accueil après CRÉATION (une seule étape, jamais un mur ; S-31).
               setWelcomeName(typeof user.name === 'string' && user.name.trim() !== '' ? user.name.trim() : null);
+              const chosenIntent = typeof window !== 'undefined' ? window.localStorage?.getItem('omni-signup-intent') : null;
+              if (chosenIntent === 'seller') { setRole('seller'); void loadSellerWorkspace(); }
               setSheet('welcome');
             } else {
               setSheet('menu');

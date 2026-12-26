@@ -1,14 +1,62 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ShieldCheck, UserX, RefreshCw, CheckCircle2, Archive, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ShieldCheck, UserX, RefreshCw, CheckCircle2, Archive, X, Eye, FileText, Search } from 'lucide-react';
 import { getAuthToken } from '../auth';
-import { getAdminConsole, getAdminDataLedger, getReviewQueue, getDemandSignals, listOfferReports, decideOfferReport, listAcquisitionObjectives, createAcquisitionObjective, setAcquisitionObjectiveState, createFieldVisit, getRoleManagementAccounts, listTeams, createTeam, inviteTeamMember, revokeTeamInvite, setTeamMemberStatus, listAdminAuditEvents, reconcileRecharges, reviewFacilityClaim, setFacilityOperationalState, setManagedStaffRole, getAdminSellerActivationQueue, adminActivateSellerAccount, assignFacilityZone } from './api';
+import {
+  getAdminConsole,
+  getAdminDataLedger,
+  getReviewQueue,
+  getDemandSignals,
+  listOfferReports,
+  decideOfferReport,
+  listAcquisitionObjectives,
+  createAcquisitionObjective,
+  setAcquisitionObjectiveState,
+  createFieldVisit,
+  getRoleManagementAccounts,
+  listTeams,
+  createTeam,
+  inviteTeamMember,
+  revokeTeamInvite,
+  setTeamMemberStatus,
+  listAdminAuditEvents,
+  reconcileRecharges,
+  reviewFacilityClaim,
+  setManagedStaffRole,
+  getAdminSellerActivationQueue,
+  adminActivateSellerAccount,
+  assignFacilityZone,
+  fetchPrivateClaimEvidenceBlob,
+} from './api';
 import { Skeleton } from './Skeleton';
 import { AdminImportConsole } from './AdminImportConsole';
 import { OmniLogo } from './OmniLogo';
-import type { AdminConsoleResult, AdminDataLedgerResult, DemandSignal, OfferReportOutcome, OfferReportQueueItem, AcquisitionObjective, ReviewOutcome, ReviewQueueItem, RoleManagementAccount, Team, TeamInvite, TeamMember } from './types';
+import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
+import type {
+  AdminConsoleResult,
+  AdminDataLedgerResult,
+  DemandSignal,
+  OfferReportOutcome,
+  OfferReportQueueItem,
+  AcquisitionObjective,
+  ReviewOutcome,
+  ReviewQueueItem,
+  RoleManagementAccount,
+  Team,
+  TeamInvite,
+  TeamMember,
+} from './types';
 
 type RbacPerspective = 'super_admin' | 'kyc' | 'moderation' | 'terrain' | 'support';
 type AdminTab = 'queues' | 'team' | 'field' | 'market';
+type QueueFilter = 'all' | 'kyc' | 'claim' | 'reports';
+
+type LoadedEvidencePreview = {
+  index: number;
+  evidenceKind: string;
+  objectUrl?: string;
+  contentType?: string;
+  error?: string;
+};
 
 type AdminV13Props = {
   onClose: () => void;
@@ -17,12 +65,20 @@ type AdminV13Props = {
 
 type Toast = { kind: 'ok' | 'err'; text: string };
 
+const EVIDENCE_KIND_LABEL: Record<string, string> = {
+  identity: 'Pièce d’identité',
+  company: 'Justificatif d’activité',
+  location: 'Photo du lieu',
+  utility_bill: 'Facture / adresse',
+  manager_note: 'Attestation',
+};
+
 export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
+  const [locale, setLocale] = useState<AppLocale>(() => detectInitialLocale());
+  const en = locale === 'en';
   const [consoleData, setConsoleData] = useState<AdminConsoleResult | null>(null);
   const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
-  // MV1 X04 — ce que Lomé cherche sans trouver (lecture staff-only).
   const [demandSignals, setDemandSignals] = useState<DemandSignal[]>([]);
-  // TF-5 — signalements d'offre + objectifs d'acquisition (D-SIG-1…5).
   const [reports, setReports] = useState<OfferReportQueueItem[]>([]);
   const [reportReasons, setReportReasons] = useState<Record<string, string>>({});
   const [reportBusy, setReportBusy] = useState<string | null>(null);
@@ -51,7 +107,25 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
   const [zoneBusy, setZoneBusy] = useState<string | null>(null);
   const [rbacRole, setRbacRole] = useState<RbacPerspective>('super_admin');
   const [adminTab, setAdminTab] = useState<AdminTab>('queues');
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
+  const [queueSearch, setQueueSearch] = useState('');
+  const [expandedEvidenceIds, setExpandedEvidenceIds] = useState<Record<string, boolean>>({});
+  const [loadingEvidenceId, setLoadingEvidenceId] = useState<string | null>(null);
+  const [evidencePreviews, setEvidencePreviews] = useState<Record<string, LoadedEvidencePreview[]>>({});
+  const createdUrlsRef = useRef<string[]>([]);
   const [dataGraph, setDataGraph] = useState<AdminDataLedgerResult | null>(null);
+
+  useEffect(() => {
+    const urls = createdUrlsRef.current;
+    return () => {
+      for (const u of urls) URL.revokeObjectURL(u);
+    };
+  }, []);
+
+  const switchLocale = (next: AppLocale) => {
+    setLocale(next);
+    persistLocale(next);
+  };
 
   const load = useCallback(async () => {
     setState('loading');
@@ -103,13 +177,87 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
 
   useEffect(() => { void load(); }, [load]);
 
+  const toggleEvidencePreview = useCallback(async (item: ReviewQueueItem) => {
+    const id = item.requestId;
+    if (expandedEvidenceIds[id]) {
+      setExpandedEvidenceIds((prev) => ({ ...prev, [id]: false }));
+      return;
+    }
+    setExpandedEvidenceIds((prev) => ({ ...prev, [id]: true }));
+    if (evidencePreviews[id]) return;
+
+    const count = Math.max(item.evidenceCount, item.evidenceItems?.length ?? 0);
+    if (count === 0) return;
+
+    setLoadingEvidenceId(id);
+    try {
+      const token = await getAuthToken();
+      if (!token) {
+        setEvidencePreviews((prev) => ({ ...prev, [id]: [{ index: 0, evidenceKind: 'identity', error: 'Session requise.' }] }));
+        return;
+      }
+      const items = item.evidenceItems && item.evidenceItems.length > 0
+        ? item.evidenceItems
+        : Array.from({ length: count }, (_, idx) => ({ index: idx, evidenceKind: 'identity' }));
+
+      const loaded: LoadedEvidencePreview[] = await Promise.all(
+        items.map(async (ev) => {
+          const res = await fetchPrivateClaimEvidenceBlob({
+            token,
+            facilityId: item.facilityId,
+            requestId: item.requestId,
+            index: ev.index,
+          });
+          if (!res.ok) {
+            return { index: ev.index, evidenceKind: ev.evidenceKind, error: res.message };
+          }
+          createdUrlsRef.current.push(res.objectUrl);
+          return {
+            index: ev.index,
+            evidenceKind: ev.evidenceKind,
+            objectUrl: res.objectUrl,
+            contentType: res.contentType,
+          };
+        }),
+      );
+      setEvidencePreviews((prev) => ({ ...prev, [id]: loaded }));
+    } catch {
+      setEvidencePreviews((prev) => ({ ...prev, [id]: [{ index: 0, evidenceKind: 'identity', error: 'Impossible de charger les pièces.' }] }));
+    } finally {
+      setLoadingEvidenceId(null);
+    }
+  }, [expandedEvidenceIds, evidencePreviews]);
+
+  const filteredQueue = useMemo(() => {
+    const q = queueSearch.trim().toLowerCase();
+    return queue.filter((item) => {
+      if (queueFilter === 'kyc' && !item.isSellerKyc) return false;
+      if (queueFilter === 'claim' && item.isSellerKyc) return false;
+      if (queueFilter === 'reports') return false;
+      if (!q) return true;
+      return (
+        item.facilityName.toLowerCase().includes(q)
+        || (item.zone ?? '').toLowerCase().includes(q)
+        || (item.submittedPhone ?? '').toLowerCase().includes(q)
+        || (item.submittedNote ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [queue, queueFilter, queueSearch]);
+
+  const filteredReports = useMemo(() => {
+    if (queueFilter === 'kyc' || queueFilter === 'claim') return [];
+    const q = queueSearch.trim().toLowerCase();
+    if (!q) return reports;
+    return reports.filter((r) => (r.productName ?? '').toLowerCase().includes(q) || (r.detail ?? '').toLowerCase().includes(q));
+  }, [reports, queueFilter, queueSearch]);
+
   const review = useCallback(async (requestId: string, outcome: ReviewOutcome, facilityName: string) => {
     setActingId(requestId);
     setToast(null);
     try {
       const token = await getAuthToken();
       if (!token) { setToast({ kind: 'err', text: 'Session requise.' }); return; }
-      const result = await reviewFacilityClaim({ requestId, outcome, reason: 'Revue depuis la console 1:1', token });
+      const result = await reviewFacilityClaim({ requestId, outcome, reason: 'Revue depuis la console équipe', token });
       if (result.ok) {
         setToast({ kind: 'ok', text: `${facilityName}: ${outcome === 'certified' ? 'certifiée' : outcome === 'rejected' ? 'rejetée' : 'preuve demandée'}.` });
         void load();
@@ -123,7 +271,6 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     }
   }, [load]);
 
-  // TF-6 — mettre un dossier en tournée (admin ; la décision reste aux files).
   const [tourBusy, setTourBusy] = useState<string | null>(null);
   const enqueueTour = useCallback(async (key: string, subjectType: 'verification' | 'claim' | 'offer_report', subjectId: string, label: string) => {
     setTourBusy(key);
@@ -145,8 +292,6 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     }
   }, [load]);
 
-  // TF-5 / D-SIG-1 — trancher un signalement (motif obligatoire, audité).
-  // Vue réservée admin ici : reviewer/admin peuvent constater ET clore.
   const decideReport = useCallback(async (reportId: string, productName: string, outcome: OfferReportOutcome) => {
     const reason = (reportReasons[reportId] ?? '').trim();
     if (reason.length < 3) { setToast({ kind: 'err', text: 'Motivez la décision (3 lettres minimum).' }); return; }
@@ -171,7 +316,6 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     }
   }, [load, reportReasons]);
 
-  // TF-5 / D-SIG-4 — faire d'un vide mesuré un objectif d'acquisition suivi.
   const makeObjective = useCallback(async (query: string, seekers: number) => {
     setObjectiveBusy(query);
     setToast(null);
@@ -192,15 +336,15 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     }
   }, [load]);
 
-  const advanceObjective = useCallback(async (objectiveId: string, query: string, state: AcquisitionObjective['state']) => {
+  const advanceObjective = useCallback(async (objectiveId: string, query: string, stateValue: AcquisitionObjective['state']) => {
     setObjectiveBusy(objectiveId);
     setToast(null);
     try {
       const token = await getAuthToken();
       if (!token) { setToast({ kind: 'err', text: 'Session requise.' }); return; }
-      const result = await setAcquisitionObjectiveState({ objectiveId, state, token });
+      const result = await setAcquisitionObjectiveState({ objectiveId, state: stateValue, token });
       if (result.ok && result.data) {
-        setToast({ kind: 'ok', text: `${query} : ${state === 'recrute' ? 'en recrutement' : state === 'clos' ? 'clos' : 'rouvert'}.` });
+        setToast({ kind: 'ok', text: `${query} : ${stateValue === 'recrute' ? 'en recrutement' : stateValue === 'clos' ? 'clos' : 'rouvert'}.` });
         void load();
       } else {
         setToast({ kind: 'err', text: result.error?.message ?? 'Objectif non mis à jour.' });
@@ -251,7 +395,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
           credited ? `${credited} confirmée(s)` : '',
           notApproved ? `${notApproved} pas encore approuvée(s)` : '',
           noRef ? `${noRef} sans référence` : '',
-          unchanged -notApproved - noRef ? `${unchanged - notApproved - noRef} autre(s)` : '',
+          unchanged - notApproved - noRef ? `${unchanged - notApproved - noRef} autre(s)` : '',
         ].filter(Boolean).join(' · ');
         setToast({ kind: 'ok', text: `Revérifié (${rechecked}): ${detail || 'aucune en attente.'}${errors.length ? ` · ${errors.length} erreurs` : ''}.` });
       } else {
@@ -266,26 +410,26 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
   }, [load]);
 
   const confirmRoleComposer = useCallback(async () => {
-    if (!roleDraft) return;;
+    if (!roleDraft) return;
     const trimmed = roleDraftText.trim();
-    if (!trimmed) { setToast({ kind: "err", text: "Un motif est requis pour cette action." }); return; }
+    if (!trimmed) { setToast({ kind: 'err', text: 'Un motif est requis pour cette action.' }); return; }
     const { accountId, role, desired, label } = roleDraft;
     setRoleBusy(`${accountId}:${role}:${desired}`);
     setToast(null);
     try {
       const token = await getAuthToken();
-      if (!token) { setToast({ kind: "err", text: "Session requise." }); return; }
+      if (!token) { setToast({ kind: 'err', text: 'Session requise.' }); return; }
       const result = await setManagedStaffRole({ token, accountId, role, status: desired, reason: trimmed });
       if (result.ok) {
-        setToast({ kind: "ok", text: `${label} ${desired === "active" ? "ajouté" : "révoqué"} : ${role}.` });
+        setToast({ kind: 'ok', text: `${label} ${desired === 'active' ? 'ajouté' : 'révoqué'} : ${role}.` });
         setRoleDraft(null);
-        setRoleDraftText("");
+        setRoleDraftText('');
         void load();
       } else {
-        setToast({ kind: "err", text: result.error?.message ?? "Changement de rôle non enregistré." });
+        setToast({ kind: 'err', text: result.error?.message ?? 'Changement de rôle non enregistré.' });
       }
     } catch (caught) {
-      setToast({ kind: "err", text: caught instanceof Error ? caught.message : "Changement de rôle non enregistré." });
+      setToast({ kind: 'err', text: caught instanceof Error ? caught.message : 'Changement de rôle non enregistré.' });
     } finally {
       setRoleBusy(null);
     }
@@ -293,7 +437,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
 
   const cancelRoleComposer = useCallback(() => {
     setRoleDraft(null);
-    setRoleDraftText("");
+    setRoleDraftText('');
   }, []);
 
   const openRoleComposer = useCallback((accountId: string, role: 'operator' | 'reviewer', desired: 'active' | 'revoked') => {
@@ -398,7 +542,14 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     try {
       const token = await getAuthToken();
       if (!token) { setToast({ kind: 'err', text: 'Session requise.' }); return; }
-      const result = await setTeamMemberStatus({ token, teamId: member.teamId, accountId: member.accountId, roleInTeam: member.roleInTeam, status, reason: status === 'revoked' ? `Retrait manuel de ${member.authUserId || member.accountId}` : `Réactivation de ${member.authUserId || member.accountId}` });
+      const result = await setTeamMemberStatus({
+        token,
+        teamId: member.teamId,
+        accountId: member.accountId,
+        roleInTeam: member.roleInTeam,
+        status,
+        reason: status === 'revoked' ? `Retrait manuel de ${member.authUserId || member.accountId}` : `Réactivation de ${member.authUserId || member.accountId}`,
+      });
       if (result.ok) {
         setToast({ kind: 'ok', text: status === 'revoked' ? 'Membre retiré de l’équipe.' : 'Membre réactivé.' });
         void load();
@@ -443,19 +594,26 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
       <div className="sheet-head">
         <div className="menu-head-brand">
           <OmniLogo size={28} />
-          <div><div className="eyebrow">Pilotage équipe</div><h1>Console Omni</h1></div>
+          <div>
+            <div className="eyebrow">{en ? 'Operations & trust' : 'Pilotage équipe'}</div>
+            <h1>{en ? 'Omni Console' : 'Console Omni'}</h1>
+          </div>
         </div>
         <div className="inline-row-gap">
+          <div className="seg-buttons-tight" role="group" aria-label={en ? 'Language' : 'Langue'}>
+            <button type="button" className={locale === 'fr' ? 'btn sm btn-xs-auto' : 'btn ghost sm btn-xs-auto'} aria-pressed={locale === 'fr'} onClick={() => switchLocale('fr')}>FR</button>
+            <button type="button" className={locale === 'en' ? 'btn sm btn-xs-auto' : 'btn ghost sm btn-xs-auto'} aria-pressed={locale === 'en'} onClick={() => switchLocale('en')}>EN</button>
+          </div>
           <span className="status ink">Admin</span>
-          <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
+          <button type="button" className="sheet-close" onClick={onClose} aria-label={en ? 'Close' : 'Fermer'}><X size={15} /></button>
         </div>
       </div>
       <div className="rbac-strip" role="tablist" aria-label="Rôles équipe">
         {([
           ['super_admin', 'Super Admin'],
           ['kyc', 'KYC'],
-          ['moderation', 'Modération'],
-          ['terrain', 'Terrain'],
+          ['moderation', en ? 'Moderation' : 'Modération'],
+          ['terrain', en ? 'Field' : 'Terrain'],
           ['support', 'Support'],
         ] as Array<[RbacPerspective, string]>).map(([key, label]) => (
           <button
@@ -471,47 +629,57 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
         ))}
       </div>
       {rbacRole === 'support' && (
-        <p className="sheet-notice" role="status">Mode consultation Support : lecture seule et suivi des incidents.</p>
+        <p className="sheet-notice" role="status">
+          {en
+            ? 'Support view: consultation only for incident tracking.'
+            : 'Mode consultation Support : lecture seule et suivi des incidents.'}
+        </p>
       )}
       {state === 'loading' && <Skeleton variant="pitem" count={4} />}
       {state === 'unauthorized' && <p className="sub" role="alert">{error || 'Accès équipe non ouvert pour cette session.'}</p>}
       {state === 'error' && (
         <div role="alert">
           <p className="sub">{error}</p>
-          <button className="btn ghost sm btn-auto mt-6" onClick={() => void load()}><RefreshCw size={14} /> Réessayer</button>
+          <button className="btn ghost sm btn-auto mt-6" onClick={() => void load()}><RefreshCw size={14} /> {en ? 'Retry' : 'Réessayer'}</button>
         </div>
       )}
       {state === 'ready' && consoleData && (
         <>
-          <div className="editorial-banner holiday mt-8">
+          <div className="editorial-banner mt-8">
             <div className="editorial-banner-head">
-              <span className="holiday-pill-badge">Console · Noël</span>
+              <span className="gold-pill-badge">{en ? 'Trust & Control' : 'Contrôle & Confiance Omni'}</span>
               <span className="gold-pill-badge">k-anonymat ≥ {dataGraph?.kThreshold ?? 5}</span>
             </div>
-            <div className="editorial-banner-title">Pilotage qualité, confiance &amp; modération</div>
-            <p className="tiny muted">Chaque validation de palier, modération d’annonce sponsorisée ou mission terrain est tracée en journal d’audit.</p>
+            <div className="editorial-banner-title">
+              {en ? 'Verification, quality & field moderation' : 'Pilotage qualité, confiance & modération'}
+            </div>
+            <p className="tiny muted">
+              {en
+                ? 'Every identity dossier review, report resolution and field inspection is permanently logged.'
+                : 'Chaque validation de dossier, modération d’annonce ou mission terrain est tracée en journal d’audit.'}
+            </p>
           </div>
 
           <div className="stat">
-            <div className="tile"><small>Créations</small><strong className="tabular">{consoleData.pendingActivations}</strong></div>
-            <div className="tile"><small>Revendications</small><strong className="tabular">{consoleData.pendingClaims}</strong></div>
-            <div className="tile"><small>Signalements</small><strong className="tabular">{consoleData.pendingReports}</strong></div>
-            <div className="tile"><small>Audit aujourd’hui</small><strong className="tabular">{consoleData.auditEventsToday}</strong></div>
+            <div className="tile"><small>{en ? 'Signups' : 'Créations'}</small><strong className="tabular">{consoleData.pendingActivations}</strong></div>
+            <div className="tile"><small>{en ? 'Dossiers' : 'Dossiers'}</small><strong className="tabular">{consoleData.pendingClaims}</strong></div>
+            <div className="tile"><small>{en ? 'Reports' : 'Signalements'}</small><strong className="tabular">{consoleData.pendingReports}</strong></div>
+            <div className="tile"><small>{en ? 'Audits today' : 'Audit aujourd’hui'}</small><strong className="tabular">{consoleData.auditEventsToday}</strong></div>
           </div>
 
           <div className="workspace-tabs" role="tablist" aria-label="Onglets administration">
-            <button type="button" role="tab" aria-selected={adminTab === 'queues'} className={`workspace-tab${adminTab === 'queues' ? ' active' : ''}`} onClick={() => setAdminTab('queues')}>Files &amp; Litiges</button>
-            <button type="button" role="tab" aria-selected={adminTab === 'team'} className={`workspace-tab${adminTab === 'team' ? ' active' : ''}`} onClick={() => setAdminTab('team')}>Équipe &amp; Rôles</button>
-            <button type="button" role="tab" aria-selected={adminTab === 'field'} className={`workspace-tab${adminTab === 'field' ? ' active' : ''}`} onClick={() => setAdminTab('field')}>Tournées &amp; Import</button>
-            <button type="button" role="tab" aria-selected={adminTab === 'market'} className={`workspace-tab${adminTab === 'market' ? ' active' : ''}`} onClick={() => setAdminTab('market')}>Marché &amp; Audit</button>
+            <button type="button" role="tab" aria-selected={adminTab === 'queues'} className={`workspace-tab${adminTab === 'queues' ? ' active' : ''}`} onClick={() => setAdminTab('queues')}>{en ? 'Queues & Cases' : 'Files & Dossiers'}</button>
+            <button type="button" role="tab" aria-selected={adminTab === 'team'} className={`workspace-tab${adminTab === 'team' ? ' active' : ''}`} onClick={() => setAdminTab('team')}>{en ? 'Team & Roles' : 'Équipe & Rôles'}</button>
+            <button type="button" role="tab" aria-selected={adminTab === 'field'} className={`workspace-tab${adminTab === 'field' ? ' active' : ''}`} onClick={() => setAdminTab('field')}>{en ? 'Tours & Import' : 'Tournées & Import'}</button>
+            <button type="button" role="tab" aria-selected={adminTab === 'market'} className={`workspace-tab${adminTab === 'market' ? ' active' : ''}`} onClick={() => setAdminTab('market')}>{en ? 'Market & Audit' : 'Marché & Audit'}</button>
           </div>
 
           {confirm && (
             <div className="cardbox mt-8" role="alertdialog" aria-label="Confirmation">
               <p className="sub">{confirm.text}</p>
               <div className="btnrow mt-6">
-                <button className="btn ghost sm" type="button" onClick={() => setConfirm(null)}>Annuler</button>
-                <button className="btn sm" type="button" onClick={() => { const run = confirm.run; setConfirm(null); run(); }}>Confirmer</button>
+                <button className="btn ghost sm" type="button" onClick={() => setConfirm(null)}>{en ? 'Cancel' : 'Annuler'}</button>
+                <button className="btn sm" type="button" onClick={() => { const run = confirm.run; setConfirm(null); run(); }}>{en ? 'Confirm' : 'Confirmer'}</button>
               </div>
             </div>
           )}
@@ -521,65 +689,180 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
             <>
               <div className="cardbox mt-8">
                 <div className="inline-row-between">
-                  <div><b>Recharges portefeuille</b><br /><span className="tiny muted">Re-vérifier les recharges en attente</span></div>
+                  <div>
+                    <b>{en ? 'Balance recharges' : 'Recharges portefeuille'}</b>
+                    <br />
+                    <span className="tiny muted">{en ? 'Recheck pending top-ups' : 'Re-vérifier les recharges en attente'}</span>
+                  </div>
                   <button className="btn sm btn-auto" type="button" disabled={reconciling || rbacRole === 'support'} onClick={() => void reconcile()}><RefreshCw size={14} /> {reconciling ? 'Vérification…' : 'Re-vérifier'}</button>
                 </div>
               </div>
-              {queue.length === 0 && <p className="sub mt-8">Aucune demande de revendication en attente.</p>}
-              {queue.map((item) => (
-                <div className="cardbox mt-8" key={item.requestId}>
-                  <div className="inline-action-row">
-                    <div>
-                      <b>{item.facilityName}</b>
-                      <br />
-                      <span className="tiny muted tabular">{item.state === 'claim' ? 'Revendication' : item.state} · {item.evidenceCount} preuve{item.evidenceCount === 1 ? '' : 's'}</span>
-                    </div>
-                    <span className="status ink">À valider</span>
-                  </div>
-                  {(onFocusFacility && item.latitude && item.longitude) && (
-                    <button className="btn ghost sm btn-auto mt-6" onClick={() => onFocusFacility(item.latitude, item.longitude, `review-${item.requestId}`)}><ShieldCheck size={13} /> Voir sur la carte</button>
-                  )}
-                  <div className="inline-field-row">
-                    <input className="fld" type="text" value={zoneDrafts[item.facilityId] ?? item.zone ?? ''} onChange={(e) => setZoneDrafts((d) => ({ ...d, [item.facilityId]: e.target.value }))} placeholder="Zone de mission (ex. Lomé Est)" aria-label={`Zone de ${item.facilityName}`} />
-                    <button className="btn ghost sm btn-auto" type="button" disabled={zoneBusy === item.facilityId} onClick={() => void assignZone(item.facilityId, item.facilityName)}>{zoneBusy === item.facilityId ? '…' : 'Zone'}</button>
-                  </div>
-                  <div className="btnrow mt-8">
-                    <button className="btn sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'certified', item.facilityName)}><CheckCircle2 size={14} /> Valider palier</button>
-                    <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'needs_more_evidence', item.facilityName)}><Archive size={14} /> Preuve</button>
-                    <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'rejected', item.facilityName)}>Rétrograder</button>
-                    <button className="btn ghost sm" type="button" disabled={tourBusy === item.requestId || rbacRole === 'support'} onClick={() => void enqueueTour(item.requestId, item.state === 'claim' ? 'claim' : 'verification', item.facilityId, item.facilityName)}>{tourBusy === item.requestId ? '…' : 'Mettre en tournée'}</button>
-                  </div>
+
+              <div className="admin-filter-row mt-8">
+                <div className="fld flex-1-fld">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    value={queueSearch}
+                    onChange={(e) => setQueueSearch(e.target.value)}
+                    placeholder={en ? 'Filter by name, phone or zone…' : 'Filtrer par lieu, téléphone ou zone…'}
+                    aria-label={en ? 'Filter queue' : 'Filtrer la file'}
+                  />
                 </div>
-              ))}
-              <div className="cardbox mt-8">
-                <div className="eyebrow">Contrôles d’offres &amp; publicités</div>
-                {reports.length === 0 && <p className="tiny muted">Aucun signalement en attente.</p>}
-                {reports.map((report) => (
-                  <div className="cardbox mt-6" key={report.id}>
-                    <div className="inline-row-between">
-                      <div>
-                        <b>{report.productName || 'Offre'}</b>
-                        <br />
-                        <span className="tiny muted">{report.motif === 'prix_trompeur' ? 'Prix trompeur' : report.motif === 'visuel_non_conforme' ? 'Visuel ne correspond pas' : 'Indisponible en réalité'}{report.detail ? ` · ${report.detail}` : ''}</span>
-                      </div>
-                      <span className="status ink">{report.state === 'nouveau' ? 'À contrôler' : report.state === 'constate_infirme' ? 'Infirmé' : report.state === 'constate_confirme' ? 'Confirmé' : 'Traité'}</span>
-                    </div>
-                    {report.state !== 'traite' && (
-                      <>
-                        <div className="inline-field-row">
-                          <input className="fld flex-1-fld" type="text" value={reportReasons[report.id] ?? ''} onChange={(e) => setReportReasons((d) => ({ ...d, [report.id]: e.target.value }))} placeholder="Motif de la décision (constat…)" aria-label={`Motif pour ${report.productName || 'cette offre'}`} />
-                        </div>
-                        <div className="btnrow mt-6">
-                          <button className="btn ghost sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_infirme')}>Infirmer</button>
-                          <button className="btn ghost sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_confirme')}>Confirmer</button>
-                          <button className="btn sm" disabled={reportBusy === report.id} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'traite')}>Traiter</button>
-                          <button className="btn ghost sm" type="button" disabled={tourBusy === report.id} onClick={() => void enqueueTour(report.id, 'offer_report', report.productId, report.productName || 'Offre')}>{tourBusy === report.id ? '…' : 'Mettre en tournée'}</button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))}
+                <div className="chips mt-6" role="group" aria-label={en ? 'Queue filter' : 'Filtre de file'}>
+                  {([
+                    ['all', en ? 'All' : 'Tout'],
+                    ['kyc', en ? 'Merchant KYC' : 'KYC Vendeur'],
+                    ['claim', en ? 'Revendications' : 'Revendications'],
+                    ['reports', en ? 'Reports' : 'Signalements'],
+                  ] as Array<[QueueFilter, string]>).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className={`chip${queueFilter === k ? ' active' : ''}`}
+                      aria-pressed={queueFilter === k}
+                      onClick={() => setQueueFilter(k)}
+                    >
+                      <span className="dot" />{lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {queueFilter !== 'reports' && filteredQueue.length === 0 && (
+                <p className="sub mt-8">{en ? 'No pending dossiers for this filter.' : 'Aucun dossier en attente pour ce filtre.'}</p>
+              )}
+
+              {filteredQueue.map((item) => {
+                const expanded = !!expandedEvidenceIds[item.requestId];
+                const previews = evidencePreviews[item.requestId];
+                const loadingEv = loadingEvidenceId === item.requestId;
+                return (
+                  <div className="cardbox mt-8" key={item.requestId}>
+                    <div className="inline-action-row">
+                      <div>
+                        <b>{item.facilityName}</b>
+                        <div className="inline-row-gap mt-2">
+                          <span className={`status ${item.isSellerKyc ? 'ok' : 'ink'}`}>
+                            {item.isSellerKyc ? 'KYC Vendeur' : 'Revendication'}
+                          </span>
+                          <span className="tiny muted tabular">
+                            {item.evidenceCount} pièce{item.evidenceCount === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                        {item.submittedPhone && (
+                          <div className="tiny mt-4">Tél. déclaré : <b>{item.submittedPhone}</b></div>
+                        )}
+                        {item.submittedNote && (
+                          <div className="tiny muted mt-2">Note : {item.submittedNote}</div>
+                        )}
+                      </div>
+                      <span className="status ink">À valider</span>
+                    </div>
+
+                    <div className="btnrow mt-6">
+                      {item.evidenceCount > 0 && (
+                        <button
+                          type="button"
+                          className="btn ghost sm btn-auto"
+                          onClick={() => void toggleEvidencePreview(item)}
+                        >
+                          <Eye size={13} /> {expanded ? (en ? 'Hide documents' : 'Masquer les pièces') : `${en ? 'View documents' : 'Voir les pièces'} (${item.evidenceCount})`}
+                        </button>
+                      )}
+                      {(onFocusFacility && item.latitude && item.longitude) && (
+                        <button
+                          type="button"
+                          className="btn ghost sm btn-auto"
+                          onClick={() => onFocusFacility(item.latitude, item.longitude, `review-${item.requestId}`)}
+                        >
+                          <ShieldCheck size={13} /> {en ? 'Locate' : 'Voir sur la carte'}
+                        </button>
+                      )}
+                    </div>
+
+                    {expanded && (
+                      <div className="evidence-gallery mt-8">
+                        {loadingEv && <Skeleton variant="pitem" count={2} />}
+                        {!loadingEv && previews && previews.map((ev) => (
+                          <div className="evidence-thumb" key={`${item.requestId}-${ev.index}`}>
+                            <span className="tiny muted block mb-4">
+                              {EVIDENCE_KIND_LABEL[ev.evidenceKind] ?? ev.evidenceKind}
+                            </span>
+                            {ev.error ? (
+                              <span className="tiny muted">{ev.error}</span>
+                            ) : ev.objectUrl && ev.contentType?.startsWith('image/') ? (
+                              <a href={ev.objectUrl} target="_blank" rel="noopener noreferrer" title="Ouvrir en grand">
+                                <img src={ev.objectUrl} alt={`${item.facilityName} - ${ev.evidenceKind}`} className="evidence-thumb-img" />
+                              </a>
+                            ) : ev.objectUrl ? (
+                              <a href={ev.objectUrl} target="_blank" rel="noopener noreferrer" className="btn ghost sm btn-auto">
+                                <FileText size={13} /> Ouvrir PDF
+                              </a>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="inline-field-row">
+                      <input
+                        className="fld"
+                        type="text"
+                        value={zoneDrafts[item.facilityId] ?? item.zone ?? ''}
+                        onChange={(e) => setZoneDrafts((d) => ({ ...d, [item.facilityId]: e.target.value }))}
+                        placeholder="Zone de mission (ex. Lomé Est)"
+                        aria-label={`Zone de ${item.facilityName}`}
+                      />
+                      <button
+                        className="btn ghost sm btn-auto"
+                        type="button"
+                        disabled={zoneBusy === item.facilityId}
+                        onClick={() => void assignZone(item.facilityId, item.facilityName)}
+                      >
+                        {zoneBusy === item.facilityId ? '…' : 'Zone'}
+                      </button>
+                    </div>
+                    <div className="btnrow mt-8">
+                      <button className="btn sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'certified', item.facilityName)}><CheckCircle2 size={14} /> {en ? 'Approve' : 'Valider palier'}</button>
+                      <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'needs_more_evidence', item.facilityName)}><Archive size={14} /> Preuve</button>
+                      <button className="btn ghost sm" disabled={actingId === item.requestId || rbacRole === 'support'} onClick={() => void review(item.requestId, 'rejected', item.facilityName)}>{en ? 'Reject' : 'Rétrograder'}</button>
+                      <button className="btn ghost sm" type="button" disabled={tourBusy === item.requestId || rbacRole === 'support'} onClick={() => void enqueueTour(item.requestId, item.state === 'claim' ? 'claim' : 'verification', item.facilityId, item.facilityName)}>{tourBusy === item.requestId ? '…' : 'Mettre en tournée'}</button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {(queueFilter === 'all' || queueFilter === 'reports') && (
+                <div className="cardbox mt-8">
+                  <div className="eyebrow">Contrôles d’offres &amp; publicités</div>
+                  {filteredReports.length === 0 && <p className="tiny muted">Aucun signalement en attente.</p>}
+                  {filteredReports.map((report) => (
+                    <div className="cardbox mt-6" key={report.id}>
+                      <div className="inline-row-between">
+                        <div>
+                          <b>{report.productName || 'Offre'}</b>
+                          <br />
+                          <span className="tiny muted">{report.motif === 'prix_trompeur' ? 'Prix trompeur' : report.motif === 'visuel_non_conforme' ? 'Visuel ne correspond pas' : 'Indisponible en réalité'}{report.detail ? ` · ${report.detail}` : ''}</span>
+                        </div>
+                        <span className="status ink">{report.state === 'nouveau' ? 'À contrôler' : report.state === 'constate_infirme' ? 'Infirmé' : report.state === 'constate_confirme' ? 'Confirmé' : 'Traité'}</span>
+                      </div>
+                      {report.state !== 'traite' && (
+                        <>
+                          <div className="inline-field-row">
+                            <input className="fld flex-1-fld" type="text" value={reportReasons[report.id] ?? ''} onChange={(e) => setReportReasons((d) => ({ ...d, [report.id]: e.target.value }))} placeholder="Motif de la décision (constat…)" aria-label={`Motif pour ${report.productName || 'cette offre'}`} />
+                          </div>
+                          <div className="btnrow mt-6">
+                            <button className="btn ghost sm" disabled={reportBusy === report.id || rbacRole === 'support'} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_infirme')}>Infirmer</button>
+                            <button className="btn ghost sm" disabled={reportBusy === report.id || rbacRole === 'support'} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'constate_confirme')}>Confirmer</button>
+                            <button className="btn sm" disabled={reportBusy === report.id || rbacRole === 'support'} onClick={() => void decideReport(report.id, report.productName || 'Offre', 'traite')}>Traiter</button>
+                            <button className="btn ghost sm" type="button" disabled={tourBusy === report.id || rbacRole === 'support'} onClick={() => void enqueueTour(report.id, 'offer_report', report.productId, report.productName || 'Offre')}>{tourBusy === report.id ? '…' : 'Mettre en tournée'}</button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
@@ -643,7 +926,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
                       <button
                         className="btn sm"
                         type="button"
-                        disabled={sellerActivationBusy !== null || candidate.suspended}
+                        disabled={sellerActivationBusy !== null || candidate.suspended || rbacRole === 'support'}
                         onClick={() => void activateSeller(candidate)}
                       >
                         {sellerActivationBusy === candidate.accountId ? 'Activation…' : 'Rendre vendeur'}
@@ -660,7 +943,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
                   <input className="fld" type="text" value={teamDraft.zone} onChange={(e) => setTeamDraft((d) => ({ ...d, zone: e.target.value }))} placeholder="Zone (optionnel)" disabled={teamBusy !== null} />
                   <input className="fld" type="text" value={teamDraft.description} onChange={(e) => setTeamDraft((d) => ({ ...d, description: e.target.value }))} placeholder="Description (optionnel)" disabled={teamBusy !== null} />
                 </div>
-                <button className="btn sm" type="button" disabled={teamBusy !== null} onClick={() => void submitTeamCreate()}>{teamBusy === 'create' ? 'Création…' : 'Créer le groupe'}</button>
+                <button className="btn sm" type="button" disabled={teamBusy !== null || rbacRole === 'support'} onClick={() => void submitTeamCreate()}>{teamBusy === 'create' ? 'Création…' : 'Créer le groupe'}</button>
                 {teams.length === 0 && teamBusy !== 'create' && <p className="tiny muted mt-6">Aucun groupe créé pour le moment.</p>}
                 {teams.map((team) => {
                   const members = teamMembers.filter((m) => m.teamId === team.id);
@@ -823,11 +1106,11 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
 
           <p className="tiny muted text-center mt-8">Le compteur de ventes ne se modifie pas ici. Chaque décision est motivée &amp; auditée.</p>
           <div className="btnrow mt-8">
-            <button className="btn ghost sm" type="button" onClick={() => void load()}><RefreshCw size={14} /> Actualiser la console</button>
+            <button className="btn ghost sm" type="button" onClick={() => void load()}><RefreshCw size={14} /> {en ? 'Refresh console' : 'Actualiser la console'}</button>
           </div>
         </>
       )}
-      <button className="btn ghost sm btn-auto mt-8" onClick={onClose}><UserX size={14} /> Fermer</button>
+      <button className="btn ghost sm btn-auto mt-8" onClick={onClose}><UserX size={14} /> {en ? 'Close' : 'Fermer'}</button>
     </section>
   );
 }

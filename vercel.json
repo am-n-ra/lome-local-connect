@@ -6,6 +6,8 @@
     { "path": "/api/v2/cron/expire-intents", "schedule": "0 3 * * *" }
   ],
   "rewrites": [
+    { "source": "/auth/callback", "destination": "/api/v2/availability?__path=/auth/callback" },
+    { "source": "/auth/callback/", "destination": "/api/v2/availability?__path=/auth/callback/" },
     { "source": "/auth", "destination": "/" },
     { "source": "/auth/:path*", "destination": "/" },
     { "source": "/api/v2/seller/catalogue/:id", "destination": "/api/v2/seller/catalogue?id=:id" },

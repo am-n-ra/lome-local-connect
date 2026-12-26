@@ -38,7 +38,7 @@ function applySecurityHeaders(res: import('node:http').ServerResponse): void {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self';",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://www.tiktok.com https://player.vimeo.com https://www.instagram.com https://www.facebook.com https://web.facebook.com https://www.linkedin.com; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'self';",
     );
   }
 }
@@ -105,6 +105,10 @@ async function start() {
 
       if (await handleApi(req, res, url.pathname, url)) return;
 
+      if (url.pathname === '/sw.js') {
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+      }
+
       if (vite) {
         if (url.pathname === '/@vite/client') {
           const transformed = await vite.transformRequest('/@vite/client');
@@ -131,6 +135,9 @@ async function start() {
       const isFile = safePath.startsWith(dist) && existsSync(safePath) && statSync(safePath).isFile();
       const filePath = isFile ? safePath : join(dist, 'index.html');
       res.statusCode = 200;
+      if (url.pathname === '/sw.js') {
+        res.setHeader('Cache-Control', 'no-store, max-age=0');
+      }
       res.setHeader('Content-Type', mime[extname(filePath)] ?? 'application/octet-stream');
       createReadStream(filePath).pipe(res);
     } catch (error) {

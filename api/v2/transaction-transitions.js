@@ -940,6 +940,36 @@ function parseVideoEmbed(rawUrl) {
     }
     return null;
   }
+  if (host === "facebook.com" || host === "web.facebook.com" || host === "fb.watch") {
+    const isFbVideo = host === "fb.watch" || /\/(?:videos|reel|watch)\b/i.test(path) || /\/share\/(?:r|v)\//i.test(path) || Boolean(parsed.searchParams.get("v"));
+    if (isFbVideo && path.length > 1) {
+      return {
+        provider: "facebook",
+        embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(canonicalUrl)}&show_text=false`,
+        canonicalUrl
+      };
+    }
+    return null;
+  }
+  if (host === "linkedin.com") {
+    const urnMatch = canonicalUrl.match(/(urn:li:(?:activity|ugcPost|share):\d{8,25})/);
+    if (urnMatch) {
+      return {
+        provider: "linkedin",
+        embedUrl: `https://www.linkedin.com/embed/feed/update/${urnMatch[1]}`,
+        canonicalUrl
+      };
+    }
+    const postIdMatch = path.match(/\/posts\/[^/]+-(?:activity|ugcPost)-(\d{8,25})/);
+    if (postIdMatch) {
+      return {
+        provider: "linkedin",
+        embedUrl: `https://www.linkedin.com/embed/feed/update/urn:li:activity:${postIdMatch[1]}`,
+        canonicalUrl
+      };
+    }
+    return null;
+  }
   return null;
 }
 function normalizeEntityMedia(raw, maxItems = 12) {
@@ -976,7 +1006,7 @@ function normalizeSocialLinks(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const record = raw;
   const out = {};
-  ["website", "instagram", "facebook", "tiktok", "youtube"].forEach((key) => {
+  ["website", "instagram", "facebook", "tiktok", "youtube", "linkedin"].forEach((key) => {
     const clean = sanitizeExternalUrl(record[key]);
     if (clean) out[key] = clean;
   });
@@ -1679,7 +1709,11 @@ var toEntity = (row) => ({
   ...row.archetype !== void 0 ? { archetype: normalizeEntityArchetype(row.archetype) } : {},
   ...row.bio !== void 0 ? { bio: row.bio === null ? null : String(row.bio) } : {},
   ...row.logo_url !== void 0 ? { logoUrl: sanitizeExternalUrl(row.logo_url) } : {},
-  ...row.cover_url !== void 0 ? { coverUrl: sanitizeExternalUrl(row.cover_url) } : {}
+  ...row.cover_url !== void 0 ? { coverUrl: sanitizeExternalUrl(row.cover_url) } : {},
+  ...row.social_links !== void 0 ? { socialLinks: normalizeSocialLinks(row.social_links) } : {},
+  ...row.facility_type !== void 0 ? {
+    facilityType: row.facility_type === "fixe" || row.facility_type === "mobile" || row.facility_type === "digital" ? String(row.facility_type) : null
+  } : {}
 });
 var toFacility = (row) => ({
   id: String(row.id),
@@ -1716,7 +1750,9 @@ var toFacility = (row) => ({
   // S4 (Heartwood) — la FORME du lieu, telle que déclarée. `null` = non déclarée (fond de
   // carte, S-05) : jamais inventée. `rayonKm` n'a de sens que pour `mobile`.
   facilityType: row.facility_type === null || row.facility_type === void 0 ? row.facility_type === void 0 ? void 0 : null : row.facility_type === "fixe" || row.facility_type === "mobile" || row.facility_type === "digital" ? String(row.facility_type) : null,
-  rayonKm: row.rayon_km === null || row.rayon_km === void 0 ? null : Number(row.rayon_km)
+  rayonKm: row.rayon_km === null || row.rayon_km === void 0 ? null : Number(row.rayon_km),
+  ...row.website_url !== void 0 ? { websiteUrl: sanitizeExternalUrl(row.website_url) } : {},
+  ...row.entity_bio !== void 0 ? { entityBio: row.entity_bio === null ? null : String(row.entity_bio) } : {}
 });
 var retryDatabase = async (operation) => {
   let lastError;
@@ -3102,7 +3138,7 @@ function createLiveTrunkRepository(sql) {
         where vr.id = ${input.requestId}::uuid
           and a.auth_user_id = ${input.authUserId}
           and a.suspended_at is null
-          and f.account_id is null
+          and (f.account_id is null or f.account_id = a.id)
           and vr.state in ('draft', 'needs_more_evidence')
         limit 1
       `);
@@ -3469,6 +3505,144 @@ function createLiveTrunkRepository(sql) {
       if (!row) throw new FieldPilotPolicyError("The claim cannot be submitted from this account or version.");
       return { requestId: String(row.request_id), facilityId: String(row.facility_id), state: "submitted", facilityTrust: "verification_submitted", version: Number(row.version), evidenceCount: Number(row.evidence_count), created: true };
     },
+    async ensureSellerKycDraft(input) {
+      const rows = await retryDatabase(() => sql`
+        with owner as (
+          select a.id
+          from v2_accounts a
+          where a.auth_user_id = ${input.authUserId}
+            and a.suspended_at is null
+          limit 1
+        ), owned_facility as (
+          select f.id, o.id as account_id
+          from v2_facilities f
+          join owner o on o.id = f.account_id
+          where f.id = ${input.facilityId}::uuid
+          limit 1
+        ), existing as (
+          select vr.id, vr.facility_id, vr.state, vr.version, false as created
+          from v2_verification_requests vr
+          join owned_facility ofac on ofac.id = vr.facility_id and ofac.account_id = vr.claimant_account_id
+          where vr.state in ('draft', 'needs_more_evidence', 'submitted', 'admin_review')
+          order by case vr.state when 'draft' then 0 when 'needs_more_evidence' then 1 when 'admin_review' then 2 else 3 end,
+            vr.created_at desc
+          limit 1
+        ), inserted as (
+          insert into v2_verification_requests (facility_id, claimant_account_id, state, version)
+          select ofac.id, ofac.account_id, 'draft', 1
+          from owned_facility ofac
+          where not exists (select 1 from existing)
+          returning id, facility_id, state, version, true as created
+        )
+        select id as request_id, facility_id, state, version, created from inserted
+        union all
+        select id as request_id, facility_id, state, version, created from existing
+        limit 1
+      `);
+      const row = rows[0];
+      if (!row) throw new FieldPilotPolicyError("Ce lieu n\u2019appartient pas \xE0 votre compte vendeur.");
+      return {
+        requestId: String(row.request_id),
+        facilityId: String(row.facility_id),
+        state: String(row.state),
+        version: Number(row.version),
+        created: row.created === true
+      };
+    },
+    async submitSellerKycEvidence(input) {
+      const allowedKinds = /* @__PURE__ */ new Set(["identity", "company", "facility", "product", "service", "location"]);
+      if (!Number.isInteger(input.version) || input.version < 1 || !Array.isArray(input.evidence) || input.evidence.length < 1 || input.evidence.length > 12 || input.evidence.some((item) => !allowedKinds.has(item.evidenceKind) || typeof item.objectKey !== "string" || !item.objectKey.startsWith("private://omni/") || item.objectKey.length > 512 || /(?:https?:|data:|\s)/i.test(item.objectKey) || item.checksum !== null && item.checksum !== void 0 && (typeof item.checksum !== "string" || item.checksum.length > 128))) {
+        throw new FieldPilotPolicyError("Joignez au moins une photo ou un document PDF valide.");
+      }
+      if (!hasPrivateBlobConfiguration()) throw new EvidenceStoragePolicyError("Le coffre priv\xE9 de justificatifs n\u2019est pas configur\xE9 dans cet environnement.");
+      const candidateRows = await retryDatabase(() => sql`
+        select vr.id
+        from v2_verification_requests vr
+        join v2_accounts a on a.id = vr.claimant_account_id
+        join v2_facilities f on f.id = vr.facility_id
+        where vr.id = ${input.requestId}::uuid
+          and a.auth_user_id = ${input.authUserId}
+          and a.suspended_at is null
+          and vr.version = ${input.version}
+          and vr.state in ('draft', 'needs_more_evidence')
+          and f.account_id = a.id
+        limit 1
+      `);
+      if (!candidateRows[0]) throw new FieldPilotPolicyError("Ce dossier ne peut pas \xEAtre soumis depuis ce compte.");
+      const verifiedEvidence = await verifyPrivateEvidenceObjects(input.requestId, input.evidence);
+      const evidenceJson = JSON.stringify(verifiedEvidence.map((item) => ({ evidence_kind: item.evidenceKind, object_key: item.objectKey, checksum: item.checksum ?? null })));
+      const phoneClean = input.declaredPhone?.trim().slice(0, 40) || null;
+      const noteClean = input.note?.trim().slice(0, 320) || null;
+      const auditPayload = JSON.stringify({ declaredPhone: phoneClean, note: noteClean, isSellerKyc: true });
+      const rows = await retryDatabase(() => sql`
+        with owner as (
+          select id from v2_accounts where auth_user_id = ${input.authUserId} and suspended_at is null limit 1
+        ), candidate as (
+          select vr.id, vr.facility_id, vr.claimant_account_id, vr.version
+          from v2_verification_requests vr
+          join owner on owner.id = vr.claimant_account_id
+          join v2_facilities f on f.id = vr.facility_id
+          where vr.id = ${input.requestId}::uuid
+            and vr.version = ${input.version}
+            and vr.state in ('draft', 'needs_more_evidence')
+            and f.account_id = owner.id
+          limit 1
+        ), evidence_insert as (
+          insert into v2_verification_evidence (request_id, evidence_kind, object_key, checksum, visibility)
+          select candidate.id, item.evidence_kind, item.object_key, item.checksum, 'private'
+          from candidate cross join jsonb_to_recordset(${evidenceJson}::jsonb) as item(evidence_kind text, object_key text, checksum text)
+          returning id, request_id
+        ), request_update as (
+          update v2_verification_requests vr
+          set state = 'submitted', version = vr.version + 1, submitted_at = now(), updated_at = now()
+          from candidate
+          where vr.id = candidate.id and exists (select 1 from evidence_insert)
+          returning vr.id, vr.facility_id, vr.version
+        ), audit_insert as (
+          insert into v2_audit_events (event_type, entity_type, entity_id, actor_account_id, payload, correlation_id)
+          select 'seller_kyc_submitted', 'verification_request', request_update.id::text, candidate.claimant_account_id, ${auditPayload}::jsonb, ${input.correlationId}
+          from candidate join request_update on request_update.id = candidate.id
+          returning id
+        ), reviewer_events as (
+          insert into v2_notification_events (recipient_account_id, event_type, entity_type, entity_id, dedupe_key, payload, correlation_id)
+          select ar.account_id, 'claim_submitted', 'verification_request', request_update.id::text, request_update.id::text || ':kyc:' || request_update.version::text, jsonb_build_object('state', 'submitted', 'kind', 'seller_kyc'), ${input.correlationId}
+          from request_update cross join v2_account_roles ar
+          where ar.role = 'reviewer' and ar.status = 'active'
+          on conflict (recipient_account_id, dedupe_key) do nothing
+          returning id
+        ), reviewer_deliveries as (
+          insert into v2_notification_deliveries (event_id, channel, state)
+          select id, 'in_app', 'queued' from reviewer_events
+          on conflict (event_id, channel) do nothing
+          returning id
+        )
+        select request_update.id as request_id, request_update.facility_id, request_update.version, (select count(*) from evidence_insert)::int as evidence_count
+        from request_update
+      `);
+      const row = rows[0];
+      if (!row) throw new FieldPilotPolicyError("Ce dossier KYC n\u2019a pas pu \xEAtre soumis.");
+      return {
+        requestId: String(row.request_id),
+        facilityId: String(row.facility_id),
+        state: "submitted",
+        facilityTrust: "verification_submitted",
+        version: Number(row.version),
+        evidenceCount: Number(row.evidence_count),
+        created: true
+      };
+    },
+    async recordExternalKycOutcome(input) {
+      const payload = JSON.stringify({
+        provider: "didit",
+        sessionId: input.sessionId,
+        status: input.status,
+        facilityId: input.facilityId
+      });
+      await retryDatabase(() => sql`
+        insert into v2_audit_events (event_type, entity_type, entity_id, payload, correlation_id)
+        values ('external_kyc_status', 'verification_request', ${input.requestId}, ${payload}::jsonb, ${input.correlationId})
+      `);
+    },
     async listReviewQueue(input) {
       const authorizationRows = await retryDatabase(() => sql`
         select a.id
@@ -3485,10 +3659,23 @@ function createLiveTrunkRepository(sql) {
         -- portent sur des imports sans entite (5/5 en base, entity_id NULL) : aucun miroir
         -- d'ecriture n'existe pour elles. Lire l'entite d'abord servirait un etat perime.
         select vr.id as request_id, vr.facility_id, f.name as facility_name, f.trust_state, f.latitude, f.longitude, f.zone, vr.state, vr.version, vr.created_at, vr.submitted_at,
-          count(ve.id)::int as evidence_count, coalesce(array_agg(distinct ve.evidence_kind) filter (where ve.id is not null), '{}'::text[]) as evidence_kinds
+          (f.account_id is not null and f.account_id = vr.claimant_account_id) as is_seller_kyc,
+          count(ve.id)::int as evidence_count,
+          coalesce(array_agg(distinct ve.evidence_kind) filter (where ve.id is not null), '{}'::text[]) as evidence_kinds,
+          coalesce(array_agg(ve.evidence_kind order by ve.created_at asc, ve.id asc) filter (where ve.id is not null), '{}'::text[]) as ordered_evidence_kinds,
+          ae.payload ->> 'declaredPhone' as submitted_phone,
+          ae.payload ->> 'note' as submitted_note
         from v2_verification_requests vr
         join v2_facilities f on f.id = vr.facility_id
         left join v2_verification_evidence ve on ve.request_id = vr.id and ve.visibility in ('private', 'admin_only')
+        left join lateral (
+          select payload from v2_audit_events
+          where entity_type = 'verification_request'
+            and entity_id = vr.id::text
+            and event_type = 'seller_kyc_submitted'
+          order by created_at desc
+          limit 1
+        ) ae on true
         where vr.state in ('submitted', 'admin_review')
           and (
             not exists (
@@ -3502,11 +3689,35 @@ function createLiveTrunkRepository(sql) {
               where tm.account_id = ${reviewerAccountId}::uuid and tm.status = 'active'
             )
           )
-        group by vr.id, f.id
+        group by vr.id, f.id, ae.payload
         order by vr.submitted_at nulls last, vr.created_at asc, vr.id asc
         limit 100
       `);
-      return { authorized: true, requests: rows.map((row) => ({ requestId: String(row.request_id), facilityId: String(row.facility_id), facilityName: String(row.facility_name), facilityTrust: String(row.trust_state), latitude: Number(row.latitude), longitude: Number(row.longitude), state: String(row.state), version: Number(row.version), createdAt: new Date(String(row.created_at)).toISOString(), submittedAt: row.submitted_at === null ? null : new Date(String(row.submitted_at)).toISOString(), evidenceCount: Number(row.evidence_count ?? 0), evidenceKinds: Array.isArray(row.evidence_kinds) ? row.evidence_kinds.map(String) : [], zone: row.zone === null || row.zone === void 0 ? null : String(row.zone) })) };
+      return {
+        authorized: true,
+        requests: rows.map((row) => {
+          const orderedKinds = Array.isArray(row.ordered_evidence_kinds) ? row.ordered_evidence_kinds.map(String) : [];
+          return {
+            requestId: String(row.request_id),
+            facilityId: String(row.facility_id),
+            facilityName: String(row.facility_name),
+            facilityTrust: String(row.trust_state),
+            latitude: Number(row.latitude),
+            longitude: Number(row.longitude),
+            state: String(row.state),
+            version: Number(row.version),
+            createdAt: new Date(String(row.created_at)).toISOString(),
+            submittedAt: row.submitted_at === null ? null : new Date(String(row.submitted_at)).toISOString(),
+            evidenceCount: Number(row.evidence_count ?? 0),
+            evidenceKinds: Array.isArray(row.evidence_kinds) ? row.evidence_kinds.map(String) : [],
+            zone: row.zone === null || row.zone === void 0 ? null : String(row.zone),
+            isSellerKyc: row.is_seller_kyc === true,
+            submittedPhone: row.submitted_phone === null || row.submitted_phone === void 0 ? null : String(row.submitted_phone),
+            submittedNote: row.submitted_note === null || row.submitted_note === void 0 ? null : String(row.submitted_note),
+            evidenceItems: orderedKinds.map((kind, index) => ({ index, evidenceKind: kind }))
+          };
+        })
+      };
     },
     async reviewFacilityClaim(input) {
       if (!["certified", "rejected", "needs_more_evidence"].includes(input.outcome) || input.reason.trim().length < 3 || input.reason.trim().length > 1e3) {
@@ -3532,7 +3743,8 @@ function createLiveTrunkRepository(sql) {
             and a.suspended_at is null
           limit 1
         ), candidate as (
-          select vr.id, vr.facility_id, vr.claimant_account_id, vr.version, f.trust_state as facility_trust
+          select vr.id, vr.facility_id, vr.claimant_account_id, vr.version, f.trust_state as facility_trust,
+            (f.account_id is not null and f.account_id = vr.claimant_account_id) as facility_already_owned
           from v2_verification_requests vr
           join v2_facilities f on f.id = vr.facility_id
           cross join reviewer
@@ -3555,7 +3767,11 @@ function createLiveTrunkRepository(sql) {
           returning vr.id, vr.facility_id, vr.version
         ), facility_update as (
           update v2_facilities f
-          set trust_state = case when ${input.outcome} = 'needs_more_evidence' then 'verification_draft' when ${input.outcome} = 'certified' then 'unconfirmed' else 'rejected' end,
+          set trust_state = case
+                when ${input.outcome} = 'needs_more_evidence' then 'verification_draft'
+                when ${input.outcome} = 'certified' then (case when candidate.facility_already_owned then 'confirmed' else 'unconfirmed' end)
+                else 'rejected'
+              end,
               account_id = case when ${input.outcome} = 'certified' then candidate.claimant_account_id else f.account_id end,
               updated_at = now()
           from candidate join request_update on request_update.facility_id = candidate.facility_id
@@ -3571,7 +3787,13 @@ function createLiveTrunkRepository(sql) {
           returning e.id
         ), history_insert as (
           insert into v2_facility_status_history (facility_id, prior_state, next_state, actor_account_id, reason, request_id, correlation_id)
-          select candidate.facility_id, candidate.facility_trust, case when ${input.outcome} = 'needs_more_evidence' then 'verification_draft' when ${input.outcome} = 'certified' then 'unconfirmed' else 'rejected' end, reviewer.id, ${input.reason.trim()}, candidate.id, ${input.correlationId}
+          select candidate.facility_id, candidate.facility_trust,
+            case
+              when ${input.outcome} = 'needs_more_evidence' then 'verification_draft'
+              when ${input.outcome} = 'certified' then (case when candidate.facility_already_owned then 'confirmed' else 'unconfirmed' end)
+              else 'rejected'
+            end,
+            reviewer.id, ${input.reason.trim()}, candidate.id, ${input.correlationId}
           from candidate cross join reviewer join request_update on request_update.facility_id = candidate.facility_id
           where exists (select 1 from facility_update)
           returning id, facility_id
@@ -3588,7 +3810,7 @@ function createLiveTrunkRepository(sql) {
           returning id
         )
         select request_update.id as request_id, request_update.facility_id, ${input.outcome} as outcome, request_update.version,
-          case when ${input.outcome} = 'needs_more_evidence' then 'verification_draft' when ${input.outcome} = 'certified' then 'unconfirmed' else 'rejected' end as facility_trust
+          facility_update.trust_state as facility_trust
         from request_update join facility_update on facility_update.id = request_update.facility_id join history_insert on history_insert.facility_id = request_update.facility_id
       `);
       const row = rows[0];
@@ -3895,6 +4117,7 @@ function createLiveTrunkRepository(sql) {
         const quantiteMin = constraints?.quantiteMin ?? null;
         const rayonKm = constraints?.rayonKm ?? null;
         const operationalState = constraints?.operationalState ?? null;
+        const channel = constraints?.channel ?? "all";
         const centerLat = bounds ? (south + north) / 2 : null;
         const centerLng = bounds ? (west + east) / 2 : null;
         const rows = await sql`
@@ -3908,6 +4131,8 @@ function createLiveTrunkRepository(sql) {
             f.entity_id,
             coalesce(e.display_name, f.name) as entity_name,
             coalesce(e.kind, 'organisation') as entity_kind,
+            e.social_links ->> 'website' as website_url,
+            e.bio as entity_bio,
             -- R-4b : Pro vit sur l'ENTITE. La colonne commercial_plan n'est jamais remise a 'free'
             -- (aucun balayage d'expiration) : elle ne sert donc que d'indice. On affiche Pro seulement
             -- si la colonne le dit ET qu'un entitlement vivant le confirme — sinon un Pro echou
@@ -3996,14 +4221,19 @@ function createLiveTrunkRepository(sql) {
               or (f.longitude between ${west} and ${east}
                 and f.latitude between ${south} and ${north}))
             and (${namePattern}::text is null
-              or translate(lower(coalesce(f.name, '') || ' ' || coalesce(f.category, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+              or translate(lower(
+                coalesce(f.name, '') || ' ' || coalesce(f.category, '') || ' ' || coalesce(f.description, '')
+                || ' ' || coalesce(e.display_name, '') || ' ' || coalesce(e.bio, '') || ' ' || coalesce(e.category, '')
+                || ' ' || coalesce(e.social_links::text, '')
+              ), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
               or exists (
                 select 1 from v2_products matched
                 where matched.facility_id = f.id
                   and matched.publication_state = 'published'
-                  and translate(lower(coalesce(matched.name, '') || ' ' || coalesce(matched.category, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+                  and translate(lower(coalesce(matched.name, '') || ' ' || coalesce(matched.category, '') || ' ' || coalesce(matched.description, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
               ))
-            and (${categoryText} = '' or coalesce(f.category, '') = ${categoryText})
+            and (${categoryText} = '' or coalesce(f.category, e.category, '') = ${categoryText})
+            ${channel === "digital" ? sql`and (f.facility_type = 'digital' or coalesce(e.social_links ->> 'website', '') <> '')` : channel === "physical" ? sql`and (f.facility_type is null or f.facility_type in ('fixe', 'mobile'))` : channel === "service" ? sql`and (translate(lower(coalesce(f.category, '') || ' ' || coalesce(e.category, '') || ' ' || coalesce(f.description, '') || ' ' || coalesce(e.bio, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ 'service|reparation|livraison|abonnement|artisan|installation|coiffure|conseil' or exists (select 1 from v2_products sp where sp.facility_id = f.id and sp.publication_state = 'published' and translate(lower(coalesce(sp.category, '') || ' ' || coalesce(sp.name, '') || ' ' || coalesce(sp.description, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ 'service|reparation|abonnement|livraison|forfait|prestation|maintenance'))` : sql``}
             ${quantiteMin === null ? sql`` : sql`and exists (
               select 1 from v2_products avqp
               where avqp.facility_id = f.id
@@ -4147,26 +4377,33 @@ function createLiveTrunkRepository(sql) {
      * Public read (D-05: browsing needs no account). Never returns contact (E-2),
      * and never filters on offer constraints (E-5) — those belong to the offer level.
      */
-    async searchPublicEntities(query) {
+    async searchPublicEntities(query, channel) {
       const queryText = query?.trim() ?? "";
       const namePattern = buildWordBoundaryPattern(queryText);
+      const activeChannel = channel ?? "all";
       const rows = await retryDatabase(() => sql`
         select
           e.id,
           e.display_name as name,
           e.kind,
           e.trust_state as trust_state,
-          f.category,
+          e.archetype,
+          e.bio,
+          e.logo_url,
+          e.cover_url,
+          e.social_links,
+          coalesce(e.category, f.category) as category,
           f.address,
           f.latitude,
           f.longitude,
+          f.facility_type,
           count(p.id)::int as offer_count,
           min(p.price_minor)::int as min_price_minor,
           min(p.currency) as currency
         from v2_entities e
         -- The entity's principal place is only "where"; a digital entity has none.
         left join lateral (
-          select pf.id, pf.category, pf.address, pf.latitude, pf.longitude
+          select pf.id, pf.category, pf.address, pf.latitude, pf.longitude, pf.facility_type
           from v2_facilities pf
           where pf.entity_id = e.id
           order by pf.created_at asc
@@ -4176,8 +4413,17 @@ function createLiveTrunkRepository(sql) {
           on p.entity_id = e.id and p.publication_state = 'published'
         where e.trust_state in ('unconfirmed', 'confirmed', 'certified')
           and (${namePattern}::text is null
-            or translate(lower(coalesce(e.display_name, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern})
-        group by e.id, e.display_name, e.kind, e.trust_state, f.category, f.address, f.latitude, f.longitude
+            or translate(lower(
+              coalesce(e.display_name, '') || ' ' || coalesce(e.bio, '') || ' ' || coalesce(e.category, f.category, '')
+              || ' ' || coalesce(e.social_links::text, '')
+            ), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+            or exists (
+              select 1 from v2_products pe
+              where pe.entity_id = e.id and pe.publication_state = 'published'
+                and translate(lower(coalesce(pe.name, '') || ' ' || coalesce(pe.category, '') || ' ' || coalesce(pe.description, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ ${namePattern}
+            ))
+          ${activeChannel === "digital" ? sql`and (f.facility_type = 'digital' or coalesce(e.social_links ->> 'website', '') <> '' or f.id is null)` : activeChannel === "physical" ? sql`and (f.id is not null and (f.facility_type is null or f.facility_type in ('fixe', 'mobile')))` : activeChannel === "service" ? sql`and translate(lower(coalesce(e.category, f.category, '') || ' ' || coalesce(e.bio, '') || ' ' || coalesce(e.display_name, '')), ${ACCENT_FOLD_FROM}, ${ACCENT_FOLD_TO}) ~ 'service|reparation|livraison|abonnement|artisan|installation|coiffure|conseil'` : sql``}
+        group by e.id, e.display_name, e.kind, e.trust_state, e.archetype, e.bio, e.logo_url, e.cover_url, e.social_links, f.category, f.address, f.latitude, f.longitude, f.facility_type
         order by e.trust_state = 'certified' desc, count(p.id) desc, e.display_name
         limit 100
       `);
@@ -10035,10 +10281,10 @@ async function verifyNeonWebhookSignature(input) {
   if (!headerB64 || emptyPayload !== "" || !signatureB64) {
     throw new NeonWebhookError("SIGNATURE_MALFORMED", "Neon webhook signature is malformed.");
   }
-  const { default: crypto2 } = await import("node:crypto");
+  const { default: crypto4 } = await import("node:crypto");
   let publicKey;
   try {
-    publicKey = crypto2.createPublicKey({ key: jwk, format: "jwk" });
+    publicKey = crypto4.createPublicKey({ key: jwk, format: "jwk" });
   } catch {
     throw new NeonWebhookError("KEY_INVALID", "Neon webhook signing key is invalid.");
   }
@@ -10051,7 +10297,7 @@ async function verifyNeonWebhookSignature(input) {
   } catch {
     throw new NeonWebhookError("SIGNATURE_MALFORMED", "Neon webhook signature is malformed.");
   }
-  const valid = crypto2.verify(null, signingInput, publicKey, signatureBytes);
+  const valid = crypto4.verify(null, signingInput, publicKey, signatureBytes);
   if (!valid) {
     throw new NeonWebhookError("SIGNATURE_INVALID", "Neon webhook signature is invalid.");
   }
@@ -10352,6 +10598,766 @@ function admitIntakeBatch(items, scope, isPilotZone) {
   return { admitted, skippedOutOfZone, skippedQuarantine };
 }
 
+// src/server/kyc-provider.ts
+import crypto2 from "node:crypto";
+var ExternalKycPolicyError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ExternalKycPolicyError";
+  }
+};
+function diditConfig() {
+  const apiKey = process.env["DIDIT_API_KEY"]?.trim() || "";
+  const workflowId = process.env["DIDIT_WORKFLOW_ID"]?.trim() || "";
+  if (!apiKey || !workflowId) return null;
+  const rawBase = process.env["DIDIT_BASE_URL"]?.trim() || "https://verification.didit.me";
+  const baseUrl2 = rawBase.replace(/\/+$/, "");
+  const webhookSecret = process.env["DIDIT_WEBHOOK_SECRET"]?.trim() || null;
+  return { apiKey, workflowId, baseUrl: baseUrl2, webhookSecret };
+}
+function getExternalKycStatus() {
+  const cfg = diditConfig();
+  if (!cfg) {
+    return { configured: false, provider: null, providerLabel: null };
+  }
+  return {
+    configured: true,
+    provider: "didit",
+    providerLabel: "V\xE9rification d\u2019identit\xE9 express (Didit)"
+  };
+}
+async function createExternalKycSession(input) {
+  const cfg = diditConfig();
+  if (!cfg) {
+    throw new ExternalKycPolicyError("La v\xE9rification externe express n\u2019est pas activ\xE9e dans cet environnement ; utilisez le d\xE9p\xF4t de pi\xE8ces ci-dessous.");
+  }
+  const resp = await fetch(`${cfg.baseUrl}/v2/session/`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "x-api-key": cfg.apiKey
+    },
+    body: JSON.stringify({
+      workflow_id: cfg.workflowId,
+      vendor_data: `${input.requestId}:${input.facilityId}`,
+      callback: input.callbackUrl,
+      metadata: {
+        requestId: input.requestId,
+        facilityId: input.facilityId
+      }
+    })
+  });
+  const payload = await resp.json().catch(() => ({}));
+  const verificationUrl = payload.url || payload.verification_url || "";
+  const sessionId = payload.session_id || "";
+  if (!resp.ok || !verificationUrl || !sessionId) {
+    throw new ExternalKycPolicyError(payload.detail || payload.message || "Impossible d\u2019ouvrir la session de v\xE9rification externe.");
+  }
+  return {
+    provider: "didit",
+    sessionId,
+    verificationUrl
+  };
+}
+function verifyDiditWebhookSignature(rawBody, signatureHeader) {
+  const secret = process.env["DIDIT_WEBHOOK_SECRET"]?.trim();
+  if (!secret || !signatureHeader) return false;
+  const expected = crypto2.createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
+  const provided = signatureHeader.replace(/^sha256=/i, "").trim();
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  return a.length === b.length && crypto2.timingSafeEqual(a, b);
+}
+function parseDiditWebhookEvent(body) {
+  const data = body && typeof body === "object" ? body : {};
+  const vendorData = typeof data["vendor_data"] === "string" ? data["vendor_data"] : "";
+  const [reqPart, facPart] = vendorData.split(":");
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const rawStatus = String(data["status"] ?? "").toLowerCase();
+  const status = rawStatus === "approved" || rawStatus === "verified" ? "approved" : rawStatus === "declined" || rawStatus === "rejected" ? "declined" : "pending";
+  return {
+    requestId: reqPart && uuidPattern.test(reqPart) ? reqPart : null,
+    facilityId: facPart && uuidPattern.test(facPart) ? facPart : null,
+    sessionId: typeof data["session_id"] === "string" ? data["session_id"] : null,
+    status
+  };
+}
+
+// src/server/oauth-media.ts
+import crypto3 from "node:crypto";
+var VIDEO_OAUTH_PROVIDERS = [
+  "youtube",
+  "tiktok",
+  "instagram",
+  "facebook",
+  "linkedin"
+];
+function parseVideoOAuthProvider(raw) {
+  if (typeof raw !== "string") return null;
+  return VIDEO_OAUTH_PROVIDERS.includes(raw) ? raw : null;
+}
+var STATE_TTL_MS = 10 * 60 * 1e3;
+var MAX_PENDING_STATES = 1e3;
+var SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1e3;
+var MAX_SESSIONS = 5e3;
+var globalStore = globalThis;
+var pendingStates = globalStore.__omniVideoOAuthStates ??= /* @__PURE__ */ new Map();
+var sessions = globalStore.__omniVideoOAuthSessions ??= /* @__PURE__ */ new Map();
+var OAUTH_STATE_COOKIE_NAME = "oauth_state_nonce";
+var OAUTH_SESSION_COOKIE_PREFIX = "omni_media_oauth_";
+function sessionCookieName(provider) {
+  return `${OAUTH_SESSION_COOKIE_PREFIX}${provider}`;
+}
+function getAppUrl(headers) {
+  const configured = process.env["APP_URL"]?.trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  const protoRaw = headers?.["x-forwarded-proto"];
+  const hostRaw = headers?.["x-forwarded-host"] ?? headers?.["host"];
+  const proto = Array.isArray(protoRaw) ? protoRaw[0] : protoRaw?.split(",")[0]?.trim();
+  const host = Array.isArray(hostRaw) ? hostRaw[0] : hostRaw?.split(",")[0]?.trim();
+  if (host) {
+    const scheme = proto === "https" || proto === "http" ? proto : host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https";
+    return `${scheme}://${host}`.replace(/\/+$/, "");
+  }
+  return "http://localhost:3000";
+}
+function getExpectedOrigin(headers) {
+  return new URL(getAppUrl(headers)).origin;
+}
+function isAllowedRequestOrigin(originHeader, headers) {
+  return Boolean(originHeader && originHeader === getExpectedOrigin(headers));
+}
+function getRedirectUri(headers) {
+  return `${getAppUrl(headers)}/auth/callback`;
+}
+function parseCookies(cookieHeader) {
+  const out = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+function serializeCookie(name, value, opts) {
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+  parts.push(`Path=${opts.path ?? "/"}`);
+  if (typeof opts.maxAge === "number") parts.push(`Max-Age=${Math.max(0, Math.floor(opts.maxAge))}`);
+  if (opts.httpOnly) parts.push("HttpOnly");
+  if (opts.secure) parts.push("Secure");
+  if (opts.sameSite) parts.push(`SameSite=${opts.sameSite}`);
+  return parts.join("; ");
+}
+function sha256Hex(value) {
+  return crypto3.createHash("sha256").update(value, "utf8").digest("hex");
+}
+function sha256Base64Url(value) {
+  return crypto3.createHash("sha256").update(value, "utf8").digest("base64url");
+}
+function providerConfigured(provider) {
+  switch (provider) {
+    case "youtube":
+      return Boolean(process.env["YOUTUBE_CLIENT_ID"]?.trim() && process.env["YOUTUBE_CLIENT_SECRET"]?.trim());
+    case "tiktok":
+      return Boolean(process.env["TIKTOK_CLIENT_KEY"]?.trim() && process.env["TIKTOK_CLIENT_SECRET"]?.trim());
+    case "instagram":
+      return Boolean(process.env["INSTAGRAM_CLIENT_ID"]?.trim() && process.env["INSTAGRAM_CLIENT_SECRET"]?.trim());
+    case "facebook":
+      return Boolean(process.env["FACEBOOK_CLIENT_ID"]?.trim() && process.env["FACEBOOK_CLIENT_SECRET"]?.trim());
+    case "linkedin":
+      return Boolean(process.env["LINKEDIN_CLIENT_ID"]?.trim() && process.env["LINKEDIN_CLIENT_SECRET"]?.trim());
+  }
+}
+function createOAuthAuthorization(provider, headers) {
+  const now = Date.now();
+  for (const [k, entry] of pendingStates.entries()) {
+    if (entry.expiresAt <= now) pendingStates.delete(k);
+  }
+  while (pendingStates.size >= MAX_PENDING_STATES) {
+    const oldest = pendingStates.keys().next().value;
+    if (!oldest) break;
+    pendingStates.delete(oldest);
+  }
+  const state = crypto3.randomBytes(32).toString("hex");
+  const nonce = crypto3.randomBytes(32).toString("hex");
+  const codeVerifier = crypto3.randomBytes(32).toString("base64url");
+  pendingStates.set(state, {
+    provider,
+    nonceHash: sha256Hex(nonce),
+    codeVerifier,
+    expiresAt: now + STATE_TTL_MS
+  });
+  const redirectUri = getRedirectUri(headers);
+  if (provider === "youtube") {
+    const clientId = process.env["YOUTUBE_CLIENT_ID"]?.trim() || "";
+    const params2 = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "https://www.googleapis.com/auth/youtube.readonly",
+      access_type: "online",
+      include_granted_scopes: "true",
+      prompt: "consent",
+      state
+    });
+    return { url: `https://accounts.google.com/o/oauth2/v2/auth?${params2.toString()}`, nonce };
+  }
+  if (provider === "instagram") {
+    const clientId = process.env["INSTAGRAM_CLIENT_ID"]?.trim() || "";
+    const params2 = new URLSearchParams({
+      enable_fb_login: "0",
+      force_authentication: "1",
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "instagram_business_basic",
+      state
+    });
+    return { url: `https://www.instagram.com/oauth/authorize?${params2.toString()}`, nonce };
+  }
+  if (provider === "facebook") {
+    const clientId = process.env["FACEBOOK_CLIENT_ID"]?.trim() || "";
+    const params2 = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "public_profile,pages_show_list,pages_read_engagement",
+      state
+    });
+    return { url: `https://www.facebook.com/v20.0/dialog/oauth?${params2.toString()}`, nonce };
+  }
+  if (provider === "linkedin") {
+    const clientId = process.env["LINKEDIN_CLIENT_ID"]?.trim() || "";
+    const params2 = new URLSearchParams({
+      response_type: "code",
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      state,
+      scope: "openid profile email"
+    });
+    return { url: `https://www.linkedin.com/oauth/v2/authorization?${params2.toString()}`, nonce };
+  }
+  const clientKey = process.env["TIKTOK_CLIENT_KEY"]?.trim() || "";
+  const params = new URLSearchParams({
+    client_key: clientKey,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "user.info.basic,video.list",
+    state,
+    code_challenge: sha256Base64Url(codeVerifier),
+    code_challenge_method: "S256"
+  });
+  return { url: `https://www.tiktok.com/v2/auth/authorize/?${params.toString()}`, nonce };
+}
+function consumeOAuthState(incomingState, cookieNonce) {
+  if (!incomingState || !cookieNonce) return null;
+  const entry = pendingStates.get(incomingState);
+  if (!entry) return null;
+  pendingStates.delete(incomingState);
+  if (entry.expiresAt <= Date.now()) return null;
+  const expectedBuf = Buffer.from(entry.nonceHash, "utf8");
+  const actualBuf = Buffer.from(sha256Hex(cookieNonce), "utf8");
+  if (expectedBuf.length !== actualBuf.length || !crypto3.timingSafeEqual(expectedBuf, actualBuf)) {
+    return null;
+  }
+  return entry;
+}
+async function exchangeOAuthCode(input) {
+  const redirectUri = getRedirectUri(input.headers);
+  if (input.provider === "youtube") {
+    const resp2 = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        client_id: process.env["YOUTUBE_CLIENT_ID"]?.trim() || "",
+        client_secret: process.env["YOUTUBE_CLIENT_SECRET"]?.trim() || "",
+        code: input.code,
+        redirect_uri: redirectUri
+      })
+    });
+    const data2 = await resp2.json().catch(() => ({}));
+    if (!resp2.ok || !data2.access_token) throw new Error(data2.error || "YouTube token exchange failed");
+    return data2.access_token;
+  }
+  if (input.provider === "instagram") {
+    const resp2 = await fetch("https://api.instagram.com/oauth/access_token", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: process.env["INSTAGRAM_CLIENT_ID"]?.trim() || "",
+        client_secret: process.env["INSTAGRAM_CLIENT_SECRET"]?.trim() || "",
+        grant_type: "authorization_code",
+        redirect_uri: redirectUri,
+        code: input.code
+      })
+    });
+    const data2 = await resp2.json().catch(() => ({}));
+    if (!resp2.ok || !data2.access_token) throw new Error(data2.error_message || data2.error || "Instagram token exchange failed");
+    return data2.access_token;
+  }
+  if (input.provider === "facebook") {
+    const params = new URLSearchParams({
+      client_id: process.env["FACEBOOK_CLIENT_ID"]?.trim() || "",
+      client_secret: process.env["FACEBOOK_CLIENT_SECRET"]?.trim() || "",
+      redirect_uri: redirectUri,
+      code: input.code
+    });
+    const resp2 = await fetch(`https://graph.facebook.com/v20.0/oauth/access_token?${params.toString()}`, {
+      headers: { Accept: "application/json" }
+    });
+    const data2 = await resp2.json().catch(() => ({}));
+    if (!resp2.ok || !data2.access_token) throw new Error(data2.error?.message || "Facebook token exchange failed");
+    return data2.access_token;
+  }
+  if (input.provider === "linkedin") {
+    const resp2 = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code: input.code,
+        redirect_uri: redirectUri,
+        client_id: process.env["LINKEDIN_CLIENT_ID"]?.trim() || "",
+        client_secret: process.env["LINKEDIN_CLIENT_SECRET"]?.trim() || ""
+      })
+    });
+    const data2 = await resp2.json().catch(() => ({}));
+    if (!resp2.ok || !data2.access_token) throw new Error(data2.error_description || data2.error || "LinkedIn token exchange failed");
+    return data2.access_token;
+  }
+  const resp = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      client_key: process.env["TIKTOK_CLIENT_KEY"]?.trim() || "",
+      client_secret: process.env["TIKTOK_CLIENT_SECRET"]?.trim() || "",
+      code: input.code,
+      redirect_uri: redirectUri,
+      code_verifier: input.codeVerifier ?? ""
+    })
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) throw new Error(data.error_description || data.error || "TikTok token exchange failed");
+  return data.access_token;
+}
+function saveOAuthSession(provider, accessToken) {
+  const now = Date.now();
+  for (const [k, entry] of sessions.entries()) {
+    if (entry.expiresAt <= now) sessions.delete(k);
+  }
+  while (sessions.size >= MAX_SESSIONS) {
+    const oldest = sessions.keys().next().value;
+    if (!oldest) break;
+    sessions.delete(oldest);
+  }
+  const sid = crypto3.randomBytes(32).toString("hex");
+  sessions.set(sid, { provider, accessToken, expiresAt: now + SESSION_TTL_MS });
+  return sid;
+}
+function getOAuthSessionToken(sid, provider) {
+  if (!sid) return null;
+  const entry = sessions.get(sid);
+  if (!entry || entry.provider !== provider) return null;
+  if (entry.expiresAt <= Date.now()) {
+    sessions.delete(sid);
+    return null;
+  }
+  return entry.accessToken;
+}
+function deleteOAuthSession(sid) {
+  if (sid) sessions.delete(sid);
+}
+function renderOAuthCallbackHtml(success, provider, errorMessage) {
+  const payload = success ? { type: "OAUTH_AUTH_SUCCESS", provider: provider ?? null } : { type: "OAUTH_AUTH_ERROR", provider: provider ?? null, error: errorMessage || "Authentication failed" };
+  const safeJson = JSON.stringify(payload).replace(/</g, "\\u003c");
+  const statusText = success ? "Connexion r\xE9ussie. Cette fen\xEAtre va se fermer automatiquement." : "Connexion non aboutie. Vous pouvez fermer cette fen\xEAtre et r\xE9essayer.";
+  return `<!doctype html>
+<html>
+  <head><meta charset="utf-8" /><title>Omni OAuth Callback</title></head>
+  <body>
+    <script>
+      (function () {
+        var msg = ${safeJson};
+        if (window.opener) {
+          window.opener.postMessage(msg, window.location.origin);
+          window.close();
+        } else {
+          window.location.href = '/';
+        }
+      })();
+    </script>
+    <p>${statusText}</p>
+  </body>
+</html>`;
+}
+async function listConnectedProviderData(provider, accessToken) {
+  if (provider === "youtube") {
+    const chResp = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet,contentDetails&mine=true", {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" }
+    });
+    const chData = await chResp.json().catch(() => ({}));
+    const ch = chData.items?.[0];
+    const custom = ch?.snippet?.customUrl?.trim();
+    const profileUrl = custom ? sanitizeExternalUrl(`https://www.youtube.com/${custom.startsWith("@") ? custom : `@${custom}`}`) : ch?.id ? sanitizeExternalUrl(`https://www.youtube.com/channel/${ch.id}`) : null;
+    const profile2 = ch ? {
+      provider: "youtube",
+      displayName: ch.snippet?.title ?? null,
+      username: custom ?? null,
+      profileUrl,
+      avatarUrl: sanitizeExternalUrl(
+        ch.snippet?.thumbnails?.high?.url ?? ch.snippet?.thumbnails?.medium?.url ?? ch.snippet?.thumbnails?.default?.url
+      ),
+      bio: ch.snippet?.description?.trim().slice(0, 600) || null
+    } : null;
+    const uploadsId = ch?.contentDetails?.relatedPlaylists?.uploads;
+    if (!uploadsId) return { items: [], profile: profile2 };
+    const plResp = await fetch(`https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=15&playlistId=${encodeURIComponent(uploadsId)}`, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" }
+    });
+    const plData = await plResp.json().catch(() => ({}));
+    const items2 = (plData.items ?? []).map((item) => {
+      const videoId = item.snippet?.resourceId?.videoId;
+      if (!videoId) return null;
+      return {
+        id: videoId,
+        provider: "youtube",
+        kind: "video_embed",
+        title: item.snippet?.title || `Vid\xE9o YouTube ${videoId}`,
+        url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+        thumbnailUrl: item.snippet?.thumbnails?.medium?.url ?? item.snippet?.thumbnails?.default?.url ?? null,
+        publishedAt: item.snippet?.publishedAt ?? null
+      };
+    }).filter((item) => item !== null);
+    return { items: items2, profile: profile2 };
+  }
+  if (provider === "instagram") {
+    const meResp = await fetch(
+      `https://graph.instagram.com/me?fields=user_id,username,name,profile_picture_url,biography&access_token=${encodeURIComponent(accessToken)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    const meData = await meResp.json().catch(() => ({}));
+    const igUser = meData.username?.trim();
+    const profile2 = igUser || meData.name || meData.user_id || meData.id ? {
+      provider: "instagram",
+      displayName: meData.name ?? igUser ?? null,
+      username: igUser ?? null,
+      profileUrl: igUser ? sanitizeExternalUrl(`https://www.instagram.com/${encodeURIComponent(igUser)}/`) : null,
+      avatarUrl: sanitizeExternalUrl(meData.profile_picture_url),
+      bio: meData.biography?.trim().slice(0, 600) || null
+    } : null;
+    const mediaResp = await fetch(
+      `https://graph.instagram.com/me/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp&limit=15&access_token=${encodeURIComponent(accessToken)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    const mediaData = await mediaResp.json().catch(() => ({}));
+    const items2 = (mediaData.data ?? []).map((m) => {
+      if (!m.id) return null;
+      const isVideo = m.media_type === "VIDEO" || m.media_type === "REELS";
+      const permalink = sanitizeExternalUrl(m.permalink);
+      const mediaUrl = sanitizeExternalUrl(m.media_url);
+      const thumbUrl = sanitizeExternalUrl(m.thumbnail_url) ?? mediaUrl;
+      if (isVideo && permalink && parseVideoEmbed(permalink)) {
+        return {
+          id: m.id,
+          provider: "instagram",
+          kind: "video_embed",
+          title: m.caption?.trim().slice(0, 100) || `Vid\xE9o Instagram ${m.id}`,
+          url: permalink,
+          thumbnailUrl: thumbUrl,
+          publishedAt: m.timestamp ?? null
+        };
+      }
+      if (mediaUrl) {
+        return {
+          id: m.id,
+          provider: "instagram",
+          kind: "image",
+          title: m.caption?.trim().slice(0, 100) || `Publication Instagram ${m.id}`,
+          url: mediaUrl,
+          thumbnailUrl: mediaUrl,
+          publishedAt: m.timestamp ?? null
+        };
+      }
+      return null;
+    }).filter((item) => item !== null);
+    return { items: items2, profile: profile2 };
+  }
+  if (provider === "facebook") {
+    const meResp = await fetch(
+      `https://graph.facebook.com/v20.0/me?fields=id,name,link,picture.type(large)&access_token=${encodeURIComponent(accessToken)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    const meData = await meResp.json().catch(() => ({}));
+    const pagesResp = await fetch(
+      `https://graph.facebook.com/v20.0/me/accounts?fields=id,name,link,about,picture{url},access_token&limit=5&access_token=${encodeURIComponent(accessToken)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    const pagesData = await pagesResp.json().catch(() => ({}));
+    const firstPage = pagesData.data?.[0];
+    const targetId = firstPage?.id ?? "me";
+    const targetToken = firstPage?.access_token ?? accessToken;
+    const profile2 = firstPage ? {
+      provider: "facebook",
+      displayName: firstPage.name ?? meData.name ?? null,
+      profileUrl: sanitizeExternalUrl(firstPage.link) ?? (firstPage.id ? `https://www.facebook.com/${firstPage.id}` : sanitizeExternalUrl(meData.link)),
+      avatarUrl: sanitizeExternalUrl(firstPage.picture?.data?.url) ?? sanitizeExternalUrl(meData.picture?.data?.url),
+      bio: firstPage.about?.trim().slice(0, 600) || null
+    } : meData.name || meData.id ? {
+      provider: "facebook",
+      displayName: meData.name ?? null,
+      profileUrl: sanitizeExternalUrl(meData.link),
+      avatarUrl: sanitizeExternalUrl(meData.picture?.data?.url),
+      bio: null
+    } : null;
+    const [vidResp, photoResp] = await Promise.all([
+      fetch(
+        `https://graph.facebook.com/v20.0/${encodeURIComponent(targetId)}/videos?fields=id,title,description,permalink_url,picture,created_time&limit=10&access_token=${encodeURIComponent(targetToken)}`,
+        { headers: { Accept: "application/json" } }
+      ),
+      fetch(
+        `https://graph.facebook.com/v20.0/${encodeURIComponent(targetId)}/photos?type=uploaded&fields=id,name,images,created_time&limit=10&access_token=${encodeURIComponent(targetToken)}`,
+        { headers: { Accept: "application/json" } }
+      )
+    ]);
+    const vidData = await vidResp.json().catch(() => ({}));
+    const photoData = await photoResp.json().catch(() => ({}));
+    const items2 = [];
+    for (const v of vidData.data ?? []) {
+      if (!v.id) continue;
+      const rawPermalink = v.permalink_url?.startsWith("/") ? `https://www.facebook.com${v.permalink_url}` : v.permalink_url || `https://www.facebook.com/watch/?v=${encodeURIComponent(v.id)}`;
+      const safeUrl = sanitizeExternalUrl(rawPermalink);
+      if (!safeUrl) continue;
+      items2.push({
+        id: `fb-v-${v.id}`,
+        provider: "facebook",
+        kind: "video_embed",
+        title: (v.title || v.description || `Vid\xE9o Facebook ${v.id}`).slice(0, 100),
+        url: safeUrl,
+        thumbnailUrl: sanitizeExternalUrl(v.picture),
+        publishedAt: v.created_time ?? null
+      });
+    }
+    for (const ph of photoData.data ?? []) {
+      if (!ph.id) continue;
+      const imgUrl = sanitizeExternalUrl(ph.images?.[0]?.source);
+      if (!imgUrl) continue;
+      items2.push({
+        id: `fb-p-${ph.id}`,
+        provider: "facebook",
+        kind: "image",
+        title: (ph.name || `Photo Facebook ${ph.id}`).slice(0, 100),
+        url: imgUrl,
+        thumbnailUrl: imgUrl,
+        publishedAt: ph.created_time ?? null
+      });
+    }
+    return { items: items2, profile: profile2 };
+  }
+  if (provider === "linkedin") {
+    const userResp2 = await fetch("https://api.linkedin.com/v2/userinfo", {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" }
+    });
+    const userData = await userResp2.json().catch(() => ({}));
+    const avatarUrl = sanitizeExternalUrl(userData.picture);
+    const displayName = userData.name || [userData.given_name, userData.family_name].filter(Boolean).join(" ") || null;
+    const profile2 = displayName || avatarUrl || userData.sub ? {
+      provider: "linkedin",
+      displayName,
+      avatarUrl,
+      profileUrl: null,
+      bio: null
+    } : null;
+    const items2 = avatarUrl ? [{
+      id: `li-avatar-${userData.sub ?? "me"}`,
+      provider: "linkedin",
+      kind: "image",
+      title: displayName ? `Photo LinkedIn \xB7 ${displayName}` : "Photo de profil LinkedIn",
+      url: avatarUrl,
+      thumbnailUrl: avatarUrl,
+      publishedAt: null
+    }] : [];
+    return { items: items2, profile: profile2 };
+  }
+  const [tkResp, userResp] = await Promise.all([
+    fetch("https://open.tiktokapis.com/v2/video/list/?fields=id,title,cover_image_url,share_url,create_time", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ max_count: 15 })
+    }),
+    fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,bio_description,profile_deep_link", {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" }
+    })
+  ]);
+  const tkData = await tkResp.json().catch(() => ({}));
+  const tkUser = await userResp.json().catch(() => ({}));
+  const uInfo = tkUser.data?.user;
+  const profile = uInfo ? {
+    provider: "tiktok",
+    displayName: uInfo.display_name ?? null,
+    profileUrl: sanitizeExternalUrl(uInfo.profile_deep_link),
+    avatarUrl: sanitizeExternalUrl(uInfo.avatar_url),
+    bio: uInfo.bio_description?.trim().slice(0, 600) || null
+  } : null;
+  const items = (tkData.data?.videos ?? []).map((v) => {
+    const shareUrl = v.share_url ? sanitizeExternalUrl(v.share_url) : null;
+    if (!v.id || !shareUrl) return null;
+    return {
+      id: v.id,
+      provider: "tiktok",
+      kind: "video_embed",
+      title: v.title || `Vid\xE9o TikTok ${v.id}`,
+      url: shareUrl,
+      thumbnailUrl: v.cover_image_url ? sanitizeExternalUrl(v.cover_image_url) : null,
+      publishedAt: typeof v.create_time === "number" ? new Date(v.create_time * 1e3).toISOString() : null
+    };
+  }).filter((item) => item !== null);
+  return { items, profile };
+}
+function extractXmlTag(block, tag) {
+  const match = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, "i"));
+  return match ? match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim() : null;
+}
+async function importVideosFromPublicLink(rawUrl) {
+  const safe = sanitizeExternalUrl(rawUrl);
+  if (!safe) throw new Error("Adresse https:// invalide.");
+  const u = new URL(safe);
+  const host = u.hostname.toLowerCase();
+  if (host.includes("youtube.com") || host.includes("youtu.be")) {
+    const playlistId = u.searchParams.get("list");
+    if (playlistId && /^[a-zA-Z0-9_-]{8,64}$/.test(playlistId)) {
+      const feedRes = await fetch(`https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(playlistId)}`);
+      if (feedRes.ok) return parseYoutubeFeedXml(await feedRes.text());
+    }
+    const channelMatch = u.pathname.match(/\/channel\/(UC[a-zA-Z0-9_-]{10,40})/);
+    if (channelMatch) {
+      const feedRes = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelMatch[1])}`);
+      if (feedRes.ok) return parseYoutubeFeedXml(await feedRes.text());
+    }
+    const handleMatch = u.pathname.match(/\/(@[a-zA-Z0-9._-]{2,60})/);
+    if (handleMatch) {
+      const pageRes = await fetch(`https://www.youtube.com/${encodeURIComponent(handleMatch[1])}`, {
+        headers: { "User-Agent": "Mozilla/5.0" }
+      });
+      if (pageRes.ok) {
+        const html = await pageRes.text();
+        const cidMatch = html.match(/"externalId"\s*:\s*"(UC[a-zA-Z0-9_-]{10,40})"/);
+        if (cidMatch) {
+          const feedRes = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(cidMatch[1])}`);
+          if (feedRes.ok) return parseYoutubeFeedXml(await feedRes.text());
+        }
+      }
+    }
+    const oembed = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(safe)}`);
+    if (oembed.ok) {
+      const meta = await oembed.json().catch(() => ({}));
+      return [{
+        id: u.searchParams.get("v") || u.pathname.split("/").pop() || "yt",
+        provider: "youtube",
+        kind: "video_embed",
+        title: meta.title || "Vid\xE9o YouTube",
+        url: safe,
+        thumbnailUrl: meta.thumbnail_url ? sanitizeExternalUrl(meta.thumbnail_url) : null,
+        publishedAt: null
+      }];
+    }
+  }
+  if (host.includes("tiktok.com")) {
+    const oembed = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(safe)}`);
+    if (oembed.ok) {
+      const meta = await oembed.json().catch(() => ({}));
+      return [{
+        id: u.pathname.split("/").filter(Boolean).pop() || "tt",
+        provider: "tiktok",
+        kind: "video_embed",
+        title: meta.title || (meta.author_name ? `Vid\xE9o de ${meta.author_name}` : "Vid\xE9o TikTok"),
+        url: safe,
+        thumbnailUrl: meta.thumbnail_url ? sanitizeExternalUrl(meta.thumbnail_url) : null,
+        publishedAt: null
+      }];
+    }
+    throw new Error("Pour importer plusieurs vid\xE9os d\u2019un profil TikTok, connectez votre compte TikTok (mode 1) ou collez le lien direct d\u2019une vid\xE9o TikTok.");
+  }
+  if (host.includes("instagram.com")) {
+    const parsed = parseVideoEmbed(safe);
+    if (parsed && parsed.provider === "instagram") {
+      return [{
+        id: u.pathname.split("/").filter(Boolean).pop() || "ig",
+        provider: "instagram",
+        kind: "video_embed",
+        title: "Publication / Reel Instagram",
+        url: parsed.canonicalUrl,
+        thumbnailUrl: null,
+        publishedAt: null
+      }];
+    }
+    throw new Error("Connectez votre compte Instagram (mode 1) pour importer tout votre flux, ou collez le lien direct d\u2019un Reel / post (/reel/... ou /p/...).");
+  }
+  if (host.includes("facebook.com") || host.includes("fb.watch")) {
+    const parsed = parseVideoEmbed(safe);
+    if (parsed && parsed.provider === "facebook") {
+      return [{
+        id: u.pathname.split("/").filter(Boolean).pop() || u.searchParams.get("v") || "fb",
+        provider: "facebook",
+        kind: "video_embed",
+        title: "Vid\xE9o / Reel Facebook",
+        url: parsed.canonicalUrl,
+        thumbnailUrl: null,
+        publishedAt: null
+      }];
+    }
+    throw new Error("Connectez votre page Facebook (mode 1) pour importer vos photos et vid\xE9os, ou collez le lien direct d\u2019une vid\xE9o / Reel Facebook.");
+  }
+  if (host.includes("linkedin.com")) {
+    const parsed = parseVideoEmbed(safe);
+    if (parsed && parsed.provider === "linkedin") {
+      return [{
+        id: u.pathname.split("/").filter(Boolean).pop() || "li",
+        provider: "linkedin",
+        kind: "video_embed",
+        title: "Publication LinkedIn",
+        url: parsed.canonicalUrl,
+        thumbnailUrl: null,
+        publishedAt: null
+      }];
+    }
+    throw new Error("Collez le lien direct d\u2019une publication LinkedIn contenant son identifiant de post (/posts/... ou urn:li:...).");
+  }
+  throw new Error("Lien non reconnu comme cha\xEEne/playlist YouTube ou publication TikTok, Instagram, Facebook ou LinkedIn.");
+}
+function parseYoutubeFeedXml(xml) {
+  const entries = xml.match(/<entry>[\s\S]*?<\/entry>/gi) ?? [];
+  const items = [];
+  for (const entry of entries.slice(0, 15)) {
+    const vid = extractXmlTag(entry, "yt:videoId");
+    const title = extractXmlTag(entry, "title") ?? "Vid\xE9o YouTube";
+    const published = extractXmlTag(entry, "published");
+    const thumbMatch = entry.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i);
+    if (!vid) continue;
+    items.push({
+      id: vid,
+      provider: "youtube",
+      title: decodeHtmlEntities(title),
+      url: `https://www.youtube.com/watch?v=${encodeURIComponent(vid)}`,
+      thumbnailUrl: thumbMatch ? sanitizeExternalUrl(thumbMatch[1]) : null,
+      publishedAt: published
+    });
+  }
+  return items;
+}
+function decodeHtmlEntities(text) {
+  return text.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
+
 // src/domain/omni-core-rules.ts
 var SHARED_ROLE_WEIGHT = {
   owner_verified: 0,
@@ -10503,7 +11509,7 @@ function toApiErrorResponse(correlationId, error) {
   if (error instanceof SlotPolicyError) {
     return { status: 409, body: errorBody(correlationId, "SLOT_REQUIRED", error.message) };
   }
-  if (error instanceof AvailabilityPolicyError || error instanceof AvailabilityResponsePolicyError || error instanceof PurchaseIntentPolicyError || error instanceof SellerAuthorizationPolicyError || error instanceof SellerCataloguePolicyError || error instanceof TransactionPolicyError || error instanceof FieldPilotPolicyError || error instanceof WalletPolicyError || error instanceof BuyerSearchPolicyError) {
+  if (error instanceof AvailabilityPolicyError || error instanceof AvailabilityResponsePolicyError || error instanceof PurchaseIntentPolicyError || error instanceof SellerAuthorizationPolicyError || error instanceof SellerCataloguePolicyError || error instanceof TransactionPolicyError || error instanceof FieldPilotPolicyError || error instanceof WalletPolicyError || error instanceof BuyerSearchPolicyError || error instanceof ExternalKycPolicyError) {
     return { status: 409, body: errorBody(correlationId, "POLICY_REJECTED", error.message) };
   }
   return {
@@ -10768,6 +11774,60 @@ async function handleApi(req, res, pathname, url) {
     res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.end();
+    return true;
+  }
+  if (req.method === "GET" && (pathname === "/auth/callback" || pathname === "/auth/callback/")) {
+    const code = url.searchParams.get("code")?.trim() || "";
+    const state = url.searchParams.get("state")?.trim() || "";
+    const providerError = url.searchParams.get("error_description") || url.searchParams.get("error") || "";
+    const cookies = parseCookies(req.headers.cookie);
+    const clearNonce = serializeCookie(OAUTH_STATE_COOKIE_NAME, "", {
+      path: "/auth/callback",
+      maxAge: 0,
+      httpOnly: true,
+      secure: true,
+      sameSite: "None"
+    });
+    if (providerError || !code) {
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Set-Cookie", clearNonce);
+      res.end(renderOAuthCallbackHtml(false, void 0, providerError || "Autorisation refus\xE9e."));
+      return true;
+    }
+    const pending = consumeOAuthState(state, cookies[OAUTH_STATE_COOKIE_NAME]);
+    if (!pending) {
+      res.statusCode = 400;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Set-Cookie", clearNonce);
+      res.end(renderOAuthCallbackHtml(false, void 0, "Session OAuth expir\xE9e ou invalide."));
+      return true;
+    }
+    try {
+      const accessToken = await exchangeOAuthCode({
+        provider: pending.provider,
+        code,
+        codeVerifier: pending.codeVerifier,
+        headers: req.headers
+      });
+      const sid = saveOAuthSession(pending.provider, accessToken);
+      const sessionCookie = serializeCookie(sessionCookieName(pending.provider), sid, {
+        path: "/",
+        maxAge: 7 * 24 * 60 * 60,
+        httpOnly: true,
+        secure: true,
+        sameSite: "None"
+      });
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Set-Cookie", [clearNonce, sessionCookie]);
+      res.end(renderOAuthCallbackHtml(true, pending.provider));
+    } catch (error) {
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Set-Cookie", clearNonce);
+      res.end(renderOAuthCallbackHtml(false, pending.provider, error instanceof Error ? error.message : "\xC9chec de connexion vid\xE9o."));
+    }
     return true;
   }
   if (!pathname.startsWith("/api/v2/")) return false;
@@ -11844,7 +12904,9 @@ async function handleApi(req, res, pathname, url) {
       return true;
     }
     if (req.method === "GET" && pathname === "/api/v2/public/entities") {
-      const entities = await repository.searchPublicEntities(url.searchParams.get("q") ?? void 0);
+      const rawChannel = url.searchParams.get("channel")?.trim();
+      const channel = rawChannel === "physical" || rawChannel === "digital" || rawChannel === "service" ? rawChannel : "all";
+      const entities = await repository.searchPublicEntities(url.searchParams.get("q") ?? void 0, channel);
       json(res, 200, { ok: true, correlationId, data: entities });
       return true;
     }
@@ -11874,6 +12936,8 @@ async function handleApi(req, res, pathname, url) {
       const hasRayon = url.searchParams.has("rayon_km");
       const hasOperational = url.searchParams.has("operational_state");
       const operationalState = hasOperational && url.searchParams.get("operational_state") === "ouvert" ? "ouvert" : void 0;
+      const rawChannel = url.searchParams.get("channel")?.trim();
+      const channel = rawChannel === "physical" || rawChannel === "digital" || rawChannel === "service" ? rawChannel : "all";
       const budgetCurrency = url.searchParams.get("budget_currency")?.trim().toUpperCase() || void 0;
       const hasRate = url.searchParams.has("budget_rate_per_usd_minor");
       const constraints = {
@@ -11882,7 +12946,8 @@ async function handleApi(req, res, pathname, url) {
         budgetRatePerUsdMinor: hasRate ? numberParam(url, "budget_rate_per_usd_minor", 500) : void 0,
         quantiteMin: hasQuantity ? numberParam(url, "quantite_min", 0) : void 0,
         rayonKm: hasRayon ? numberParam(url, "rayon_km", 0) : void 0,
-        operationalState
+        operationalState,
+        channel
       };
       const facilities = await repository.listPublicFacilities(bounds, url.searchParams.get("q") ?? void 0, category, constraints);
       json(res, 200, { ok: true, correlationId, data: facilities });
@@ -12616,6 +13681,76 @@ async function handleApi(req, res, pathname, url) {
       json(res, 200, { ok: true, correlationId, data: result });
       return true;
     }
+    if (req.method === "POST" && pathname.startsWith("/api/v2/seller/facilities/") && pathname.endsWith("/verification-draft")) {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous pour pr\xE9parer votre dossier de v\xE9rification."));
+        return true;
+      }
+      const facilityId = pathname.slice("/api/v2/seller/facilities/".length, -"/verification-draft".length);
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(facilityId)) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Provide a valid facility."));
+        return true;
+      }
+      const result = await repository.ensureSellerKycDraft({ authUserId, facilityId });
+      json(res, result.created ? 201 : 200, { ok: true, correlationId, data: result });
+      return true;
+    }
+    if (req.method === "POST" && pathname.startsWith("/api/v2/seller/facilities/") && pathname.endsWith("/verification-submit")) {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous pour soumettre votre dossier."));
+        return true;
+      }
+      const requestId = pathname.slice("/api/v2/seller/facilities/".length, -"/verification-submit".length);
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const input = await parseRequestBody(req);
+      const version = Number(input.version);
+      const rawEvidence = Array.isArray(input.evidence) ? input.evidence : [];
+      const allowedKinds = /* @__PURE__ */ new Set(["identity", "company", "facility", "product", "service", "location"]);
+      const evidence = rawEvidence.map((item) => {
+        const value = item && typeof item === "object" ? item : {};
+        return {
+          evidenceKind: typeof value.evidenceKind === "string" ? value.evidenceKind : "",
+          objectKey: typeof value.objectKey === "string" ? value.objectKey : "",
+          checksum: value.checksum === null || value.checksum === void 0 ? null : String(value.checksum)
+        };
+      });
+      const declaredPhone = typeof input.declaredPhone === "string" ? input.declaredPhone.trim() : null;
+      const note = typeof input.note === "string" ? input.note.trim() : null;
+      if (!uuidPattern.test(requestId) || !Number.isInteger(version) || version < 1 || evidence.length < 1 || evidence.length > 12 || evidence.some((item) => !allowedKinds.has(item.evidenceKind) || !/^private:\/\/omni\//.test(item.objectKey) || item.objectKey.length > 512 || /(?:https?:|data:|\s)/i.test(item.objectKey))) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Joignez au moins un visuel ou document PDF valide."));
+        return true;
+      }
+      const result = await repository.submitSellerKycEvidence({ authUserId, requestId, version, evidence, declaredPhone, note, correlationId });
+      await drainWebPushBestEffort(repository);
+      json(res, 200, { ok: true, correlationId, data: result });
+      return true;
+    }
+    if (req.method === "POST" && pathname.startsWith("/api/v2/seller/facilities/") && pathname.endsWith("/kyc-external")) {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous pour d\xE9marrer une v\xE9rification externe."));
+        return true;
+      }
+      const facilityId = pathname.slice("/api/v2/seller/facilities/".length, -"/kyc-external".length);
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(facilityId)) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Provide a valid facility."));
+        return true;
+      }
+      const draft = await repository.ensureSellerKycDraft({ authUserId, facilityId });
+      const callbackUrl = `${getAppUrl(req.headers)}/?kyc=done`;
+      const session = await createExternalKycSession({
+        requestId: draft.requestId,
+        facilityId,
+        authUserId,
+        callbackUrl
+      });
+      json(res, 200, { ok: true, correlationId, data: { ...session, requestId: draft.requestId } });
+      return true;
+    }
     if (req.method === "GET" && pathname.startsWith("/api/v2/seller/facilities/") && pathname.endsWith("/analytics")) {
       const authUserId = await getAuthUserId(req.headers);
       if (!authUserId) {
@@ -13313,6 +14448,152 @@ async function handleApi(req, res, pathname, url) {
         )
       );
       json(res, 200, { ok: true, correlationId, data: { authorized: true, kThreshold: 5, rows } });
+      return true;
+    }
+    if (req.method === "GET" && pathname === "/api/v2/kyc/status") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous pour consulter les options de v\xE9rification."));
+        return true;
+      }
+      json(res, 200, {
+        ok: true,
+        correlationId,
+        data: {
+          externalKyc: getExternalKycStatus(),
+          privateStorageAvailable: hasPrivateBlobConfiguration()
+        }
+      });
+      return true;
+    }
+    if (req.method === "POST" && pathname === "/api/v2/kyc/didit-webhook") {
+      const rawBody = await readRawBody(req);
+      const sig = typeof req.headers["x-signature"] === "string" ? req.headers["x-signature"] : void 0;
+      if (!verifyDiditWebhookSignature(rawBody, sig)) {
+        json(res, 401, errorBody(correlationId, "INVALID_SIGNATURE", "Signature non valide."));
+        return true;
+      }
+      const parsed = rawBody ? JSON.parse(rawBody) : {};
+      const evt = parseDiditWebhookEvent(parsed);
+      if (evt.requestId) {
+        await repository.recordExternalKycOutcome({
+          requestId: evt.requestId,
+          facilityId: evt.facilityId,
+          sessionId: evt.sessionId,
+          status: evt.status,
+          correlationId
+        });
+      }
+      json(res, 200, { ok: true, correlationId, data: { received: true } });
+      return true;
+    }
+    if (req.method === "GET" && pathname === "/api/v2/oauth/video/status") {
+      const cookies = parseCookies(req.headers.cookie);
+      const statusData = Object.fromEntries(
+        VIDEO_OAUTH_PROVIDERS.map((p) => [
+          p,
+          {
+            configured: providerConfigured(p),
+            connected: Boolean(getOAuthSessionToken(cookies[sessionCookieName(p)], p))
+          }
+        ])
+      );
+      json(res, 200, {
+        ok: true,
+        correlationId,
+        data: statusData
+      });
+      return true;
+    }
+    if (req.method === "GET" && pathname === "/api/v2/oauth/video/url") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous \xE0 votre compte vendeur pour importer vos m\xE9dias."));
+        return true;
+      }
+      const provider = parseVideoOAuthProvider(url.searchParams.get("provider"));
+      if (!provider) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Plateforme sociale invalide."));
+        return true;
+      }
+      if (!providerConfigured(provider)) {
+        json(res, 409, errorBody(correlationId, "OAUTH_NOT_CONFIGURED", "La connexion directe pour cette plateforme n\u2019est pas configur\xE9e ici : utilisez l\u2019import par lien public ou l\u2019ajout manuel."));
+        return true;
+      }
+      const { url: authUrl, nonce } = createOAuthAuthorization(provider, req.headers);
+      res.setHeader(
+        "Set-Cookie",
+        serializeCookie(OAUTH_STATE_COOKIE_NAME, nonce, {
+          path: "/auth/callback",
+          maxAge: 600,
+          httpOnly: true,
+          secure: true,
+          sameSite: "None"
+        })
+      );
+      json(res, 200, { ok: true, correlationId, data: { url: authUrl, provider } });
+      return true;
+    }
+    if (req.method === "GET" && pathname === "/api/v2/oauth/video/list") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous pour lister vos m\xE9dias."));
+        return true;
+      }
+      const provider = parseVideoOAuthProvider(url.searchParams.get("provider"));
+      if (!provider) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Plateforme sociale invalide."));
+        return true;
+      }
+      const cookies = parseCookies(req.headers.cookie);
+      const token = getOAuthSessionToken(cookies[sessionCookieName(provider)], provider);
+      if (!token) {
+        json(res, 401, errorBody(correlationId, "OAUTH_SESSION_REQUIRED", "Connectez d\u2019abord votre compte via la fen\xEAtre s\xE9curis\xE9e."));
+        return true;
+      }
+      const data = await listConnectedProviderData(provider, token);
+      json(res, 200, { ok: true, correlationId, data: { provider, videos: data.items, profile: data.profile } });
+      return true;
+    }
+    if (req.method === "POST" && pathname === "/api/v2/oauth/video/logout") {
+      if (!isAllowedRequestOrigin(typeof req.headers.origin === "string" ? req.headers.origin : void 0, req.headers)) {
+        json(res, 403, errorBody(correlationId, "FORBIDDEN_ORIGIN", "Origine de requ\xEAte non autoris\xE9e."));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const provider = parseVideoOAuthProvider(typeof input.provider === "string" ? input.provider : "");
+      if (!provider) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Plateforme sociale invalide."));
+        return true;
+      }
+      const cookies = parseCookies(req.headers.cookie);
+      const cookieName = sessionCookieName(provider);
+      deleteOAuthSession(cookies[cookieName]);
+      res.setHeader(
+        "Set-Cookie",
+        serializeCookie(cookieName, "", { path: "/", maxAge: 0, httpOnly: true, secure: true, sameSite: "None" })
+      );
+      json(res, 200, { ok: true, correlationId, data: { disconnected: true, provider } });
+      return true;
+    }
+    if (req.method === "POST" && pathname === "/api/v2/media/channel-import") {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, "AUTH_REQUIRED", "Connectez-vous pour importer des vid\xE9os publiques."));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const link = typeof input.url === "string" ? input.url.trim() : "";
+      if (!link) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", "Collez un lien public YouTube ou TikTok valide."));
+        return true;
+      }
+      try {
+        const videos = await importVideosFromPublicLink(link);
+        json(res, 200, { ok: true, correlationId, data: { videos } });
+      } catch (err) {
+        json(res, 400, errorBody(correlationId, "INVALID_INPUT", err instanceof Error ? err.message : "Impossible d\u2019extraire les vid\xE9os de ce lien."));
+      }
       return true;
     }
     json(res, 404, errorBody(correlationId, "NOT_FOUND", "V2 API route was not found."));

@@ -17,6 +17,34 @@ import type { ClaimEvidenceItem, FacilityType } from '../trunk/types';
 import { admitIntakeBatch, classifyIntakePoint, parseIntakeScope } from '../domain/place-intake';
 import { verifyFedaPayWebhookSignature } from './fedapay-adapter';
 import {
+  createExternalKycSession,
+  ExternalKycPolicyError,
+  getExternalKycStatus,
+  parseDiditWebhookEvent,
+  verifyDiditWebhookSignature,
+} from './kyc-provider';
+import {
+  consumeOAuthState,
+  createOAuthAuthorization,
+  deleteOAuthSession,
+  exchangeOAuthCode,
+  getAppUrl,
+  getOAuthSessionToken,
+  importVideosFromPublicLink,
+  isAllowedRequestOrigin,
+  listConnectedProviderData,
+  OAUTH_STATE_COOKIE_NAME,
+  parseCookies,
+  parseVideoOAuthProvider,
+  providerConfigured,
+  renderOAuthCallbackHtml,
+  saveOAuthSession,
+  serializeCookie,
+  sessionCookieName,
+  VIDEO_OAUTH_PROVIDERS,
+  type VideoOAuthProvider,
+} from './oauth-media';
+import {
   RoutingConfigurationError,
   RoutingOutOfZoneError,
   RoutingProviderError,
@@ -120,7 +148,7 @@ export function toApiErrorResponse(correlationId: string, error: unknown) {
   if (error instanceof SlotPolicyError) {
     return { status: 409, body: errorBody(correlationId, 'SLOT_REQUIRED', error.message) };
   }
-  if (error instanceof AvailabilityPolicyError || error instanceof AvailabilityResponsePolicyError || error instanceof PurchaseIntentPolicyError || error instanceof SellerAuthorizationPolicyError || error instanceof SellerCataloguePolicyError || error instanceof TransactionPolicyError || error instanceof FieldPilotPolicyError || error instanceof WalletPolicyError || error instanceof BuyerSearchPolicyError) {
+  if (error instanceof AvailabilityPolicyError || error instanceof AvailabilityResponsePolicyError || error instanceof PurchaseIntentPolicyError || error instanceof SellerAuthorizationPolicyError || error instanceof SellerCataloguePolicyError || error instanceof TransactionPolicyError || error instanceof FieldPilotPolicyError || error instanceof WalletPolicyError || error instanceof BuyerSearchPolicyError || error instanceof ExternalKycPolicyError) {
     return { status: 409, body: errorBody(correlationId, 'POLICY_REJECTED', error.message) };
   }
   return {
@@ -495,6 +523,60 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.end();
+    return true;
+  }
+  if (req.method === 'GET' && (pathname === '/auth/callback' || pathname === '/auth/callback/')) {
+    const code = url.searchParams.get('code')?.trim() || '';
+    const state = url.searchParams.get('state')?.trim() || '';
+    const providerError = url.searchParams.get('error_description') || url.searchParams.get('error') || '';
+    const cookies = parseCookies(req.headers.cookie);
+    const clearNonce = serializeCookie(OAUTH_STATE_COOKIE_NAME, '', {
+      path: '/auth/callback',
+      maxAge: 0,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+    });
+    if (providerError || !code) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Set-Cookie', clearNonce);
+      res.end(renderOAuthCallbackHtml(false, undefined, providerError || 'Autorisation refusée.'));
+      return true;
+    }
+    const pending = consumeOAuthState(state, cookies[OAUTH_STATE_COOKIE_NAME]);
+    if (!pending) {
+      res.statusCode = 400;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Set-Cookie', clearNonce);
+      res.end(renderOAuthCallbackHtml(false, undefined, 'Session OAuth expirée ou invalide.'));
+      return true;
+    }
+    try {
+      const accessToken = await exchangeOAuthCode({
+        provider: pending.provider,
+        code,
+        codeVerifier: pending.codeVerifier,
+        headers: req.headers,
+      });
+      const sid = saveOAuthSession(pending.provider, accessToken);
+      const sessionCookie = serializeCookie(sessionCookieName(pending.provider), sid, {
+        path: '/',
+        maxAge: 7 * 24 * 60 * 60,
+        httpOnly: true,
+        secure: true,
+        sameSite: 'None',
+      });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Set-Cookie', [clearNonce, sessionCookie]);
+      res.end(renderOAuthCallbackHtml(true, pending.provider));
+    } catch (error) {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Set-Cookie', clearNonce);
+      res.end(renderOAuthCallbackHtml(false, pending.provider, error instanceof Error ? error.message : 'Échec de connexion vidéo.'));
+    }
     return true;
   }
   if (!pathname.startsWith('/api/v2/')) return false;
@@ -1624,8 +1706,10 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       return true;
     }
     if (req.method === 'GET' && pathname === '/api/v2/public/entities') {
-      // R-E (S-11) — level ENTITY: find an offerer by its identity. Public (D-05).
-      const entities = await repository.searchPublicEntities(url.searchParams.get('q') ?? undefined);
+      // R-E (S-11) — level ENTITY: find an offerer by its identity or digital bio. Public (D-05).
+      const rawChannel = url.searchParams.get('channel')?.trim();
+      const channel = rawChannel === 'physical' || rawChannel === 'digital' || rawChannel === 'service' ? rawChannel : 'all';
+      const entities = await repository.searchPublicEntities(url.searchParams.get('q') ?? undefined, channel);
       json(res, 200, { ok: true, correlationId, data: entities });
       return true;
     }
@@ -1657,6 +1741,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       const hasRayon = url.searchParams.has('rayon_km');
       const hasOperational = url.searchParams.has('operational_state');
       const operationalState = hasOperational && url.searchParams.get('operational_state') === 'ouvert' ? 'ouvert' as const : undefined;
+      const rawChannel = url.searchParams.get('channel')?.trim();
+      const channel = (rawChannel === 'physical' || rawChannel === 'digital' || rawChannel === 'service' ? rawChannel : 'all') as 'all' | 'physical' | 'digital' | 'service';
       // D-LOC-3 — the budget travels with the currency it is expressed in, plus
       // the rate needed to normalise a USD-priced offer. Defaults keep the Lomé
       // pilot behaviour when the client omits them.
@@ -1669,6 +1755,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
         quantiteMin: hasQuantity ? numberParam(url, 'quantite_min', 0) : undefined,
         rayonKm: hasRayon ? numberParam(url, 'rayon_km', 0) : undefined,
         operationalState,
+        channel,
       };
       const facilities = await repository.listPublicFacilities(bounds, url.searchParams.get('q') ?? undefined, category, constraints);
       json(res, 200, { ok: true, correlationId, data: facilities });
@@ -2421,6 +2508,76 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       json(res, 200, { ok: true, correlationId, data: result });
       return true;
     }
+    if (req.method === 'POST' && pathname.startsWith('/api/v2/seller/facilities/') && pathname.endsWith('/verification-draft')) {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous pour préparer votre dossier de vérification.'));
+        return true;
+      }
+      const facilityId = pathname.slice('/api/v2/seller/facilities/'.length, -'/verification-draft'.length);
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(facilityId)) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Provide a valid facility.'));
+        return true;
+      }
+      const result = await repository.ensureSellerKycDraft({ authUserId, facilityId });
+      json(res, result.created ? 201 : 200, { ok: true, correlationId, data: result });
+      return true;
+    }
+    if (req.method === 'POST' && pathname.startsWith('/api/v2/seller/facilities/') && pathname.endsWith('/verification-submit')) {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous pour soumettre votre dossier.'));
+        return true;
+      }
+      const requestId = pathname.slice('/api/v2/seller/facilities/'.length, -'/verification-submit'.length);
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const input = await parseRequestBody(req);
+      const version = Number(input.version);
+      const rawEvidence = Array.isArray(input.evidence) ? input.evidence : [];
+      const allowedKinds = new Set(['identity', 'company', 'facility', 'product', 'service', 'location']);
+      const evidence = rawEvidence.map((item) => {
+        const value = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        return {
+          evidenceKind: (typeof value.evidenceKind === 'string' ? value.evidenceKind : '') as ClaimEvidenceItem['evidenceKind'],
+          objectKey: typeof value.objectKey === 'string' ? value.objectKey : '',
+          checksum: value.checksum === null || value.checksum === undefined ? null : String(value.checksum),
+        };
+      });
+      const declaredPhone = typeof input.declaredPhone === 'string' ? input.declaredPhone.trim() : null;
+      const note = typeof input.note === 'string' ? input.note.trim() : null;
+      if (!uuidPattern.test(requestId) || !Number.isInteger(version) || version < 1 || evidence.length < 1 || evidence.length > 12 || evidence.some((item) => !allowedKinds.has(item.evidenceKind) || !/^private:\/\/omni\//.test(item.objectKey) || item.objectKey.length > 512 || /(?:https?:|data:|\s)/i.test(item.objectKey))) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Joignez au moins un visuel ou document PDF valide.'));
+        return true;
+      }
+      const result = await repository.submitSellerKycEvidence({ authUserId, requestId, version, evidence, declaredPhone, note, correlationId });
+      await drainWebPushBestEffort(repository);
+      json(res, 200, { ok: true, correlationId, data: result });
+      return true;
+    }
+    if (req.method === 'POST' && pathname.startsWith('/api/v2/seller/facilities/') && pathname.endsWith('/kyc-external')) {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous pour démarrer une vérification externe.'));
+        return true;
+      }
+      const facilityId = pathname.slice('/api/v2/seller/facilities/'.length, -'/kyc-external'.length);
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(facilityId)) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Provide a valid facility.'));
+        return true;
+      }
+      const draft = await repository.ensureSellerKycDraft({ authUserId, facilityId });
+      const callbackUrl = `${getAppUrl(req.headers)}/?kyc=done`;
+      const session = await createExternalKycSession({
+        requestId: draft.requestId,
+        facilityId,
+        authUserId,
+        callbackUrl,
+      });
+      json(res, 200, { ok: true, correlationId, data: { ...session, requestId: draft.requestId } });
+      return true;
+    }
     if (req.method === 'GET' && pathname.startsWith('/api/v2/seller/facilities/') && pathname.endsWith('/analytics')) {
       const authUserId = await getAuthUserId(req.headers);
       if (!authUserId) {
@@ -3168,6 +3325,152 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
         ),
       );
       json(res, 200, { ok: true, correlationId, data: { authorized: true, kThreshold: 5, rows } });
+      return true;
+    }
+    if (req.method === 'GET' && pathname === '/api/v2/kyc/status') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous pour consulter les options de vérification.'));
+        return true;
+      }
+      json(res, 200, {
+        ok: true,
+        correlationId,
+        data: {
+          externalKyc: getExternalKycStatus(),
+          privateStorageAvailable: hasPrivateBlobConfiguration(),
+        },
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v2/kyc/didit-webhook') {
+      const rawBody = await readRawBody(req);
+      const sig = typeof req.headers['x-signature'] === 'string' ? req.headers['x-signature'] : undefined;
+      if (!verifyDiditWebhookSignature(rawBody, sig)) {
+        json(res, 401, errorBody(correlationId, 'INVALID_SIGNATURE', 'Signature non valide.'));
+        return true;
+      }
+      const parsed = rawBody ? (JSON.parse(rawBody) as unknown) : {};
+      const evt = parseDiditWebhookEvent(parsed);
+      if (evt.requestId) {
+        await repository.recordExternalKycOutcome({
+          requestId: evt.requestId,
+          facilityId: evt.facilityId,
+          sessionId: evt.sessionId,
+          status: evt.status,
+          correlationId,
+        });
+      }
+      json(res, 200, { ok: true, correlationId, data: { received: true } });
+      return true;
+    }
+    if (req.method === 'GET' && pathname === '/api/v2/oauth/video/status') {
+      const cookies = parseCookies(req.headers.cookie);
+      const statusData = Object.fromEntries(
+        VIDEO_OAUTH_PROVIDERS.map((p) => [
+          p,
+          {
+            configured: providerConfigured(p),
+            connected: Boolean(getOAuthSessionToken(cookies[sessionCookieName(p)], p)),
+          },
+        ]),
+      ) as Record<VideoOAuthProvider, { configured: boolean; connected: boolean }>;
+      json(res, 200, {
+        ok: true,
+        correlationId,
+        data: statusData,
+      });
+      return true;
+    }
+    if (req.method === 'GET' && pathname === '/api/v2/oauth/video/url') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous à votre compte vendeur pour importer vos médias.'));
+        return true;
+      }
+      const provider = parseVideoOAuthProvider(url.searchParams.get('provider'));
+      if (!provider) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Plateforme sociale invalide.'));
+        return true;
+      }
+      if (!providerConfigured(provider)) {
+        json(res, 409, errorBody(correlationId, 'OAUTH_NOT_CONFIGURED', 'La connexion directe pour cette plateforme n’est pas configurée ici : utilisez l’import par lien public ou l’ajout manuel.'));
+        return true;
+      }
+      const { url: authUrl, nonce } = createOAuthAuthorization(provider, req.headers);
+      res.setHeader(
+        'Set-Cookie',
+        serializeCookie(OAUTH_STATE_COOKIE_NAME, nonce, {
+          path: '/auth/callback',
+          maxAge: 600,
+          httpOnly: true,
+          secure: true,
+          sameSite: 'None',
+        }),
+      );
+      json(res, 200, { ok: true, correlationId, data: { url: authUrl, provider } });
+      return true;
+    }
+    if (req.method === 'GET' && pathname === '/api/v2/oauth/video/list') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous pour lister vos médias.'));
+        return true;
+      }
+      const provider = parseVideoOAuthProvider(url.searchParams.get('provider'));
+      if (!provider) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Plateforme sociale invalide.'));
+        return true;
+      }
+      const cookies = parseCookies(req.headers.cookie);
+      const token = getOAuthSessionToken(cookies[sessionCookieName(provider)], provider);
+      if (!token) {
+        json(res, 401, errorBody(correlationId, 'OAUTH_SESSION_REQUIRED', 'Connectez d’abord votre compte via la fenêtre sécurisée.'));
+        return true;
+      }
+      const data = await listConnectedProviderData(provider, token);
+      json(res, 200, { ok: true, correlationId, data: { provider, videos: data.items, profile: data.profile } });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v2/oauth/video/logout') {
+      if (!isAllowedRequestOrigin(typeof req.headers.origin === 'string' ? req.headers.origin : undefined, req.headers)) {
+        json(res, 403, errorBody(correlationId, 'FORBIDDEN_ORIGIN', 'Origine de requête non autorisée.'));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const provider = parseVideoOAuthProvider(typeof input.provider === 'string' ? input.provider : '');
+      if (!provider) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Plateforme sociale invalide.'));
+        return true;
+      }
+      const cookies = parseCookies(req.headers.cookie);
+      const cookieName = sessionCookieName(provider);
+      deleteOAuthSession(cookies[cookieName]);
+      res.setHeader(
+        'Set-Cookie',
+        serializeCookie(cookieName, '', { path: '/', maxAge: 0, httpOnly: true, secure: true, sameSite: 'None' }),
+      );
+      json(res, 200, { ok: true, correlationId, data: { disconnected: true, provider } });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v2/media/channel-import') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Connectez-vous pour importer des vidéos publiques.'));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const link = typeof input.url === 'string' ? input.url.trim() : '';
+      if (!link) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Collez un lien public YouTube ou TikTok valide.'));
+        return true;
+      }
+      try {
+        const videos = await importVideosFromPublicLink(link);
+        json(res, 200, { ok: true, correlationId, data: { videos } });
+      } catch (err) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', err instanceof Error ? err.message : 'Impossible d’extraire les vidéos de ce lien.'));
+      }
       return true;
     }
     json(res, 404, errorBody(correlationId, 'NOT_FOUND', 'V2 API route was not found.'));

@@ -8,9 +8,31 @@ import './trunk/v3.css';
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch((error) => {
-      console.warn('[omni] PWA service worker unavailable', error);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloadedForSw = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloadedForSw) return;
+      try {
+        if (window.sessionStorage?.getItem('omni-sw-reloaded') === 'v4') return;
+        window.sessionStorage?.setItem('omni-sw-reloaded', 'v4');
+      } catch {
+        // Ignore restricted storage
+      }
+      reloadedForSw = true;
+      window.location.reload();
     });
+    if (import.meta.env.DEV && 'caches' in window) {
+      void caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((k) => k === 'omni-shell-v3').map((k) => caches.delete(k))))
+        .catch(() => {});
+    }
+    void navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => reg.update().catch(() => {}))
+      .catch((error) => {
+        console.warn('[omni] PWA service worker unavailable', error);
+      });
   }, { once: true });
 }
 

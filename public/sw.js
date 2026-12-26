@@ -6,7 +6,7 @@
 //   (le client hydrate son cache local explicite), jamais du HTML 200 déguisé.
 // - Ressources statiques same-origin (style local du globe, frontières, polices,
 //   images) : stale-while-revalidate pour démarrer instantanément hors ligne.
-const CACHE_NAME = 'omni-shell-v3';
+const CACHE_NAME = 'omni-shell-v4';
 const APP_SHELL = [
   '/',
   '/offline.html',
@@ -56,6 +56,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   const pathname = url.pathname;
   if (pathname.startsWith('/api/')) return;
+  if (pathname.startsWith('/src/') || pathname.startsWith('/@') || pathname.startsWith('/node_modules/')) return;
 
   if (event.request.mode === 'navigate') {
     event.respondWith(

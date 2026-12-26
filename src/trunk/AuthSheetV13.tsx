@@ -1,28 +1,34 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { Check, MapPin, MessageSquare, QrCode, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Clock3, ShieldCheck, Store, Search, X } from 'lucide-react';
 import { authClient, getAuthToken } from '../auth';
 import { normalizeTogoPhone, phoneDeclarationLabel } from '../domain/phone';
+import { AVAILABILITY_SILENCE_WARNING_MIN } from '../domain/omni-core-rules';
 import { setDeclaredPhone } from './api';
 import { authErrorOf, sessionUserFromAuthResult, authResultHasSession, type SessionUser } from './auth-session';
+import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
 import { trapDrawerFocus } from './ui-helpers';
 import { OmniLogo } from './OmniLogo';
 
-/** BRANCH-2 : délai (s) avant que « Renvoyer » ne redevienne disponible. */
 const RESEND_DELAY_SECONDS = 30;
+const SIGNUP_INTENT_KEY = 'omni-signup-intent';
+const SIGNUP_PREFS_KEY = 'omni-signup-prefs';
 
 export type AuthMode = 'signin' | 'signup';
+type SignupStep = 1 | 2 | 3 | 4;
+
+const INTEREST_OPTIONS = [
+  { id: 'local', fr: 'Produits locaux', en: 'Local goods' },
+  { id: 'services', fr: 'Services', en: 'Services' },
+  { id: 'online', fr: 'Offres & sites en ligne', en: 'Online offers' },
+  { id: 'deals', fr: 'Remises immédiates', en: 'Instant discounts' },
+  { id: 'free', fr: 'Dons gratuits (100 %)', en: 'Zero-cost gifts (100%)' },
+] as const;
 
 type AuthSheetV13Props = {
-  /** Which tab the screen opens on. The menu promises « Créer un compte » -> `signup` ;
-   *  a gated action needs an existing account -> `signin`. */
   initialMode: AuthMode;
-  /** Optional contextual message explaining what stays saved across sign-in/up (e.g. search query). */
   contextHint?: string | null;
-  /** Called with the REAL session once the account is created / signed in. */
   onAuthenticated: (user: SessionUser, created: boolean) => Promise<void> | void;
-  /** S-16 / S3-a : close without authenticating. */
   onClose: () => void;
-  /** BRANCHES : open the legal sheet (confidentialité / conditions / mentions). */
   onOpenLegal: (section: 'confidentialite' | 'conditions' | 'mentions') => void;
 };
 
@@ -46,10 +52,20 @@ function isExistingAccount(error: { message?: string; code?: string } | null | u
 
 export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated, onClose, onOpenLegal }: AuthSheetV13Props) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [step, setStep] = useState<SignupStep>(1);
+  const [locale, setLocale] = useState<AppLocale>(() => detectInitialLocale());
+  const en = locale === 'en';
+
   const [firstName, setFirstName] = useState('');
-  const [email, setEmail] = useState('');
+  const [intent, setIntent] = useState<'buyer' | 'seller'>('buyer');
+  const [prefs, setPrefs] = useState<string[]>(['local', 'deals']);
+  const [previewSilent, setPreviewSilent] = useState(false);
+
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [consent, setConsent] = useState(false);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -58,11 +74,21 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
   const [code, setCode] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [resendIn, setResendIn] = useState(0);
-  const [consent, setConsent] = useState(false);
 
   const isSignup = mode === 'signup';
   const nameOk = firstName.trim().length > 0;
-  const canSubmit = !busy && (!isSignup || (nameOk && consent)) && email.trim().length > 0 && password.length >= 6;
+  const passwordOk = password.length >= 6;
+  const emailOk = email.trim().length > 0;
+  const canSubmit = !busy && emailOk && passwordOk && (!isSignup || (nameOk && consent));
+
+  const switchLocale = (next: AppLocale) => {
+    setLocale(next);
+    persistLocale(next);
+  };
+
+  const togglePref = (id: string) => {
+    setPrefs((curr) => (curr.includes(id) ? curr.filter((x) => x !== id) : [...curr, id]));
+  };
 
   const sendConfirmation = useCallback(async (address: string) => {
     if (!authClient) return;
@@ -70,7 +96,7 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
     try {
       await authClient.emailOtp.sendVerificationOtp({ email: address, type: 'email-verification' });
     } catch {
-      /* best-effort : l'écran propose de renvoyer */
+      /* best-effort */
     }
   }, []);
 
@@ -80,17 +106,42 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
     return () => window.clearInterval(id);
   }, [awaitingConfirm, resendIn]);
 
+  const persistSignupMeta = useCallback(() => {
+    try {
+      window.localStorage?.setItem(SIGNUP_INTENT_KEY, intent);
+      window.localStorage?.setItem(SIGNUP_PREFS_KEY, JSON.stringify(prefs));
+      persistLocale(locale);
+    } catch {
+      /* non-fatal */
+    }
+  }, [intent, prefs, locale]);
+
   const finishAuthenticated = useCallback(async (user: SessionUser, declaredPhone: string, created = false) => {
+    if (created) persistSignupMeta();
     if (declaredPhone !== '') {
       try {
         const token = await getAuthToken();
         if (token) await setDeclaredPhone({ token, phone: declaredPhone });
       } catch {
-        /* best-effort : le numéro reste déclarable depuis le Compte */
+        /* best-effort */
       }
     }
     await onAuthenticated(user, created);
-  }, [onAuthenticated]);
+  }, [onAuthenticated, persistSignupMeta]);
+
+  const goStep3Next = () => {
+    setError(null);
+    if (!passwordOk) {
+      setError('Mot de passe requis : 6 caractères minimum.');
+      return;
+    }
+    const phoneTrimmed = phone.trim();
+    if (phoneTrimmed !== '' && normalizeTogoPhone(phoneTrimmed) === null) {
+      setError('Numéro invalide : attendu +228 puis 8 chiffres (ou laissez vide).');
+      return;
+    }
+    setStep(4);
+  };
 
   const submit = useCallback(async () => {
     if (busy || !email.trim() || password.length < 6) return;
@@ -109,6 +160,7 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
         return;
       }
       if (mode === 'signup') {
+        persistSignupMeta();
         const result = await authClient.signUp.email({ email: email.trim(), password, name: firstName.trim() });
         const failure = authErrorOf(result);
         if (failure) {
@@ -167,7 +219,7 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
     } finally {
       setBusy(false);
     }
-  }, [busy, nameOk, consent, email, password, phone, firstName, mode, sendConfirmation, finishAuthenticated]);
+  }, [busy, nameOk, consent, email, password, phone, firstName, mode, persistSignupMeta, sendConfirmation, finishAuthenticated]);
 
   const resend = useCallback(async () => {
     if (!awaitingConfirm || resending || resendIn > 0) return;
@@ -193,18 +245,18 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
         return;
       }
       const verifiedUser = sessionUserFromAuthResult(result);
-      if (verifiedUser) { await finishAuthenticated(verifiedUser, '', true); return; }
+      if (verifiedUser) { await finishAuthenticated(verifiedUser, phone.trim(), true); return; }
       const session = await authClient.getSession();
       const user = sessionUserFromAuthResult(session);
-      if (user) { await finishAuthenticated(user, '', true); return; }
+      if (user) { await finishAuthenticated(user, phone.trim(), true); return; }
       const passwordNow = password;
       if (passwordNow.length >= 6) {
         try {
           const signedIn = await authClient.signIn.email({ email: awaitingConfirm, password: passwordNow });
           const signedInUser = sessionUserFromAuthResult(signedIn);
-          if (signedInUser) { await finishAuthenticated(signedInUser, '', true); return; }
+          if (signedInUser) { await finishAuthenticated(signedInUser, phone.trim(), true); return; }
         } catch {
-          /* retombe sur la connexion manuelle ci-dessous */
+          /* retombe sur la connexion manuelle */
         }
       }
       setNotice('Adresse confirmée. Saisissez votre mot de passe pour vous connecter.');
@@ -216,7 +268,7 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
     } finally {
       setVerifying(false);
     }
-  }, [awaitingConfirm, verifying, code, finishAuthenticated, password]);
+  }, [awaitingConfirm, verifying, code, finishAuthenticated, password, phone]);
 
   return (
     <section
@@ -232,7 +284,13 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
         <div className="auth-head-brand">
           <OmniLogo size={32} />
           <div>
-            <div className="eyebrow">{awaitingConfirm ? 'Dernière étape' : isSignup ? 'Gratuit · 15 secondes' : 'Accès à votre espace'}</div>
+            <div className="eyebrow">
+              {awaitingConfirm
+                ? 'Dernière étape'
+                : isSignup
+                  ? (en ? `Step ${step} of 4 · Guided setup` : `Étape ${step} sur 4 · Accueil personnalisé`)
+                  : 'Accès à votre espace'}
+            </div>
             <h1>{awaitingConfirm ? 'Confirmez votre e-mail.' : isSignup ? 'Créez votre compte.' : 'Connectez-vous pour continuer.'}</h1>
           </div>
         </div>
@@ -290,23 +348,10 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
           )}
 
           {isSignup && (
-            <div className="auth-value-card">
-              <div className="editorial-banner-head mb-6">
-                <span className="holiday-pill-badge">Belles fêtes</span>
-                <span className="gold-pill-badge">Zéro frais cachés</span>
-              </div>
-              <div className="auth-value-row">
-                <MapPin size={15} />
-                <span><b>Stock vérifié</b> et itinéraire exact avant de sortir.</span>
-              </div>
-              <div className="auth-value-row">
-                <MessageSquare size={15} />
-                <span><b>Suivi &amp; chat</b> avec prix figé au même endroit.</span>
-              </div>
-              <div className="auth-value-row">
-                <QrCode size={15} />
-                <span><b>Code &amp; QR Omni :</b> remise immédiate incluse.</span>
-              </div>
+            <div className="auth-step-progress" aria-label={`Progression : étape ${step} sur 4`}>
+              {([1, 2, 3, 4] as const).map((s) => (
+                <span key={s} className={`auth-step-bar${s === step ? ' active' : s < step ? ' done' : ''}`} />
+              ))}
             </div>
           )}
 
@@ -314,46 +359,216 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
             <p className="form-alert" role="status">L’ouverture de compte est momentanément indisponible. Réessayez plus tard.</p>
           )}
 
-          <form className="cardbox" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void submit(); }}>
-            {isSignup && (
+          {isSignup ? (
+            <form className="cardbox" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (step === 4) void submit(); }}>
+              {step === 1 && (
+                <>
+                  <div className="inline-row-between mb-6">
+                    <span className="eyebrow">{en ? 'Who are you?' : 'Faisons connaissance'}</span>
+                    <div className="seg-buttons-tight" role="group" aria-label={en ? 'Language' : 'Langue'}>
+                      <button type="button" className={locale === 'fr' ? 'btn sm btn-xs-auto' : 'btn ghost sm btn-xs-auto'} aria-pressed={locale === 'fr'} onClick={() => switchLocale('fr')}>FR</button>
+                      <button type="button" className={locale === 'en' ? 'btn sm btn-xs-auto' : 'btn ghost sm btn-xs-auto'} aria-pressed={locale === 'en'} onClick={() => switchLocale('en')}>EN</button>
+                    </div>
+                  </div>
+                  <div className="field-group">
+                    <label className="label" htmlFor="v13-auth-firstname">Prénom</label>
+                    <input id="v13-auth-firstname" name="firstName" className="field" placeholder="Ama" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                  </div>
+                  <div className="field-group mt-8">
+                    <span className="label">{en ? 'How do you plan to start?' : 'Comment souhaitez-vous démarrer ?'}</span>
+                    <div className="welcome-role-grid mt-4">
+                      <button
+                        type="button"
+                        className={`welcome-role-card${intent === 'buyer' ? ' active' : ''}`}
+                        aria-pressed={intent === 'buyer'}
+                        onClick={() => setIntent('buyer')}
+                      >
+                        <span className="welcome-role-icon" aria-hidden="true"><Search size={16} /></span>
+                        <span className="welcome-role-copy">
+                          <strong>{en ? 'Find & compare offers' : 'Chercher & comparer'}</strong>
+                          <small>{en ? 'Places, services, online shops' : 'Lieux, services et sites web'}</small>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`welcome-role-card${intent === 'seller' ? ' active' : ''}`}
+                        aria-pressed={intent === 'seller'}
+                        onClick={() => setIntent('seller')}
+                      >
+                        <span className="welcome-role-icon" aria-hidden="true"><Store size={16} /></span>
+                        <span className="welcome-role-copy">
+                          <strong>{en ? 'Publish what I sell' : 'Proposer mes offres'}</strong>
+                          <small>{en ? 'Shop, online service or single item' : 'Boutique, en ligne ou particulier'}</small>
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    className="btn mt-12"
+                    type="button"
+                    disabled={!nameOk}
+                    onClick={() => { setError(null); setStep(2); }}
+                  >
+                    {en ? 'Continue' : 'Continuer'} <ArrowRight size={15} />
+                  </button>
+                </>
+              )}
+
+              {step === 2 && (
+                <>
+                  <div className="eyebrow">{en ? 'Personalize Omni' : 'Personnaliser votre expérience'}</div>
+                  <p className="tiny muted mt-4">
+                    {en
+                      ? `Hi ${firstName.trim()}, choose what matters most to you:`
+                      : `Enchanté ${firstName.trim()}, choisissez ce qui vous intéresse en priorité :`}
+                  </p>
+                  <div className="chips mt-8">
+                    {INTEREST_OPTIONS.map((opt) => {
+                      const active = prefs.includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`chip${active ? ' active' : ''}`}
+                          aria-pressed={active}
+                          onClick={() => togglePref(opt.id)}
+                        >
+                          <span className="dot" />{en ? opt.en : opt.fr}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="guide-card mt-10">
+                    <div className="inline-row-between">
+                      <span className="tiny"><Clock3 size={13} /> {en ? `${AVAILABILITY_SILENCE_WARNING_MIN}-min rule` : `Règle des ${AVAILABILITY_SILENCE_WARNING_MIN} min`}</span>
+                      <button
+                        type="button"
+                        className={`chip${previewSilent ? ' active' : ''}`}
+                        aria-pressed={previewSilent}
+                        onClick={() => setPreviewSilent((s) => !s)}
+                      >
+                        <span className="dot" />{previewSilent ? (en ? 'Silent 6 min' : 'Silence 6 min') : (en ? 'Merchant active' : 'Vendeur actif')}
+                      </button>
+                    </div>
+                    <p className="tiny muted mt-4">
+                      {previewSilent
+                        ? 'Sans réponse après 5 min, Omni vous prévient avant tout déplacement.'
+                        : 'Confirmé en direct, avec code QR de remise de 1 % à 100 %.'}
+                    </p>
+                  </div>
+                  <div className="btnrow mt-12">
+                    <button className="btn ghost sm" type="button" onClick={() => setStep(1)}><ArrowLeft size={14} /> {en ? 'Back' : 'Retour'}</button>
+                    <button className="btn" type="button" onClick={() => { setError(null); setStep(3); }}>{en ? 'Continue' : 'Continuer'} <ArrowRight size={15} /></button>
+                  </div>
+                </>
+              )}
+
+              {step === 3 && (
+                <>
+                  <div className="eyebrow">{en ? 'Security & phone' : 'Sécurité & contact'}</div>
+                  <div className="field-group mt-6">
+                    <label className="label" htmlFor="v13-auth-password">Mot de passe</label>
+                    <input
+                      id="v13-auth-password"
+                      name="password"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      className="field"
+                      placeholder="6 caractères minimum"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </div>
+                  <div className="field-group">
+                    <label className="label" htmlFor="v13-auth-phone">Téléphone (optionnel)</label>
+                    <input
+                      id="v13-auth-phone"
+                      name="phone"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      className="field"
+                      placeholder="+228 90 12 34 56"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                    <p className="tiny muted mt-4">Pratique pour les vendeurs locaux. Statut : {phoneDeclarationLabel()}.</p>
+                  </div>
+                  {error && <p className="form-alert" role="alert">{error}</p>}
+                  <div className="btnrow mt-12">
+                    <button className="btn ghost sm" type="button" onClick={() => { setError(null); setStep(2); }}><ArrowLeft size={14} /> {en ? 'Back' : 'Retour'}</button>
+                    <button className="btn" type="button" disabled={!passwordOk} onClick={goStep3Next}>{en ? 'Continue' : 'Continuer'} <ArrowRight size={15} /></button>
+                  </div>
+                </>
+              )}
+
+              {step === 4 && (
+                <>
+                  <div className="cardbox mb-8">
+                    <div className="kv"><span>Prénom</span><b>{firstName.trim()}</b></div>
+                    <div className="kv"><span>Parcours</span><b>{intent === 'seller' ? 'Vendeur / offreur' : 'Acheteur'}</b></div>
+                  </div>
+                  <div className="field-group">
+                    <label className="label" htmlFor="v13-auth-email">E-mail</label>
+                    <input
+                      id="v13-auth-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      className="field"
+                      placeholder="vous@exemple.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <label className="auth-consent">
+                    <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
+                    <span>
+                      J’accepte les <button type="button" className="linkbtn btn-inline-link" onClick={() => onOpenLegal('conditions')}>conditions d’utilisation</button> et je consens au traitement de mes données décrit dans la <button type="button" className="linkbtn btn-inline-link" onClick={() => onOpenLegal('confidentialite')}>politique de confidentialité</button>.
+                    </span>
+                  </label>
+                  {error && <p className="form-alert" role="alert">{error}</p>}
+                  {notice && <p className="tiny muted mt-8" role="status">{notice}</p>}
+                  <div className="btnrow mt-12">
+                    <button className="btn ghost sm" type="button" onClick={() => { setError(null); setStep(3); }}><ArrowLeft size={14} /> {en ? 'Back' : 'Retour'}</button>
+                    <button className="btn" type="submit" disabled={!canSubmit}>
+                      {busy ? 'Un instant…' : 'Créer mon compte'}
+                    </button>
+                  </div>
+                </>
+              )}
+
+              <button
+                className="btn ghost sm mt-8"
+                type="button"
+                onClick={() => { setMode('signin'); setError(null); setNotice(null); }}
+              >
+                Déjà un compte ? Se connecter
+              </button>
+              <p className="auth-foot"><ShieldCheck size={13} /> Aucune inscription n'est demandée pour explorer la carte.</p>
+            </form>
+          ) : (
+            <form className="cardbox" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void submit(); }}>
               <div className="field-group">
-                <label className="label" htmlFor="v13-auth-firstname">Prénom</label>
-                <input id="v13-auth-firstname" name="firstName" className="field" placeholder="Ama" value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+                <label className="label" htmlFor="v13-auth-email">E-mail</label>
+                <input id="v13-auth-email" name="email" type="email" autoComplete="email" required className="field" placeholder="vous@exemple.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               </div>
-            )}
-            <div className="field-group">
-              <label className="label" htmlFor="v13-auth-email">E-mail</label>
-              <input id="v13-auth-email" name="email" type="email" autoComplete="email" required className="field" placeholder="vous@exemple.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className="field-group">
-              <label className="label" htmlFor="v13-auth-password">Mot de passe</label>
-              <input id="v13-auth-password" name="password" type="password" autoComplete={isSignup ? 'new-password' : 'current-password'} required className="field" placeholder={isSignup ? '6 caractères minimum' : undefined} value={password} onChange={(e) => setPassword(e.target.value)} />
-            </div>
-            {isSignup && (
               <div className="field-group">
-                <label className="label" htmlFor="v13-auth-phone">Téléphone (optionnel)</label>
-                <input id="v13-auth-phone" name="phone" inputMode="tel" autoComplete="tel" className="field" placeholder="+228 90 12 34 56" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                <p className="tiny muted mt-4">Pratique pour les vendeurs locaux. Statut : {phoneDeclarationLabel()}.</p>
+                <label className="label" htmlFor="v13-auth-password">Mot de passe</label>
+                <input id="v13-auth-password" name="password" type="password" autoComplete="current-password" required className="field" value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
-            )}
-            {isSignup && (
-              <label className="auth-consent">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
-                <span>
-                  J’accepte les <button type="button" className="linkbtn btn-inline-link" onClick={() => onOpenLegal('conditions')}>conditions d’utilisation</button> et je consens au traitement de mes données décrit dans la <button type="button" className="linkbtn btn-inline-link" onClick={() => onOpenLegal('confidentialite')}>politique de confidentialité</button>.
-                </span>
-              </label>
-            )}
-            <button className="btn mt-12" type="submit" disabled={!canSubmit}>
-              {busy ? 'Un instant…' : isSignup ? 'Créer mon compte' : 'Se connecter'}
-            </button>
-            {error && <p className="form-alert" role="alert">{error}</p>}
-            {notice && <p className="tiny muted mt-8" role="status">{notice}</p>}
-            <button className="btn ghost sm mt-8" type="button" onClick={() => { setMode(isSignup ? 'signin' : 'signup'); setError(null); setNotice(null); }}>
-              {isSignup ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? Créer un compte'}
-            </button>
-            <p className="auth-foot"><ShieldCheck size={13} /> Aucune inscription n'est demandée pour explorer la carte.</p>
-          </form>
+              <button className="btn mt-12" type="submit" disabled={!canSubmit}>
+                {busy ? 'Un instant…' : 'Se connecter'}
+              </button>
+              {error && <p className="form-alert" role="alert">{error}</p>}
+              {notice && <p className="tiny muted mt-8" role="status">{notice}</p>}
+              <button className="btn ghost sm mt-8" type="button" onClick={() => { setMode('signup'); setStep(1); setError(null); setNotice(null); }}>
+                Pas encore de compte ? Créer un compte
+              </button>
+              <p className="auth-foot"><ShieldCheck size={13} /> Aucune inscription n'est demandée pour explorer la carte.</p>
+            </form>
+          )}
         </div>
       )}
     </section>

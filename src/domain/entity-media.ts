@@ -50,7 +50,7 @@ export interface OpeningHoursConfig {
   note?: string | null;
 }
 
-export type VideoEmbedProvider = 'youtube' | 'vimeo' | 'tiktok' | 'instagram';
+export type VideoEmbedProvider = 'youtube' | 'vimeo' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin';
 
 export interface EntityMediaItem {
   kind: 'image' | 'video_embed';
@@ -67,6 +67,7 @@ export interface SocialLinks {
   facebook?: string | null;
   tiktok?: string | null;
   youtube?: string | null;
+  linkedin?: string | null;
 }
 
 export function defaultOpeningHours(): OpeningHoursConfig {
@@ -187,6 +188,44 @@ export function parseVideoEmbed(rawUrl: unknown): { provider: VideoEmbedProvider
     return null;
   }
 
+  // Facebook videos & reels
+  if (host === 'facebook.com' || host === 'web.facebook.com' || host === 'fb.watch') {
+    const isFbVideo =
+      host === 'fb.watch' ||
+      /\/(?:videos|reel|watch)\b/i.test(path) ||
+      /\/share\/(?:r|v)\//i.test(path) ||
+      Boolean(parsed.searchParams.get('v'));
+    if (isFbVideo && path.length > 1) {
+      return {
+        provider: 'facebook',
+        embedUrl: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(canonicalUrl)}&show_text=false`,
+        canonicalUrl,
+      };
+    }
+    return null;
+  }
+
+  // LinkedIn posts / updates
+  if (host === 'linkedin.com') {
+    const urnMatch = canonicalUrl.match(/(urn:li:(?:activity|ugcPost|share):\d{8,25})/);
+    if (urnMatch) {
+      return {
+        provider: 'linkedin',
+        embedUrl: `https://www.linkedin.com/embed/feed/update/${urnMatch[1]}`,
+        canonicalUrl,
+      };
+    }
+    const postIdMatch = path.match(/\/posts\/[^/]+-(?:activity|ugcPost)-(\d{8,25})/);
+    if (postIdMatch) {
+      return {
+        provider: 'linkedin',
+        embedUrl: `https://www.linkedin.com/embed/feed/update/urn:li:activity:${postIdMatch[1]}`,
+        canonicalUrl,
+      };
+    }
+    return null;
+  }
+
   return null;
 }
 
@@ -225,7 +264,7 @@ export function normalizeSocialLinks(raw: unknown): SocialLinks {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const record = raw as Record<string, unknown>;
   const out: SocialLinks = {};
-  (['website', 'instagram', 'facebook', 'tiktok', 'youtube'] as const).forEach((key) => {
+  (['website', 'instagram', 'facebook', 'tiktok', 'youtube', 'linkedin'] as const).forEach((key) => {
     const clean = sanitizeExternalUrl(record[key]);
     if (clean) out[key] = clean;
   });
@@ -291,6 +330,8 @@ export function videoProviderLabel(provider?: VideoEmbedProvider): string {
     case 'vimeo': return 'Vimeo';
     case 'tiktok': return 'TikTok';
     case 'instagram': return 'Instagram';
+    case 'facebook': return 'Facebook';
+    case 'linkedin': return 'LinkedIn';
     default: return 'Vidéo';
   }
 }
