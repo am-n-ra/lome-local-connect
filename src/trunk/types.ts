@@ -69,6 +69,17 @@ export interface PublicFacility {
 }
 
 /** R-E (S-11) — the OFFERER, as seen publicly. Never carries contact (E-2). */
+export interface PublicEntityBranch {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  facilityType: FacilityType | null;
+  operationalState: FacilityOperationalState;
+  latitude: number | null;
+  longitude: number | null;
+}
+
 export interface PublicEntity {
   id: string;
   name: string;
@@ -83,10 +94,19 @@ export interface PublicEntity {
   offerCount: number;
   minPriceMinor: number | null;
   currency: string | null;
+  archetype?: import('../domain/entity-media').EntityArchetype | null;
+  bio?: string | null;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
 }
 
 export interface PublicEntityDetail extends PublicEntity {
   offers: PublicProduct[];
+  media?: import('../domain/entity-media').EntityMediaItem[];
+  socialLinks?: import('../domain/entity-media').SocialLinks;
+  openingHours?: import('../domain/entity-media').OpeningHoursConfig | null;
+  parentEntityId?: string | null;
+  branches?: PublicEntityBranch[];
 }
 
 export interface PublicProduct {
@@ -460,6 +480,29 @@ export interface SellerCatalogueFacility {
   paymentMethods: string[] | null;
   /** BRANCHES-MOBILE-POSITION — date du dernier « je suis ici » déclaré (S-31). Null = jamais déclarée. */
   positionDeclaredAt: string | null;
+  /** Entity linkage (optional on legacy rows) so seller surfaces know the owning entity. */
+  entityId?: string | null;
+  entityKind?: OfferOwnerKind;
+  qualifyingSales?: number;
+  availabilityProEligible?: boolean;
+}
+
+export interface SellerEntityProfile {
+  id: string;
+  displayName: string;
+  kind: OfferOwnerKind;
+  archetype: import('../domain/entity-media').EntityArchetype | null;
+  category: string | null;
+  bio: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  media: import('../domain/entity-media').EntityMediaItem[];
+  socialLinks: import('../domain/entity-media').SocialLinks;
+  openingHours: import('../domain/entity-media').OpeningHoursConfig | null;
+  parentEntityId: string | null;
+  trustState: string;
+  qualifyingSales: number;
+  isPro: boolean;
 }
 
 export interface CreateSellerFacilityResult {
@@ -585,6 +628,7 @@ export interface SellerCatalogueResult {
   catalogReady: boolean;
   facilities: SellerCatalogueFacility[];
   products: SellerCatalogueProduct[];
+  entities?: SellerEntityProfile[];
 }
 
 export interface OperatorRunSummary {

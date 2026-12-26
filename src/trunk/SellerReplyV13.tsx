@@ -54,8 +54,8 @@ export function SellerReplyV13({ onClose }: SellerReplyV13Props) {
   useEffect(() => { void load(); }, [load]);
 
   const submit = useCallback(async (request: SellerAvailabilityRequest) => {
-    const draft = reply[request.id];
-    if (!draft || busy) return;
+    const draft = reply[request.id] ?? seedFor(request);
+    if (busy) return;
     if (draft.status !== 'unavailable') {
       const qty = Number(draft.quantity);
       if (!draft.quantity || !Number.isInteger(qty) || qty < 1) { setError('Indiquez une quantité disponible (entier ≥ 1).'); return; }

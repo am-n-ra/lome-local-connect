@@ -45,4 +45,13 @@ describe('BRANCHES-PRICE-DISPLAY — prix sans / avec remise', () => {
     expect(pd.price).toMatch(/F/);
     expect(pd.price).not.toMatch(/\$/);
   });
+
+  it('renders 100 % free / donation offers clearly', () => {
+    const pd = priceDisplay({ prixOriginal: 50000, prixReduit: 0, currency: 'XOF' });
+    expect(pd.price).toBe('Gratuit · Don');
+    expect(pd.original).toContain('500');
+    expect(pd.discountPct).toBe(100);
+    expect(pd.promo).toBe('Don · Gratuit');
+    expect(pd.isFree).toBe(true);
+  });
 });

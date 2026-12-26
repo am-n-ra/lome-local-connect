@@ -33,22 +33,28 @@ export type PriceDisplay = {
   original: string | null;
   /** The reduction percentage, derived from the two prices — only when > 0. */
   discountPct: number | null;
-  /** The badge label `−N % Omni` — only when there is a real reduction. */
+  /** The badge label `−N % Omni` (or `Don · Gratuit` at 100 %) — only when there is a real reduction. */
   promo: string | null;
+  /** True when the offer is a free / donation offer (prixReduit === 0 with a positive original price). */
+  isFree?: boolean;
 };
 
 export function priceDisplay(facts: PriceFacts): PriceDisplay {
   const currency = currencyFor(facts.currency).currency;
-  const price = formatMoney(facts.prixReduit, currency);
   const hasSaving = facts.prixReduit < facts.prixOriginal;
+  const isFree = facts.prixReduit === 0 && hasSaving && facts.prixOriginal > 0;
+  const price = isFree ? 'Gratuit · Don' : formatMoney(facts.prixReduit, currency);
   // Derived, not declared: the badge always matches the two numbers printed.
-  const pct = hasSaving && facts.prixOriginal > 0
-    ? Math.round(((facts.prixOriginal - facts.prixReduit) / facts.prixOriginal) * 100)
-    : 0;
+  const pct = isFree
+    ? 100
+    : hasSaving && facts.prixOriginal > 0
+      ? Math.round(((facts.prixOriginal - facts.prixReduit) / facts.prixOriginal) * 100)
+      : 0;
   return {
     price,
     original: hasSaving ? formatMoney(facts.prixOriginal, currency) : null,
     discountPct: pct > 0 ? pct : null,
-    promo: pct > 0 ? `−${pct} % Omni` : null,
+    promo: isFree ? 'Don · Gratuit' : pct > 0 ? `−${pct} % Omni` : null,
+    ...(isFree ? { isFree: true } : {}),
   };
 }

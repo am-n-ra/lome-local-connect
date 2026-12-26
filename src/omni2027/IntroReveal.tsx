@@ -18,7 +18,7 @@ export function IntroReveal({ festiveLevel, onFinish }: Props) {
     <div
       className="fixed inset-0 z-50 flex flex-col justify-between bg-white px-6 py-8"
       role="dialog"
-      aria-label="Ouverture cinématique Omni 2027 Édition Noël"
+      aria-label="Ouverture cinématique Omni 2027"
     >
       <div className="flex items-center justify-between max-w-6xl mx-auto w-full">
         <span className="om-wordmark">
@@ -36,9 +36,9 @@ export function IntroReveal({ festiveLevel, onFinish }: Props) {
       </div>
 
       <div className="max-w-xl mx-auto w-full text-center space-y-4">
-        <p className="om-kicker om-kicker-ruby">25 décembre · Édition Noël vers 2027</p>
+        <p className="om-kicker om-kicker-ruby">25 décembre · Cap 2027</p>
         <h1 className="om-display text-3xl sm:text-4xl font-semibold text-[#0b0e0d]">
-          Voir vraiment ce qui existe près de vous.
+          Omni, votre regard sur les offres disponibles.
         </h1>
         <div className="w-full h-[2px] bg-[#e4e6e8] overflow-hidden rounded-full">
           <div className="om-intro-bar h-full w-full bg-[#143d30]" />

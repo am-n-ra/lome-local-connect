@@ -16,7 +16,7 @@ export function LegalView({ onNavigate }: { onNavigate: (route: AppRoute) => voi
             <span className="om-kicker">Transparence & confiance</span>
           </div>
           <h1 className="om-display text-4xl font-semibold text-[#0b0e0d]">Mentions légales et engagements Omni 2027</h1>
-          <p className="text-sm text-[#707880]">Édition Noël · Dernière mise à jour : 25 décembre 2026</p>
+          <p className="text-sm text-[#707880]">Dernière mise à jour : 25 décembre 2026</p>
         </header>
 
         <section className="space-y-3">

@@ -1,7 +1,7 @@
 import { FormEvent, type ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Banknote, Bell, BellOff, Building2, Camera, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock3,
-  Compass, Download, Film, History, Home, Inbox, LogOut, MapPin, Menu, Mic, PackageSearch, Plus, QrCode, RefreshCw, RotateCcw, ScanLine, Search, Share, ShieldCheck,
+  Compass, Download, Film, Globe, History, Home, Inbox, LogOut, MapPin, Menu, Mic, PackageSearch, Plus, QrCode, RefreshCw, RotateCcw, ScanLine, Search, Share, ShieldCheck,
   SlidersHorizontal, Smartphone, Store,
   Star, Trash2, User, Wallet, WifiOff, X,
 } from 'lucide-react';
@@ -56,6 +56,8 @@ import { OperatorEntitySideV13 } from './OperatorEntitySideV13';
 import { ProductCatalogueV13 } from './ProductCatalogueV13';
 import { StockEventLedgerV13 } from './StockEventLedgerV13';
 import { CompanyV13 } from './CompanyV13';
+import { EntityMediaEmbed } from './EntityMediaEmbed';
+import { ENTITY_ARCHETYPE_LABEL, formatOpeningHoursSummary, sanitizeExternalUrl } from '../domain/entity-media';
 import type { LegalSectionId } from './LegalSheetV13';
 import { AuthSheetV13 } from './AuthSheetV13';
 const AdminV13 = lazy(() => import('./AdminV13').then((m) => ({ default: m.AdminV13 })));
@@ -87,6 +89,7 @@ import { shouldRenderAdSlot } from '../domain/ads';
 import { calibrateBulkCredits, evaluateInstantAvailabilityVerdict, HOLIDAY_SEARCH_PRESETS } from '../domain/omni-core-rules';
 import { isNativeApp } from '../platform/capacitor-bridge';
 import { OmniLogo } from './OmniLogo';
+import { FestiveOmniLogo, SheetSnowStrip } from './FestiveDecor';
 import { AdSlotCard } from './AdSlotCard';
 import { FestiveSnowOverlay } from './FestiveSnowOverlay';
 import './ui-v13.css';
@@ -148,7 +151,7 @@ const ROLE_CONSTRAINTS: Record<Role, string[]> = {
 };
 
 const SEARCH_LABEL: Record<Role, [string, string]> = {
-  buyer: ['Recherche', 'Que cherchez-vous ?'],
+  buyer: ['Offres disponibles', 'Que voulez-vous trouver ou commander ?'],
   seller: ['Recherche vendeur', 'Trouvez vos compagnies & facilités'],
   admin: ['Recherche équipe', 'Trouvez un objet de revue'],
   operator: ['Recherche équipe', 'Trouvez un point de tournée'],
@@ -464,6 +467,7 @@ const [bulkSelection, setBulkSelection] = useState<Record<string, boolean>>({});
 const [bulkRayon, setBulkRayon] = useState<number | null>(null);
 const [bulkCreditSummary, setBulkCreditSummary] = useState<BuyerCreditSummary | null>(null);
 const [stockEventProductId, setStockEventProductId] = useState<string | null>(null);
+const [selectedSellerFacilityId, setSelectedSellerFacilityId] = useState<string | null>(null);
 const [pendingSearch, setPendingSearch] = useState('');
 const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   // Heartwood — l'écran `auth` est PARTAGÉ connexion / création de compte. Sans ce
@@ -2930,7 +2934,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       {spotlightOpen && <MapSpotlightV13 stage={stageRef.current} onDone={closeSpotlight} />}
       {(sheet === 'search' || desktop) && (
 
-        <form className="sheet h-low" data-sheet="search" onSubmit={handleSubmitSearch}>
+        <form className="sheet h-low festive-sheet" data-sheet="search" onSubmit={handleSubmitSearch}>
+          <SheetSnowStrip />
           <div className="handle" />
           <div className="sheet-head">
             <div><div className="eyebrow">{SEARCH_LABEL[role][0]}</div><h1>{SEARCH_LABEL[role][1]}</h1></div>
@@ -3475,7 +3480,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'qr' && (
-        <section className="sheet h-mid" data-sheet="qr" role="dialog" aria-modal="true" aria-label="Scanner un QR">
+        <section className="sheet h-mid festive-sheet" data-sheet="qr" role="dialog" aria-modal="true" aria-label="Scanner un QR">
+          <SheetSnowStrip />
           <div className="handle" />
           <div className="sheet-head">
             <div><div className="eyebrow">Scanner un QR Omni</div><h1>{qrTarget === 'entity' ? 'QR du lieu' : 'QR du lieu sur la carte'}</h1></div>
@@ -3780,12 +3786,31 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           </div>
 
           <div className="entity-hero-card">
+            {sanitizeExternalUrl(selectedEntity.coverUrl) && (
+              <img className="entity-cover-img" src={sanitizeExternalUrl(selectedEntity.coverUrl)!} alt={`Couverture de ${selectedEntity.name}`} loading="lazy" />
+            )}
             <div className="entity-hero-top">
               <span className={selectedEntity.trust === 'confirmed' ? 'status ok' : 'status gray'}>
                 {selectedEntity.trust === 'confirmed' ? 'Confirmée' : selectedEntity.trust === 'unconfirmed' ? 'À confirmer' : 'Non revendiquée'}
               </span>
-              <span className="entity-kind-tag">{selectedEntity.kind === 'individu' ? 'Particulier' : 'Commerce / organisation'}</span>
+              <span className="entity-kind-tag">
+                {selectedEntity.archetype
+                  ? ENTITY_ARCHETYPE_LABEL[selectedEntity.archetype]
+                  : selectedEntity.kind === 'individu' ? 'Particulier' : 'Commerce / organisation'}
+              </span>
             </div>
+            {sanitizeExternalUrl(selectedEntity.logoUrl) && (
+              <div className="inline-row-gap">
+                <img className="entity-logo-avatar" src={sanitizeExternalUrl(selectedEntity.logoUrl)!} alt="" loading="lazy" />
+                <div>
+                  <b>{selectedEntity.name}</b>
+                  {selectedEntity.category && <span className="tiny muted block">{selectedEntity.category}</span>}
+                </div>
+              </div>
+            )}
+            {selectedEntity.bio && (
+              <p className="tiny">{selectedEntity.bio}</p>
+            )}
             <div className="entity-hero-meta">
               {selectedEntity.category && (
                 <span><Store size={13} /> {selectedEntity.category}</span>
@@ -3793,10 +3818,55 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               {selectedEntity.address && (
                 <span><MapPin size={13} /> {selectedEntity.address}</span>
               )}
+              {selectedEntity.openingHours && (
+                <span><Clock3 size={13} /> {formatOpeningHoursSummary(selectedEntity.openingHours)}</span>
+              )}
               <span><PackageSearch size={13} /> {selectedEntity.offerCount} offre{selectedEntity.offerCount > 1 ? 's' : ''} publiée{selectedEntity.offerCount > 1 ? 's' : ''}</span>
             </div>
+            {selectedEntity.openingHours?.note && (
+              <p className="tiny muted">{selectedEntity.openingHours.note}</p>
+            )}
+            {selectedEntity.socialLinks && Object.values(selectedEntity.socialLinks).some((v) => sanitizeExternalUrl(v)) && (
+              <div className="chips">
+                {(['website', 'instagram', 'facebook', 'tiktok', 'youtube'] as const).map((k) => {
+                  const safe = sanitizeExternalUrl(selectedEntity.socialLinks?.[k]);
+                  if (!safe) return null;
+                  return (
+                    <a key={k} className="chip" href={safe} target="_blank" rel="noopener noreferrer">
+                      <Globe size={12} /> {k === 'website' ? 'Site' : k}
+                    </a>
+                  );
+                })}
+              </div>
+            )}
             <p className="entity-privacy-note">Le contact direct et l’itinéraire s’affichent dès confirmation de votre commande.</p>
           </div>
+
+          {selectedEntity.branches && selectedEntity.branches.length > 1 && (
+            <div className="entity-branches-box">
+              <div className="menu-section-label">Branches &amp; points de cette entité ({selectedEntity.branches.length})</div>
+              {selectedEntity.branches.map((branch) => (
+                <button
+                  key={branch.id}
+                  type="button"
+                  className="kv card-btn"
+                  onClick={() => { setSheet('facility'); setSelectedId(branch.id); void handlePinSelect({ id: branch.id }); }}
+                >
+                  <span>
+                    <b>{branch.name}</b>
+                    {branch.address ? <span className="tiny muted block">{branch.address}</span> : null}
+                  </span>
+                  <span className={`status ${branch.operationalState === 'ouvert' ? 'ok' : 'gray'}`}>
+                    {branch.operationalState === 'ouvert' ? 'Ouvert' : branch.operationalState === 'temporairement_indisponible' ? 'En pause' : 'Fermé'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {selectedEntity.media && selectedEntity.media.length > 0 && (
+            <EntityMediaEmbed items={selectedEntity.media} />
+          )}
 
           {(() => {
             const benefit = entityBenefitLabel(selectedEntity.offers);
@@ -3857,16 +3927,16 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </section>
       )}
       {sheet === 'seller' && (
-        <SellerV13 onClose={() => setSheet('menu')} onProducts={() => setSheet('products')} onCompany={() => setSheet('company')} onReply={() => setSheet('seller-reply')} onScan={() => setSheet('seller-qr')} onMap={() => { setSelectedId(null); setSheet('none'); }} onClaim={(facility) => { void startClaim(facility); }} onClaimExisting={(facilityId) => void openExistingForClaim(facilityId)} onOpenTransaction={(transaction) => void openRoom(transaction)} startInCreate={sellerCreateIntent} onConsumeCreateIntent={() => setSellerCreateIntent(false)} catalogue={sellerCatalogue} queue={sellerQueue} publicFacilities={facilities} ownedIds={ownedFacilityIds} onEngagement={maybePromptPush} onRefresh={loadSellerWorkspace} />
+        <SellerV13 onClose={() => setSheet('menu')} onProducts={() => setSheet('products')} onCompany={() => setSheet('company')} onReply={() => setSheet('seller-reply')} onFreshness={() => setSheet('freshness')} onVerification={() => setSheet('verification')} onScan={() => setSheet('seller-qr')} onMap={() => { setSelectedId(null); setSheet('none'); }} onClaim={(facility) => { void startClaim(facility); }} onClaimExisting={(facilityId) => void openExistingForClaim(facilityId)} onOpenTransaction={(transaction) => void openRoom(transaction)} startInCreate={sellerCreateIntent} onConsumeCreateIntent={() => setSellerCreateIntent(false)} catalogue={sellerCatalogue} queue={sellerQueue} publicFacilities={facilities} ownedIds={ownedFacilityIds} selectedFacilityId={selectedSellerFacilityId} onSelectFacility={setSelectedSellerFacilityId} onEngagement={maybePromptPush} onRefresh={loadSellerWorkspace} />
       )}
       {sheet === 'seller-reply' && (
         <SellerReplyV13 onClose={() => setSheet('seller')} />
       )}
       {sheet === 'freshness' && (
-        <SellerFreshnessV13 onClose={() => setSheet('seller')} />
+        <SellerFreshnessV13 onClose={() => setSheet('seller')} selectedFacilityId={selectedSellerFacilityId} />
       )}
       {sheet === 'verification' && (
-        <SellerVerificationV13 onClose={() => setSheet('seller')} />
+        <SellerVerificationV13 onClose={() => setSheet('seller')} selectedFacilityId={selectedSellerFacilityId} />
       )}
       {sheet === 'op-side' && opSideVisitId !== null && (
         <OperatorEntitySideV13 visitId={opSideVisitId} onBack={() => { setOpSideVisitId(null); setSheet('tour'); }} />
@@ -3877,13 +3947,13 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </Suspense>
       )}
       {sheet === 'products' && (
-        <ProductCatalogueV13 onClose={() => setSheet('seller')} onStockEvent={(id) => { setStockEventProductId(id); setSheet('stockevent'); }} onEngagement={maybePromptPush} />
+        <ProductCatalogueV13 onClose={() => setSheet('seller')} onStockEvent={(id) => { setStockEventProductId(id); setSheet('stockevent'); }} onEngagement={maybePromptPush} selectedFacilityId={selectedSellerFacilityId} />
       )}
       {sheet === 'stockevent' && stockEventProductId && (
         <StockEventLedgerV13 productId={stockEventProductId} onClose={() => setSheet('products')} />
       )}
       {sheet === 'company' && (
-        <CompanyV13 onClose={() => setSheet('seller')} onProducts={() => setSheet('products')} catalogue={sellerCatalogue} />
+        <CompanyV13 onClose={() => setSheet('seller')} onProducts={() => setSheet('products')} catalogue={sellerCatalogue} onRefresh={loadSellerWorkspace} />
       )}
       {sheet === 'flow' && flowFacility && flowProduct && (
         <BuyerFlowV13 facility={flowFacility} product={flowProduct} onClose={() => { setPendingResumeRequestId(null); setSheet('facility'); }} resumeRequestId={pendingResumeRequestId} onEngagement={maybePromptPush} onGate={gateRequest} onRoom={(transactionId: string) => { void openRoom({ transactionId, actorRole: 'buyer' }); }} walletBalanceMinor={wallet?.balanceMinor ?? null} />
@@ -3894,11 +3964,12 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         </Suspense>
       )}
       {sheet === 'menu' && (
-        <section className="sheet h-mid" data-sheet="menu" key={role} role="dialog" aria-modal="false" aria-label="Espace" onKeyDown={trapDrawerFocus}>
+        <section className="sheet h-mid festive-sheet" data-sheet="menu" key={role} role="dialog" aria-modal="false" aria-label="Espace" onKeyDown={trapDrawerFocus}>
+          <SheetSnowStrip />
           <div className="handle" />
           <div className="sheet-head">
             <div className="menu-head-brand">
-              <OmniLogo size={30} />
+              <FestiveOmniLogo size={30} />
               <div>
                 <div className="eyebrow">Menu · {role === 'admin' ? 'Admin' : role === 'operator' ? 'Opérateur' : role === 'seller' ? 'Vendeur' : 'Acheteur'}</div>
                 <h1>Tout Omni, depuis ici</h1>
@@ -3910,10 +3981,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
           <div className="menu-sections">
             <div className="editorial-banner holiday">
               <div className="editorial-banner-head">
-                <span className="editorial-banner-title">Joyeux Noël avec Omni</span>
-                <span className="holiday-pill-badge">Belles fêtes</span>
+                <span className="editorial-banner-title">Joyeux Noël &amp; belles fêtes</span>
+                <span className="holiday-pill-badge">Offre de fin d’année</span>
               </div>
-              <p className="tiny muted">Trouvez près de vous ce qui est dispo maintenant et bloquez votre remise (retrait ou livraison).</p>
+              <p className="tiny muted">Omni, votre regard sur les offres disponibles : vérifiez en direct, commandez en retrait ou en livraison et profitez des remises des fêtes.</p>
             </div>
 
             {!sessionUser && (
@@ -4031,7 +4102,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
                   <span className="mi"><Film size={15} /></span>
-                  <span><b>Vidéos de Noël &amp; 3D</b><small>formats 15 s et 35 s + scène interactive</small></span>
+                  <span><b>Découvrir Omni en vidéo</b><small>aperçu 15 s, film 35 s et remises des fêtes</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
                 <button className="menuitem" type="button" onClick={() => { setLegalSection('confidentialite'); setSheet('legal'); }}>
@@ -5042,7 +5113,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         />
       )}
       {sheet === 'how-it-works' && (
-        <section className="sheet h-mid howitworks-sheet" data-sheet="how-it-works" role="dialog" aria-modal="false" aria-label="Comment ça marche" onKeyDown={trapDrawerFocus}>
+        <section className="sheet h-mid howitworks-sheet festive-sheet" data-sheet="how-it-works" role="dialog" aria-modal="false" aria-label="Comment ça marche" onKeyDown={trapDrawerFocus}>
+          <SheetSnowStrip />
           <div className="handle" />
           <div className="sheet-head">
             <div><div className="eyebrow">Aide</div><h1>Comment ça marche</h1></div>

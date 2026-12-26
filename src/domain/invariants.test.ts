@@ -84,12 +84,16 @@ describe('Nature Way Roots invariants', () => {
     expect(displayCurrencyForCountry(null)).toBe('USD');
   });
 
-  it('requires a positive Seller-funded discount and keeps a non-zero net price', () => {
+  it('requires a positive Seller-funded discount and allows 100% free donations', () => {
     expect(discountAmountMinor(1000, 'percentage', 10)).toBe(100);
     expect(netPriceMinor(1000, 'percentage', 10)).toBe(900);
+    expect(discountAmountMinor(1000, 'percentage', 100)).toBe(1000);
+    expect(netPriceMinor(1000, 'percentage', 100)).toBe(0);
     expect(discountAmountMinor(1000, 'fixed', 250)).toBe(250);
+    expect(netPriceMinor(1000, 'fixed', 1000)).toBe(0);
     expect(() => netPriceMinor(1000, 'percentage', 0)).toThrow('INVALID_DISCOUNT');
-    expect(() => netPriceMinor(1000, 'fixed', 1000)).toThrow('DISCOUNT_TOO_LARGE');
+    expect(() => netPriceMinor(1000, 'percentage', 101)).toThrow('DISCOUNT_TOO_LARGE');
+    expect(() => netPriceMinor(1000, 'fixed', 1001)).toThrow('DISCOUNT_TOO_LARGE');
   });
 
   it('keeps Seller Pro facility-scoped at the confirmed price', () => {

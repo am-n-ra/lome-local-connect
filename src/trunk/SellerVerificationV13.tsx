@@ -6,7 +6,7 @@ import { Skeleton } from './Skeleton';
 import { sellerVerificationBadge, sellerVerificationStep, verificationBadgeLabel, verificationStepLabel } from './verification-status';
 import { VERIFICATION_TIERS } from '../domain/omni-core-rules';
 import { OmniLogo } from './OmniLogo';
-import type { SellerVerification } from './types';
+import type { SellerCatalogueFacility, SellerVerification } from './types';
 
 /**
  * MENU-01 « Vérification » (maquette `seller-verif`) — « État de votre vérification ».
@@ -19,27 +19,33 @@ import type { SellerVerification } from './types';
  * de badge (la décision badge vit dans les files existantes, D-OPS-3). Le vendeur
  * publie déjà (S-31) — la vérification est une couche gagnée, pas une barrière.
  */
-type Props = { onClose: () => void };
+type Props = { onClose: () => void; selectedFacilityId?: string | null };
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'empty' } | { status: 'ready'; data: SellerVerification };
 
-export function SellerVerificationV13({ onClose }: Props) {
+export function SellerVerificationV13({ onClose, selectedFacilityId: initialFacilityId = null }: Props) {
   const [state, setState] = useState<State>({ status: 'loading' });
+  const [facilities, setFacilities] = useState<SellerCatalogueFacility[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(initialFacilityId);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (targetFacilityId?: string | null) => {
     setState({ status: 'loading' });
     const token = await getAuthToken();
     if (!token) { setState({ status: 'empty' }); return; }
     const catalogue = await getSellerCatalogue({ token });
     if (!catalogue.ok || !catalogue.data) { setState({ status: 'error', message: 'Votre catalogue ne peut pas être chargé pour le moment.' }); return; }
-    const facility = catalogue.data.facilities[0];
+    setFacilities(catalogue.data.facilities);
+    const chosenId = targetFacilityId ?? activeId;
+    const facility = (chosenId ? catalogue.data.facilities.find((f) => f.id === chosenId) : null) ?? catalogue.data.facilities[0];
     if (!facility) { setState({ status: 'empty' }); return; }
+    setActiveId(facility.id);
     const result = await getSellerVerification({ token, facilityId: facility.id });
     if (!result.ok || !result.data) { setState({ status: 'error', message: result.error?.message ?? 'Votre état de vérification ne peut pas être chargé pour le moment.' }); return; }
     setState({ status: 'ready', data: result.data });
-  }, []);
+  }, [activeId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(initialFacilityId); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFacilityId]);
 
   return (
     <section className="sheet h-mid" data-sheet="verification" role="region" aria-label="Vérification de l’entité">
@@ -58,6 +64,22 @@ export function SellerVerificationV13({ onClose }: Props) {
           <p>Chaque code Omni validé en caisse rapproche votre entité du palier Vérifié puis Fiable, visible sur la carte des Fêtes.</p>
         </div>
       </div>
+
+      {facilities.length > 1 && (
+        <div className="chips mt-8" role="group" aria-label="Choisir une branche à vérifier">
+          {facilities.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`chip${activeId === f.id ? ' active' : ''}`}
+              aria-pressed={activeId === f.id}
+              onClick={() => void load(f.id)}
+            >
+              <span className="dot" />{f.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {state.status === 'loading' && <Skeleton variant="kv" count={4} />}
 

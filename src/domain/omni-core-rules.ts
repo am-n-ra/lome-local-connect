@@ -433,7 +433,7 @@ export const QR_ROLE_DEFINITIONS = {
 
 export const OMNI_DISCOUNT_MODEL = {
   headline: 'Votre avantage avec votre code Omni',
-  summary: 'Passez par votre code de commande pour bloquer votre article et profiter de la remise affichée (jusqu’à −30 % selon l’offre), en retrait ou en livraison.',
+  summary: 'Passez par votre code de commande pour bloquer votre article et profiter de la remise fixée par le vendeur (dès 1 %, sans plafond, jusqu’au don gratuit à 100 %), en retrait ou en livraison.',
 } as const;
 
 export const HOLIDAY_SEARCH_PRESETS: readonly { label: string; query: string }[] = [

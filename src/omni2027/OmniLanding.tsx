@@ -27,7 +27,7 @@ interface Props {
 
 const PRESETS: Array<{ id: ChristmasScenePreset; label: string; icon: typeof Globe }> = [
   { id: 'globe', label: 'Globe & Lomé', icon: Globe },
-  { id: 'christmas_hub', label: 'Atelier Noël 3D', icon: TreePine },
+  { id: 'christmas_hub', label: 'Scène de Noël', icon: TreePine },
   { id: 'dual_qr', label: 'Double QR', icon: QrCode },
 ];
 
@@ -42,18 +42,17 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           <div className="lg:col-span-5 space-y-6 om-enter">
             <div className="om-meta-line">
-              <span className="om-kicker om-kicker-ruby">25 décembre · Édition Noël</span>
+              <span className="om-kicker om-kicker-ruby">25 décembre · Noël</span>
               <span aria-hidden="true">·</span>
               <span className="om-kicker">Cap 2027</span>
             </div>
 
             <h1 className="om-display text-4xl sm:text-5xl xl:text-[3.7rem] font-semibold text-[#0b0e0d]">
-              Savoir qui l’a vraiment, avant de vous déplacer.
+              Omni, votre regard sur les offres disponibles.
             </h1>
 
             <p className="text-[1.03rem] leading-relaxed text-[#4e565d] max-w-lg">
-              Omni réunit la carte locale, la vérification de quantité réelle sous 15 minutes et le double QR sécurisé.
-              Repensé de zéro pour 2027, pensé d’abord pour votre téléphone.
+              Découvrez ce qui est disponible près de vous, vérifiez la quantité réelle, commandez en retrait ou en livraison et profitez des remises de fin d’année grâce au code Omni.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -332,7 +331,7 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
               <img src="/omni-logo-compact.png" alt="" className="w-6 h-6 rounded-md" />
               <span>Omni 2027</span>
             </div>
-            <p className="text-xs text-[#707880]">Édition Noël · 25 décembre 2026 · Lomé & déploiement progressif</p>
+            <p className="text-xs text-[#707880]">25 décembre 2026 · Lomé & déploiement progressif</p>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-sm text-[#4e565d]">
             <button type="button" onClick={() => onNavigate('app')} className="hover:text-[#0b0e0d]">Carte</button>

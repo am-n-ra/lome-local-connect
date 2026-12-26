@@ -1,16 +1,17 @@
 const FLAKES = [
-  { left: '6%', size: 5, duration: 15, delay: 0 },
-  { left: '14%', size: 4, duration: 19, delay: 2.4 },
-  { left: '22%', size: 6, duration: 17, delay: 1.1 },
-  { left: '31%', size: 4, duration: 21, delay: 4.5 },
-  { left: '40%', size: 5, duration: 16, delay: 0.7 },
-  { left: '49%', size: 4, duration: 20, delay: 3.3 },
-  { left: '58%', size: 6, duration: 18, delay: 5.1 },
-  { left: '67%', size: 4, duration: 15, delay: 1.9 },
-  { left: '75%', size: 5, duration: 22, delay: 2.8 },
-  { left: '84%', size: 4, duration: 17, delay: 0.4 },
-  { left: '92%', size: 6, duration: 19, delay: 3.9 },
-  { left: '96%', size: 4, duration: 16, delay: 6.2 },
+  { left: '4%', size: 5, duration: '14s', delay: '0s', gold: false },
+  { left: '11%', size: 4, duration: '18s', delay: '2.1s', gold: true },
+  { left: '18%', size: 6, duration: '16s', delay: '1.0s', gold: false },
+  { left: '26%', size: 4, duration: '20s', delay: '4.2s', gold: false },
+  { left: '35%', size: 5, duration: '15s', delay: '0.7s', gold: true },
+  { left: '44%', size: 4, duration: '19s', delay: '3.1s', gold: false },
+  { left: '53%', size: 6, duration: '17s', delay: '4.9s', gold: false },
+  { left: '62%', size: 4, duration: '14s', delay: '1.8s', gold: true },
+  { left: '70%', size: 5, duration: '21s', delay: '2.6s', gold: false },
+  { left: '78%', size: 4, duration: '16s', delay: '0.4s', gold: false },
+  { left: '86%', size: 6, duration: '18s', delay: '3.6s', gold: true },
+  { left: '93%', size: 4, duration: '15s', delay: '5.8s', gold: false },
+  { left: '97%', size: 5, duration: '17s', delay: '1.3s', gold: false },
 ];
 
 export function FestiveSnowOverlay() {
@@ -19,13 +20,13 @@ export function FestiveSnowOverlay() {
       {FLAKES.map((flake, idx) => (
         <span
           key={idx}
-          className="festive-flake"
+          className={`festive-flake${flake.gold ? ' gold' : ''}`}
           style={{
             left: flake.left,
             width: `${flake.size}px`,
             height: `${flake.size}px`,
-            animationDuration: `${flake.duration}s`,
-            animationDelay: `${flake.delay}s`,
+            animationDuration: flake.duration,
+            animationDelay: flake.delay,
           }}
         />
       ))}

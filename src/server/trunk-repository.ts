@@ -7,7 +7,7 @@ import { CONFIRMED_SALES_THRESHOLD, FREE_OFFER_LIMIT, INDIVIDUAL_CONFIRMED_SALES
 import type { OfferOwnerKind, QrVerificationResult, TransactionState, WalletEntryKind } from '../domain/contracts';
 import { EvidenceStoragePolicyError, FieldPilotPolicyError, hasPrivateBlobConfiguration, verifyPrivateEvidenceObjects } from './evidence-contract';
 export { EvidenceStoragePolicyError, FieldPilotPolicyError } from './evidence-contract';
-import type { AdCampaignCreateResult, AdCampaignListResult, AvailabilityResponseStatus as BuyerAvailabilityResponseStatus, AvailabilityResponsesResult, AvailabilityResult, AccountFavorite, BuyerCreditSummary, BuyerProActivationResult, BuyerProOptInResult, BuyerProRenewalResult, BuyerProStatus, BulkAvailabilityResult, CancelAvailabilityRequestResult, ClaimEvidenceItem, CreateSellerFacilityResult, FavoritesResult, FacilityDetail, FacilityRenewalOptInResult, FacilityRenewalResult, FacilityRenewalStatus, FacilityType, MyTeamInvite, PublicEntity, PublicEntityDetail, PublicFacility, PublicProduct, ProductMediaItem, SellerAdCampaign, SellerCatalogueFacility, SellerCatalogueProduct, Team, TeamInvite, TeamListResult, TeamMember, TeamMemberResult, TeamInviteResult, TeamInviteAcceptResult, CreateTeamResult, FacilityZoneAssignment, TransactionMessage, TransactionSnapshotResult, WalletOverviewResult } from '../trunk/types';
+import type { AdCampaignCreateResult, AdCampaignListResult, AvailabilityResponseStatus as BuyerAvailabilityResponseStatus, AvailabilityResponsesResult, AvailabilityResult, AccountFavorite, BuyerCreditSummary, BuyerProActivationResult, BuyerProOptInResult, BuyerProRenewalResult, BuyerProStatus, BulkAvailabilityResult, CancelAvailabilityRequestResult, ClaimEvidenceItem, CreateSellerFacilityResult, FavoritesResult, FacilityDetail, FacilityRenewalOptInResult, FacilityRenewalResult, FacilityRenewalStatus, FacilityType, MyTeamInvite, PublicEntity, PublicEntityBranch, PublicEntityDetail, PublicFacility, PublicProduct, ProductMediaItem, SellerAdCampaign, SellerCatalogueFacility, SellerCatalogueProduct, SellerEntityProfile, Team, TeamInvite, TeamListResult, TeamMember, TeamMemberResult, TeamInviteResult, TeamInviteAcceptResult, CreateTeamResult, FacilityZoneAssignment, TransactionMessage, TransactionSnapshotResult, WalletOverviewResult } from '../trunk/types';
 import { createFedaPayCheckout, fetchFedaPayTransaction, isFedaPayConfigured } from './fedapay-adapter';
 import { qrExpiryFrom, resolveQrTtlMinutes } from '../trunk/transaction-time';
 import { computeIntegrity, computeReputation, existenceFor, normalizeProductMedia } from '../trunk/offer-existence';
@@ -15,6 +15,7 @@ import { normalizeStockForUniqueness, uniquenessStockRejection } from '../trunk/
 import { proposedPriceRejection } from '../trunk/offer-price';
 import { decideAutoResponse } from '../trunk/auto-response';
 import { normalizeTogoPhone } from '../domain/phone';
+import { normalizeEntityArchetype, normalizeEntityMedia, normalizeOpeningHours, normalizeSocialLinks, sanitizeExternalUrl } from '../domain/entity-media';
 import { isInsidePilotZone } from './routing-adapter';
 import { createOfflineDemoRepository } from './offline-demo-repository';
 
@@ -96,6 +97,10 @@ const toEntity = (row: Record<string, unknown>): PublicEntity => ({
   offerCount: Number(row.offer_count ?? 0),
   minPriceMinor: row.min_price_minor === null || row.min_price_minor === undefined ? null : Number(row.min_price_minor),
   currency: row.currency === null || row.currency === undefined ? null : String(row.currency),
+  ...(row.archetype !== undefined ? { archetype: normalizeEntityArchetype(row.archetype) } : {}),
+  ...(row.bio !== undefined ? { bio: row.bio === null ? null : String(row.bio) } : {}),
+  ...(row.logo_url !== undefined ? { logoUrl: sanitizeExternalUrl(row.logo_url) } : {}),
+  ...(row.cover_url !== undefined ? { coverUrl: sanitizeExternalUrl(row.cover_url) } : {}),
 });
 
 const toFacility = (row: Record<string, unknown>): PublicFacility => ({
@@ -2904,26 +2909,26 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
             -- « Prix le plus bas » et l'affichage de la carte résultat. La devise est
             -- prise de LA MÊME ligne (array_agg trié identiquement) pour ne jamais
             -- étiqueter un prix avec la devise d'une autre offre.
-            (array_agg(p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+            (array_agg(p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)
-                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)))
                 filter (where p.id is not null))[1] as min_price_minor,
             -- BRANCHES-PRICE-DISPLAY : l'origine (prix sans remise) de LA MÊME offre la moins
             -- chère — même tri que min_price_minor, donc les deux décrivent une seule offre
             -- et ne peuvent pas afficher un prix d'origine d'une autre ligne.
             (array_agg(p.price_minor
-                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)))
                 filter (where p.id is not null))[1] as min_price_original_minor,
             (array_agg(upper(coalesce(p.currency, 'XOF'))
-                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+                order by (p.price_minor - (case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
                 then floor(p.price_minor * p.discount_value / 100.0) else 0 end)))
                 filter (where p.id is not null))[1] as price_currency,
             (count(camp.id) > 0) as sponsored,
             -- SEARCH-01 : meilleure remise Omni (%) sur les offres publiées — alimente le tri
             -- « Remise Omni ». 0 quand aucune remise pourcentage.
-            coalesce(max(case when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+            coalesce(max(case when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
               then p.discount_value else 0 end), 0)::int as max_discount_percent,
             -- S-06 projection: the place shows the max existence level of its PUBLISHED offers.
             -- Derived in SQL from the same rule as the offer level, so the two never disagree.
@@ -2993,11 +2998,11 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
                 and (
                   -- same currency: direct comparison
                   (upper(coalesce(bpp.currency, 'XOF')) = ${budgetCurrency}
-                    and (bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 90 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) <= ${budgetMaxMinor})
+                    and (bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 100 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) <= ${budgetMaxMinor})
                   -- USD-priced offer against a local budget: convert through the USD base.
                   -- A currency we cannot convert is EXCLUDED, never silently compared.
                   or (upper(coalesce(bpp.currency, 'XOF')) = 'USD' and ${budgetCurrency} = 'XOF'
-                    and round((bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 90 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) * ${budgetRatePerUsdMinor}) <= ${budgetMaxMinor})
+                    and round((bpp.price_minor - (case when bpp.discount_kind = 'percentage' and bpp.discount_value between 1 and 100 then floor(bpp.price_minor * bpp.discount_value / 100.0) else 0 end)) * ${budgetRatePerUsdMinor}) <= ${budgetMaxMinor})
                 )
             )`}
             ${centerLng === null || centerLat === null || rayonKm === null ? sql`` : sql`and (
@@ -3164,7 +3169,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       return (rows as Record<string, unknown>[]).map(toEntity);
     },
 
-    /** R-E (S-11) — the entity's public page: identity + its published offers. No contact. */
+    /** R-E (S-11) — the entity's public page: identity + digital showcase + branches + published offers. No contact. */
     async getPublicEntity(id: string): Promise<PublicEntityDetail | null> {
       const rows = await retryDatabase(() => sql`
         select
@@ -3172,7 +3177,15 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           e.display_name as name,
           e.kind,
           e.trust_state as trust_state,
-          f.category,
+          e.archetype,
+          e.bio,
+          e.logo_url,
+          e.cover_url,
+          e.media,
+          e.social_links,
+          e.opening_hours,
+          e.parent_entity_id,
+          coalesce(e.category, f.category) as category,
           f.address,
           f.latitude,
           f.longitude,
@@ -3191,40 +3204,74 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           on p.entity_id = e.id and p.publication_state = 'published'
         where e.id = ${id}::uuid
           and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
-        group by e.id, e.display_name, e.kind, e.trust_state, f.category, f.address, f.latitude, f.longitude
+        group by e.id, e.display_name, e.kind, e.trust_state, e.archetype, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.category, f.category, f.address, f.latitude, f.longitude
         limit 1
       `);
       const row = (rows as Record<string, unknown>[])[0];
       if (!row) return null;
-      const offers = await retryDatabase(() => sql`
-        select p.id, p.facility_id, p.name, p.description, p.category, p.unit,
-               p.price_minor, p.currency, p.discount_kind, p.discount_value,
-               p.quantity_allocated_omni, p.quantity_reserved_omni,
-               p.position_kind, p.uniqueness_kind, p.handover_kind, p.price_kind, p.condition_kind,
-               p.media, p.publication_state, p.availability_state, p.availability_expires_at,
-               true as has_entity,
-               (select count(*)::int from v2_ratings r
-                  join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
-                 where ts.product_id = p.id) as reputation_count,
-               (select sum(r.score)::int from v2_ratings r
-                  join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
-                 where ts.product_id = p.id) as reputation_sum,
-               exists (
-                 select 1 from v2_products d
-                 where d.id <> p.id
-                   and d.publication_state = 'published'
-                   and lower(btrim(d.name)) = lower(btrim(p.name))
-                   and d.entity_id is not distinct from p.entity_id
-               ) as is_duplicate,
-               null::text as coupon_label
-        from v2_products p
-        join v2_entities e on e.id = p.entity_id
-        where p.entity_id = ${id}::uuid
-          and p.publication_state = 'published'
-          and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
-        order by p.name
-      `);
-      return { ...toEntity(row), offers: (offers as Record<string, unknown>[]).map(toProduct) };
+      const [offers, branchRows] = await Promise.all([
+        retryDatabase(() => sql`
+          select p.id, p.facility_id, p.name, p.description, p.category, p.unit,
+                 p.price_minor, p.currency, p.discount_kind, p.discount_value,
+                 p.quantity_allocated_omni, p.quantity_reserved_omni,
+                 p.position_kind, p.uniqueness_kind, p.handover_kind, p.price_kind, p.condition_kind,
+                 p.media, p.publication_state, p.availability_state, p.availability_expires_at,
+                 true as has_entity,
+                 (select count(*)::int from v2_ratings r
+                    join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
+                   where ts.product_id = p.id) as reputation_count,
+                 (select sum(r.score)::int from v2_ratings r
+                    join v2_transaction_snapshots ts on ts.transaction_id = r.transaction_id
+                   where ts.product_id = p.id) as reputation_sum,
+                 exists (
+                   select 1 from v2_products d
+                   where d.id <> p.id
+                     and d.publication_state = 'published'
+                     and lower(btrim(d.name)) = lower(btrim(p.name))
+                     and d.entity_id is not distinct from p.entity_id
+                 ) as is_duplicate,
+                 null::text as coupon_label
+          from v2_products p
+          join v2_entities e on e.id = p.entity_id
+          where p.entity_id = ${id}::uuid
+            and p.publication_state = 'published'
+            and e.trust_state in ('unconfirmed', 'confirmed', 'certified')
+          order by p.name
+        `),
+        retryDatabase(() => sql`
+          select
+            f.id,
+            f.name,
+            f.category,
+            f.address,
+            f.facility_type,
+            f.operational_state,
+            f.latitude,
+            f.longitude
+          from v2_facilities f
+          where f.entity_id = ${id}::uuid
+          order by f.created_at asc, f.name asc
+        `),
+      ]);
+      const branches: PublicEntityBranch[] = (branchRows as Record<string, unknown>[]).map((b) => ({
+        id: String(b.id),
+        name: String(b.name),
+        category: b.category === null || b.category === undefined ? null : String(b.category),
+        address: b.address === null || b.address === undefined ? null : String(b.address),
+        facilityType: (b.facility_type === 'fixe' || b.facility_type === 'mobile' || b.facility_type === 'digital' ? String(b.facility_type) : null) as FacilityType | null,
+        operationalState: (['ouvert', 'ferme', 'temporairement_indisponible'].includes(String(b.operational_state)) ? String(b.operational_state) : 'ouvert') as PublicEntityBranch['operationalState'],
+        latitude: b.latitude === null || b.latitude === undefined ? null : Number(b.latitude),
+        longitude: b.longitude === null || b.longitude === undefined ? null : Number(b.longitude),
+      }));
+      return {
+        ...toEntity(row),
+        media: normalizeEntityMedia(row.media),
+        socialLinks: normalizeSocialLinks(row.social_links),
+        openingHours: normalizeOpeningHours(row.opening_hours),
+        parentEntityId: row.parent_entity_id === null || row.parent_entity_id === undefined ? null : String(row.parent_entity_id),
+        branches,
+        offers: (offers as Record<string, unknown>[]).map(toProduct),
+      };
     },
 
     async rebindDemoSeller(input: { authUserId: string }): Promise<{ authorized: true }> {
@@ -3295,7 +3342,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       return { authorized: true };
     },
 
-    async listSellerCatalogue(input: { authUserId: string }): Promise<{ authorized: boolean; catalogReady: boolean; facilities: SellerCatalogueFacility[]; products: SellerCatalogueProduct[] }> {
+    async listSellerCatalogue(input: { authUserId: string }): Promise<{ authorized: boolean; catalogReady: boolean; facilities: SellerCatalogueFacility[]; products: SellerCatalogueProduct[]; entities: SellerEntityProfile[] }> {
       // D-03: opportunistic freshness expiry (deterministic auto-transition, facility_pro only)
       await retryDatabase(() => sql`select v2_expire_stale_availability()`).catch(() => [] as unknown[]);
       // TRUNK-X2: opportunistic auto-availability reconciliation (Pro, auto_availability only).
@@ -3307,7 +3354,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           and a.suspended_at is null
         limit 1
       `);
-      if (!(authorizationRows as Record<string, unknown>[])[0]) return { authorized: false, catalogReady: false, facilities: [], products: [] };
+      if (!(authorizationRows as Record<string, unknown>[])[0]) return { authorized: false, catalogReady: false, facilities: [], products: [], entities: [] };
       const facilityRows = await retryDatabase(() => sql`
         select
           f.id,
@@ -3322,6 +3369,24 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           f.contact_whatsapp,
           f.accepted_payment_methods,
           f.position_declared_at,
+          f.entity_id,
+          coalesce(e.kind, 'organisation') as entity_kind,
+          e.display_name as entity_display_name,
+          e.archetype as entity_archetype,
+          e.category as entity_category,
+          e.bio as entity_bio,
+          e.logo_url as entity_logo_url,
+          e.cover_url as entity_cover_url,
+          e.media as entity_media,
+          e.social_links as entity_social_links,
+          e.opening_hours as entity_opening_hours,
+          e.parent_entity_id as entity_parent_entity_id,
+          coalesce(e.qualifying_sales, f.qualifying_sales, 0)::int as qualifying_sales,
+          (coalesce(e.commercial_plan, 'free') = 'pro_active' or coalesce(f.commercial_plan, 'free') = 'pro_active' or exists (
+            select 1 from v2_facility_entitlements fe
+            where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
+              and (fe.facility_id = f.id or (fe.entity_id is not null and fe.entity_id = e.id))
+          )) as availability_pro_eligible,
           'XOF' as currency,
           count(p.id)::int as product_count
         from v2_facilities f
@@ -3331,10 +3396,10 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         left join v2_products p on p.facility_id = f.id and p.publication_state <> 'archived'
         where a.auth_user_id = ${input.authUserId}
           and a.suspended_at is null
-        group by f.id, e.trust_state
+        group by f.id, e.id
         order by f.name asc, f.id asc
       `);
-      const facilities = (facilityRows as Record<string, unknown>[]).map((row) => ({
+      const facilities: SellerCatalogueFacility[] = (facilityRows as Record<string, unknown>[]).map((row) => ({
         id: String(row.id),
         name: String(row.name),
         category: String(row.category),
@@ -3350,7 +3415,34 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         contactWhatsapp: row.contact_whatsapp === null || row.contact_whatsapp === undefined ? null : String(row.contact_whatsapp),
         paymentMethods: Array.isArray(row.accepted_payment_methods) ? (row.accepted_payment_methods as unknown[]).map((m) => String(m)) : null,
         positionDeclaredAt: row.position_declared_at === null || row.position_declared_at === undefined ? null : String(row.position_declared_at),
+        entityId: row.entity_id === null || row.entity_id === undefined ? null : String(row.entity_id),
+        entityKind: String(row.entity_kind) === 'individu' ? 'individu' : 'organisation',
+        qualifyingSales: Number(row.qualifying_sales ?? 0),
+        availabilityProEligible: row.availability_pro_eligible === true,
       }));
+      const entityMap = new Map<string, SellerEntityProfile>();
+      for (const row of facilityRows as Record<string, unknown>[]) {
+        const eid = row.entity_id === null || row.entity_id === undefined ? null : String(row.entity_id);
+        if (!eid || entityMap.has(eid)) continue;
+        entityMap.set(eid, {
+          id: eid,
+          displayName: String(row.entity_display_name ?? row.name ?? ''),
+          kind: String(row.entity_kind) === 'individu' ? 'individu' : 'organisation',
+          archetype: normalizeEntityArchetype(row.entity_archetype),
+          category: row.entity_category === null || row.entity_category === undefined ? null : String(row.entity_category),
+          bio: row.entity_bio === null || row.entity_bio === undefined ? null : String(row.entity_bio),
+          logoUrl: sanitizeExternalUrl(row.entity_logo_url),
+          coverUrl: sanitizeExternalUrl(row.entity_cover_url),
+          media: normalizeEntityMedia(row.entity_media),
+          socialLinks: normalizeSocialLinks(row.entity_social_links),
+          openingHours: normalizeOpeningHours(row.entity_opening_hours),
+          parentEntityId: row.entity_parent_entity_id === null || row.entity_parent_entity_id === undefined ? null : String(row.entity_parent_entity_id),
+          trustState: String(row.trust_state ?? 'unconfirmed'),
+          qualifyingSales: Number(row.qualifying_sales ?? 0),
+          isPro: row.availability_pro_eligible === true,
+        });
+      }
+      const entities = Array.from(entityMap.values());
       const rows = await retryDatabase(() => sql`
         select
           p.id,
@@ -3368,7 +3460,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           p.quantity_allocated_omni,
           p.quantity_reserved_omni,
           case
-            when p.discount_kind = 'percentage' and p.discount_value between 1 and 90
+            when p.discount_kind = 'percentage' and p.discount_value between 1 and 100
               then p.price_minor - floor((p.price_minor * p.discount_value) / 100.0)
             when p.discount_kind = 'fixed' and p.discount_value > 0 and p.discount_value < p.price_minor
               then p.price_minor - p.discount_value
@@ -3429,7 +3521,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         media: normalizeProductMedia(row.media),
       }));
             const catalogReady = products.length > 0 && products.some((p) => (p.stockLoueOmni ?? 0) > 0);
-            return { authorized: true, facilities, products, catalogReady };
+            return { authorized: true, facilities, products, entities, catalogReady };
     },
     async createSellerProductDraft(input: {
       authUserId: string;
@@ -3448,7 +3540,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       priceKind?: string | null;
       conditionKind?: string | null;
     }): Promise<{ productId: string; facilityId: string; publicationState: 'draft'; prixReduit: number }> {
-      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 90 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) {
+      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 100 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) {
         throw new SellerCataloguePolicyError('INVALID_INPUT');
       }
       // S-01 — the offer's characteristics are the day-1 model: an offer IS described by them,
@@ -3527,14 +3619,13 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       handoverKind?: string | null;
       priceKind?: string | null;
       conditionKind?: string | null;
-    }): Promise<{ productId: string; publicationState: 'draft'; prixReduit: number }> {
-      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 90 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) throw new SellerCataloguePolicyError('INVALID_INPUT');
+    }): Promise<{ productId: string; publicationState: 'draft' | 'published'; prixReduit: number }> {
+      if (!input.name.trim() || input.name.trim().length > 180 || !Number.isInteger(input.prixOriginal) || input.prixOriginal <= 0 || !Number.isInteger(input.pourcentageReduction) || input.pourcentageReduction < 1 || input.pourcentageReduction > 100 || !Number.isInteger(input.stockLoueOmni) || input.stockLoueOmni < 0) throw new SellerCataloguePolicyError('INVALID_INPUT');
       const carac = normalizeOfferCharacteristics(input);
       // PRÉSERVER PAR DÉFAUT : l'édition d'une offre ne doit pas la rendre muette. Un appel qui
       // omet une caractéristique la GARDE (coalesce sur la valeur existante) ; un appel qui la
-      // fournit la pose. Avant, toutes étaient écrasées à null/'' → une offre publiée redevenait
-      // un brouillon « caractère manquant ». L'édition ne peut pas changer la NATURE de l'offre :
-      // si elle n'est pas fournie, l'invariant de stock lit la nature EXISTANTE.
+      // fournit la pose. Les transactions passées conservent déjà leur snapshot figé : éditer
+      // une offre publiée préserve donc son état publié (la dépublication est une action explicite).
       const effectiveUniqueness = carac.uniquenessKind ?? (await readProductUniquenessKind(sql, input.authUserId, input.productId));
       const rejectStock = uniquenessStockRejection(input.stockLoueOmni, effectiveUniqueness);
       if (rejectStock) throw new SellerCataloguePolicyError('UNIQUENESS_INCOHERENT_STOCK');
@@ -3544,7 +3635,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         update v2_products p
         set name = ${input.name.trim()}, description = ${input.description?.trim() || null}, unit = ${input.unit.trim() || 'unit'}, price_minor = ${input.prixOriginal}, currency = ${input.currency.toUpperCase()}, discount_kind = 'percentage', discount_value = ${input.pourcentageReduction}, quantity_allocated_omni = ${stockLoueOmni},
             position_kind = ${carac.positionKind ?? sql`p.position_kind`}, uniqueness_kind = ${carac.uniquenessKind ?? sql`p.uniqueness_kind`}, handover_kind = ${carac.handoverKind ?? sql`p.handover_kind`}, price_kind = ${carac.priceKind ?? sql`p.price_kind`}, condition_kind = ${carac.conditionKind ?? sql`p.condition_kind`},
-            publication_state = case when p.publication_state = 'published' then 'draft' else p.publication_state end, updated_at = now()
+            updated_at = now()
         from v2_facilities f join v2_accounts a on a.id = f.account_id
         where p.id = ${input.productId}::uuid and p.facility_id = f.id
           and a.auth_user_id = ${input.authUserId} and a.suspended_at is null and a.onboarding_state = 'seller_ready'
@@ -3553,10 +3644,96 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       `);
       const row = (rows as Record<string, unknown>[])[0];
       if (!row) throw new SellerCataloguePolicyError('FORBIDDEN_OR_NOT_EDITABLE');
-      return { productId: String(row.id), publicationState: 'draft', prixReduit: input.prixOriginal - discount };
+      const state = String(row.publication_state) === 'published' ? 'published' : 'draft';
+      return { productId: String(row.id), publicationState: state, prixReduit: input.prixOriginal - discount };
     },
 
-    async transitionSellerProduct(input: { authUserId: string; productId: string; to: 'published' | 'archived'; correlationId: string }): Promise<{ productId: string; publicationState: 'published' | 'archived' }> {
+    async updateSellerEntityProfile(input: {
+      authUserId: string;
+      entityId: string;
+      displayName?: string;
+      archetype?: string | null;
+      category?: string | null;
+      bio?: string | null;
+      logoUrl?: string | null;
+      coverUrl?: string | null;
+      media?: unknown;
+      socialLinks?: unknown;
+      openingHours?: unknown;
+      parentEntityId?: string | null;
+    }): Promise<SellerEntityProfile> {
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(input.entityId)) throw new SellerCataloguePolicyError('INVALID_INPUT');
+      const cleanName = typeof input.displayName === 'string' ? input.displayName.trim().slice(0, 140) : null;
+      if (input.displayName !== undefined && !cleanName) throw new SellerCataloguePolicyError('INVALID_INPUT');
+      const cleanArchetype = input.archetype === undefined ? undefined : normalizeEntityArchetype(input.archetype);
+      const cleanCategory = input.category === undefined ? undefined : (typeof input.category === 'string' && input.category.trim() ? input.category.trim().slice(0, 80) : null);
+      const cleanBio = input.bio === undefined ? undefined : (typeof input.bio === 'string' && input.bio.trim() ? input.bio.trim().slice(0, 600) : null);
+      const cleanLogoUrl = input.logoUrl === undefined ? undefined : sanitizeExternalUrl(input.logoUrl);
+      const cleanCoverUrl = input.coverUrl === undefined ? undefined : sanitizeExternalUrl(input.coverUrl);
+      const cleanMedia = input.media === undefined ? undefined : normalizeEntityMedia(input.media);
+      const cleanSocial = input.socialLinks === undefined ? undefined : normalizeSocialLinks(input.socialLinks);
+      const cleanHours = input.openingHours === undefined ? undefined : normalizeOpeningHours(input.openingHours);
+      const cleanParentId = input.parentEntityId === undefined
+        ? undefined
+        : (typeof input.parentEntityId === 'string' && uuidPattern.test(input.parentEntityId) && input.parentEntityId !== input.entityId ? input.parentEntityId : null);
+
+      const rows = await retryDatabase(() => sql`
+        update v2_entities e
+        set
+          display_name = coalesce(${cleanName}, e.display_name),
+          archetype = ${cleanArchetype === undefined ? sql`e.archetype` : cleanArchetype},
+          category = ${cleanCategory === undefined ? sql`e.category` : cleanCategory},
+          bio = ${cleanBio === undefined ? sql`e.bio` : cleanBio},
+          logo_url = ${cleanLogoUrl === undefined ? sql`e.logo_url` : cleanLogoUrl},
+          cover_url = ${cleanCoverUrl === undefined ? sql`e.cover_url` : cleanCoverUrl},
+          media = ${cleanMedia === undefined ? sql`e.media` : sql`${JSON.stringify(cleanMedia)}::jsonb`},
+          social_links = ${cleanSocial === undefined ? sql`e.social_links` : sql`${JSON.stringify(cleanSocial)}::jsonb`},
+          opening_hours = ${cleanHours === undefined ? sql`e.opening_hours` : (cleanHours === null ? null : sql`${JSON.stringify(cleanHours)}::jsonb`)},
+          parent_entity_id = ${cleanParentId === undefined ? sql`e.parent_entity_id` : (cleanParentId === null ? null : sql`${cleanParentId}::uuid`)},
+          updated_at = now()
+        from v2_accounts a
+        where e.id = ${input.entityId}::uuid
+          and a.id = e.account_id
+          and a.auth_user_id = ${input.authUserId}
+          and a.suspended_at is null
+          and (
+            ${cleanParentId ?? null}::uuid is null
+            or exists (
+              select 1 from v2_entities pe
+              where pe.id = ${cleanParentId ?? null}::uuid
+                and pe.account_id = a.id
+            )
+          )
+        returning e.id, e.display_name, e.kind, e.archetype, e.category, e.bio, e.logo_url, e.cover_url, e.media, e.social_links, e.opening_hours, e.parent_entity_id, e.trust_state, e.qualifying_sales,
+          (coalesce(e.commercial_plan, 'free') = 'pro_active' or exists (
+            select 1 from v2_facility_entitlements fe
+            where fe.entitlement_kind = 'facility_pro' and fe.state = 'active' and fe.ends_at > now()
+              and fe.entity_id = e.id
+          )) as is_pro
+      `);
+      const row = (rows as Record<string, unknown>[])[0];
+      if (!row) throw new SellerCataloguePolicyError('FORBIDDEN_OR_NOT_FOUND');
+      return {
+        id: String(row.id),
+        displayName: String(row.display_name),
+        kind: String(row.kind) === 'individu' ? 'individu' : 'organisation',
+        archetype: normalizeEntityArchetype(row.archetype),
+        category: row.category === null || row.category === undefined ? null : String(row.category),
+        bio: row.bio === null || row.bio === undefined ? null : String(row.bio),
+        logoUrl: sanitizeExternalUrl(row.logo_url),
+        coverUrl: sanitizeExternalUrl(row.cover_url),
+        media: normalizeEntityMedia(row.media),
+        socialLinks: normalizeSocialLinks(row.social_links),
+        openingHours: normalizeOpeningHours(row.opening_hours),
+        parentEntityId: row.parent_entity_id === null || row.parent_entity_id === undefined ? null : String(row.parent_entity_id),
+        trustState: String(row.trust_state ?? 'unconfirmed'),
+        qualifyingSales: Number(row.qualifying_sales ?? 0),
+        isPro: row.is_pro === true,
+      };
+    },
+
+    async transitionSellerProduct(input: { authUserId: string; productId: string; to: 'published' | 'draft' | 'archived'; correlationId: string }): Promise<{ productId: string; publicationState: 'published' | 'draft' | 'archived' }> {
       // NR-10 — le motif de correspondance des alertes est EXACTEMENT celui de la recherche.
       // On le dérive des RECHERCHES SAUVEGARDÉES (leur requête est l'entrée, le nom de l'offre
       // est la meule), jamais l'inverse : `pattern(query) ~ name` n'est pas symétrique, et
@@ -3669,7 +3846,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
             and (select reason from publication_block) is null
             and (
               ((select publication_state from owned) = 'draft' and ${input.to} = 'published' and ((select is_pro from owned) or (select count from published_count) < ${FREE_OFFER_LIMIT}))
-              or ((select publication_state from owned) = 'published' and ${input.to} = 'archived')
+              or ((select publication_state from owned) = 'published' and ${input.to} in ('draft', 'archived'))
             )
           returning p.id, p.publication_state
         ),
@@ -3731,7 +3908,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       // not owned / free limit reached. A generic "no" told the seller nothing.
       if (row?.block_reason) throw new SellerCataloguePolicyError(String(row.block_reason));
       if (!row || row.changed_id === null || row.changed_id === undefined) throw new SellerCataloguePolicyError('FORBIDDEN_OR_LIMIT_REACHED');
-      return { productId: String(row.changed_id), publicationState: String(row.changed_state) as 'published' | 'archived' };
+      return { productId: String(row.changed_id), publicationState: String(row.changed_state) as 'published' | 'draft' | 'archived' };
     },
 
     /**

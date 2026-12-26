@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generates Omni Christmas & Holiday Edition presentation & demo videos into /public/demo/
+ * Generates Omni holiday presentation & demo videos into /public/demo/
  * using headless Chromium Canvas rendering piped straight into /usr/bin/ffmpeg (H.264 + AAC).
  *
  * Outputs:
@@ -48,6 +48,7 @@ const africaPolys = loadSimplifiedPolygons('public/boundaries/africa.geojson', 5
 const africaContinent = loadSimplifiedPolygons('public/boundaries/africa-continent.geojson', 2, 16);
 const togoPolys = loadSimplifiedPolygons('public/boundaries/togo.geojson', 14, 12);
 const logoDataUri = `data:image/png;base64,${readFileSync(resolve(ROOT, 'public/omni-logo-compact.png')).toString('base64')}`;
+const logo3dNoelDataUri = `data:image/png;base64,${readFileSync(resolve(ROOT, 'public/demo/omni-logo-3d-noel.png')).toString('base64')}`;
 
 const WORLD_OUTLINES = [
   [[-9,37],[-9,43],[-2,44],[2,49],[8,54],[10,58],[5,61],[15,69],[28,71],[42,66],[48,55],[40,46],[29,41],[23,38],[16,38],[12,44],[6,43],[0,39],[-5,36]],
@@ -79,22 +80,28 @@ const AFRICA_CONT = ${JSON.stringify(africaContinent)};
 const TOGO = ${JSON.stringify(togoPolys)};
 const WORLD = ${JSON.stringify(WORLD_OUTLINES)};
 const LOGO_SRC = ${JSON.stringify(logoDataUri)};
+const LOGO_3D_NOEL_SRC = ${JSON.stringify(logo3dNoelDataUri)};
 
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d', { alpha: false });
 const logoImg = new Image();
+const logo3dImg = new Image();
+const p1 = new Promise((r) => { logoImg.onload = r; logoImg.onerror = r; });
+const p2 = new Promise((r) => { logo3dImg.onload = r; logo3dImg.onerror = r; });
 logoImg.src = LOGO_SRC;
-window.__logoReady = new Promise((r) => { logoImg.onload = r; });
+logo3dImg.src = LOGO_3D_NOEL_SRC;
+window.__assetsReady = Promise.all([p1, p2]);
 
 // Deterministic gentle snowflakes
-const FLAKES = Array.from({ length: 58 }, (_, i) => ({
+const FLAKES = Array.from({ length: 62 }, (_, i) => ({
   x: (i * 197.3) % 1280,
   y0: (i * 83.7) % 720,
   r: 1.4 + (i % 4) * 0.9,
-  speed: 22 + (i % 5) * 9,
+  speed: 20 + (i % 5) * 9,
   sway: 12 + (i % 3) * 8,
-  alpha: 0.22 + (i % 4) * 0.14,
+  alpha: 0.20 + (i % 4) * 0.14,
   phase: i * 0.7,
+  gold: i % 5 === 0,
 }));
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -115,7 +122,7 @@ function drawTransitionWipe(t, cutTimes) {
   for (const ct of cutTimes) {
     const dt = t - ct;
     if (dt >= -0.22 && dt <= 0.24) {
-      const p = (dt + 0.22) / 0.46; // 0 -> 1
+      const p = (dt + 0.22) / 0.46;
       ctx.save();
       const xCenter = lerp(-360, 1640, easeInOutCubic(p));
       const bandW = 320;
@@ -135,11 +142,11 @@ function drawTransitionWipe(t, cutTimes) {
   }
 }
 
-function drawSparkBurst(cx, cy, t, period = 3.2) {
+function drawSparkBurst(cx, cy, t, period = 2.8) {
   const u = (t % period) / period;
   if (u > 0.72) return;
-  const r = 18 + easeOutCubic(u / 0.72) * 110;
-  const alpha = (1 - u / 0.72) * 0.65;
+  const r = 36 + easeOutCubic(u / 0.72) * 116;
+  const alpha = (1 - u / 0.72) * 0.62;
   ctx.save();
   ctx.globalAlpha = alpha;
   for (let i = 0; i < 8; i++) {
@@ -158,33 +165,31 @@ function roundRectPath(x, y, w, h, r) {
 }
 
 function drawFestiveBg(t) {
-  // Rich deep pine obsidian backdrop with subtle crimson & champagne warmth
-  const bg = ctx.createRadialGradient(920, 260, 80, 640, 360, 920);
-  bg.addColorStop(0, '#123126');
+  const bg = ctx.createRadialGradient(900, 250, 80, 640, 360, 920);
+  bg.addColorStop(0, '#133529');
   bg.addColorStop(0.55, '#091712');
   bg.addColorStop(1, '#050807');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1280, 720);
 
-  // Warm gold holiday halo at bottom-left
-  const goldGlow = ctx.createRadialGradient(180, 620, 20, 180, 620, 420);
-  goldGlow.addColorStop(0, 'rgba(212, 162, 42, 0.13)');
+  const goldGlow = ctx.createRadialGradient(180, 620, 20, 180, 620, 440);
+  goldGlow.addColorStop(0, 'rgba(212, 162, 42, 0.14)');
   goldGlow.addColorStop(1, 'rgba(212, 162, 42, 0)');
   ctx.fillStyle = goldGlow;
   ctx.fillRect(0, 0, 1280, 720);
 
-  // Soft crimson glow top-right
-  const redGlow = ctx.createRadialGradient(1160, 90, 10, 1160, 90, 340);
-  redGlow.addColorStop(0, 'rgba(185, 28, 28, 0.16)');
+  const redGlow = ctx.createRadialGradient(1140, 90, 10, 1140, 90, 360);
+  redGlow.addColorStop(0, 'rgba(185, 28, 28, 0.17)');
   redGlow.addColorStop(1, 'rgba(185, 28, 28, 0)');
   ctx.fillStyle = redGlow;
   ctx.fillRect(0, 0, 1280, 720);
 
-  // Falling snowflakes
   for (const f of FLAKES) {
     const x = (f.x + Math.sin(t * 0.9 + f.phase) * f.sway + 1280) % 1280;
     const y = (f.y0 + t * f.speed) % 720;
-    ctx.fillStyle = 'rgba(255, 252, 245, ' + f.alpha + ')';
+    ctx.fillStyle = f.gold
+      ? 'rgba(245, 208, 104, ' + (f.alpha * 0.9) + ')'
+      : 'rgba(255, 252, 245, ' + f.alpha + ')';
     ctx.beginPath();
     ctx.arc(x, y, f.r, 0, Math.PI * 2);
     ctx.fill();
@@ -196,15 +201,12 @@ function drawMiniPineTree(cx, baseY, scale, t) {
   ctx.translate(cx, baseY);
   ctx.scale(scale, scale);
 
-  // Shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
   ctx.beginPath(); ctx.ellipse(0, 6, 46, 9, 0, 0, Math.PI * 2); ctx.fill();
 
-  // Trunk
   ctx.fillStyle = '#5c3d28';
   roundRectPath(-9, -18, 18, 22, 4); ctx.fill();
 
-  // 3 Pine tiers
   const tiers = [
     { y: -12, w: 54, h: 48, c: '#114734' },
     { y: -44, w: 44, h: 44, c: '#165b43' },
@@ -220,7 +222,6 @@ function drawMiniPineTree(cx, baseY, scale, t) {
     ctx.fill();
   });
 
-  // Gold garland curve
   ctx.strokeStyle = '#e4b84a';
   ctx.lineWidth = 2.6;
   ctx.beginPath();
@@ -228,7 +229,6 @@ function drawMiniPineTree(cx, baseY, scale, t) {
   ctx.moveTo(-36, -36); ctx.quadraticCurveTo(0, -18, 38, -32);
   ctx.stroke();
 
-  // Ornaments (red + gold blinking softly)
   const twinkle = 0.78 + Math.sin(t * 4.5) * 0.22;
   const baubles = [
     [-16, -54, '#dc2626'], [14, -48, '#fbbf24'], [0, -76, '#dc2626'],
@@ -241,7 +241,6 @@ function drawMiniPineTree(cx, baseY, scale, t) {
   });
   ctx.globalAlpha = 1;
 
-  // Glowing star
   ctx.fillStyle = '#f5c542';
   ctx.shadowColor = 'rgba(245, 197, 66, 0.85)';
   ctx.shadowBlur = 14;
@@ -265,7 +264,6 @@ function drawGiftBox(x, y, size, boxColor, ribbonColor) {
   ctx.fillStyle = ribbonColor;
   ctx.fillRect(x + size * 0.44, y, size * 0.12, size * 0.82);
   ctx.fillRect(x, y + size * 0.34, size, size * 0.12);
-  // Bow
   ctx.strokeStyle = ribbonColor;
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -373,7 +371,6 @@ function drawBlackOceanGlobe(cx, cy, R, centerLon, centerLat, togoPulse = 0) {
   ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
   ctx.restore();
 
-  // Golden orbital ring
   ctx.strokeStyle = 'rgba(212,162,42,0.45)';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
@@ -423,43 +420,43 @@ function drawLomeStreetMap(x, y, w, h, t) {
   ctx.globalAlpha = 1;
 
   const pins = [
-    { px: 0.35, py: 0.42, title: 'Boutique Étoile · −20 % Noël', holiday: true },
-    { px: 0.62, py: 0.31, title: 'Pâtisserie Soleil', holiday: false },
-    { px: 0.70, py: 0.52, title: 'Cadeaux Express Bè', holiday: true },
-    { px: 0.24, py: 0.58, title: 'Marché Tokoin', holiday: false },
+    { px: 0.34, py: 0.42, title: 'Boutique Étoile', holiday: true },
+    { px: 0.62, py: 0.30, title: 'Pâtisserie Soleil', holiday: false },
+    { px: 0.72, py: 0.54, title: 'Cadeaux Express', holiday: true },
+    { px: 0.24, py: 0.59, title: 'Marché Tokoin', holiday: false },
   ];
   pins.forEach((pin, idx) => {
-    const pop = easeOutCubic((t - idx * 0.12) * 2.2);
+    const pop = easeOutCubic((t - idx * 0.14) * 2.4);
     if (pop <= 0.02) return;
     const px = x + w * pin.px;
     const py = y + h * pin.py;
-    const r = 10 * pop;
+    const r = 11 * pop;
     if (idx === 0) {
-      const ring = (t * 1.4) % 1;
-      ctx.strokeStyle = 'rgba(185,28,28,' + (1 - ring) * 0.6 + ')';
+      const ring = (t * 1.2) % 1;
+      ctx.strokeStyle = 'rgba(185,28,28,' + (1 - ring) * 0.55 + ')';
       ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(px, py, 14 + ring * 26, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, 16 + ring * 30, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.fillStyle = pin.holiday ? '#b91c1c' : '#143d30';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-    if (pop > 0.7) {
-      ctx.globalAlpha = clamp01((pop - 0.7) / 0.3);
-      ctx.font = '700 12.5px Inter, system-ui, sans-serif';
-      const tw = ctx.measureText(pin.title).width + 22;
+    if (pop > 0.75) {
+      ctx.globalAlpha = clamp01((pop - 0.75) / 0.25);
+      ctx.font = '700 13.5px Inter, system-ui, sans-serif';
+      const tw = ctx.measureText(pin.title).width + 26;
       ctx.fillStyle = pin.holiday ? '#b91c1c' : 'rgba(17,22,20,0.92)';
-      roundRectPath(px - tw / 2, py - 42, tw, 26, 999); ctx.fill();
+      roundRectPath(px - tw / 2, py - 46, tw, 28, 999); ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(pin.title, px, py - 29);
+      ctx.fillText(pin.title, px, py - 32);
       ctx.globalAlpha = 1;
     }
   });
   ctx.restore();
 
-  ctx.strokeStyle = 'rgba(212,162,42,0.4)';
+  ctx.strokeStyle = 'rgba(212,162,42,0.38)';
   ctx.lineWidth = 1.6;
   roundRectPath(x, y, w, h, 24); ctx.stroke();
 }
@@ -482,541 +479,447 @@ function drawQrMatrix(x, y, size, color = '#111614') {
   }
 }
 
-function drawTopBar(chapterLabel, rightBadge, progress01) {
+function drawStepIcon(kind, cx, cy) {
+  ctx.save();
+  ctx.strokeStyle = '#143d30';
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (kind === 'search') {
+    ctx.beginPath(); ctx.arc(cx - 3, cy - 3, 13, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 7, cy + 7); ctx.lineTo(cx + 16, cy + 16); ctx.stroke();
+  } else if (kind === 'check') {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 17);
+    ctx.lineTo(cx + 14, cy - 10);
+    ctx.lineTo(cx + 12, cy + 5);
+    ctx.quadraticCurveTo(cx, cy + 18, cx, cy + 18);
+    ctx.quadraticCurveTo(cx, cy + 18, cx - 12, cy + 5);
+    ctx.lineTo(cx - 14, cy - 10);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 6, cy + 1);
+    ctx.lineTo(cx - 1, cy + 6);
+    ctx.lineTo(cx + 8, cy - 5);
+    ctx.stroke();
+  } else if (kind === 'bag') {
+    ctx.beginPath();
+    ctx.roundRect(cx - 14, cy - 7, 28, 23, 5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy - 7, 8, Math.PI, 0, false);
+    ctx.stroke();
+    ctx.fillStyle = '#b91c1c';
+    ctx.beginPath(); ctx.arc(cx, cy + 5, 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawMinimalChrome(progress01) {
   ctx.save();
   if (logoImg.complete && logoImg.naturalWidth > 0) {
-    ctx.drawImage(logoImg, 44, 28, 36, 36);
+    ctx.drawImage(logoImg, 44, 26, 38, 38);
   }
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 19px Inter, system-ui, sans-serif';
+  ctx.font = '800 18px Inter, system-ui, sans-serif';
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('OMNI', 90, 47);
-
-  // Holiday pill tag
-  ctx.fillStyle = 'rgba(185,28,28,0.88)';
-  roundRectPath(158, 33, 122, 28, 999); ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 11px Inter, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('JOYEUX NOËL', 219, 48);
-
-  if (chapterLabel) {
-    ctx.textAlign = 'left';
-    ctx.font = '700 12px Inter, system-ui, sans-serif';
-    const w = ctx.measureText(chapterLabel).width + 26;
-    ctx.fillStyle = 'rgba(255,255,255,0.09)';
-    ctx.strokeStyle = 'rgba(212,162,42,0.32)';
-    ctx.lineWidth = 1;
-    roundRectPath(292, 33, w, 28, 999); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f3efe6';
-    ctx.fillText(chapterLabel, 305, 48);
-  }
-
-  ctx.textAlign = 'right';
-  ctx.font = '700 12px Inter, system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(244,210,115,0.88)';
-  ctx.fillText(rightBadge, 1236, 47);
+  ctx.fillText('OMNI', 92, 46);
 
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
-  ctx.fillRect(0, 714, 1280, 6);
+  ctx.fillRect(0, 716, 1280, 4);
   const barGrad = ctx.createLinearGradient(0, 0, 1280, 0);
   barGrad.addColorStop(0, '#b91c1c');
   barGrad.addColorStop(0.5, '#d4a22a');
   barGrad.addColorStop(1, '#1e8e6e');
   ctx.fillStyle = barGrad;
-  ctx.fillRect(0, 714, 1280 * clamp01(progress01), 6);
+  ctx.fillRect(0, 716, 1280 * clamp01(progress01), 4);
   ctx.restore();
 }
 
-function drawWarmCard(x, y, w, h, alpha = 1) {
+function drawDarkCard(x, y, w, h) {
   ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.fillStyle = 'rgba(253,252,249,0.97)';
-  ctx.shadowColor = 'rgba(0,0,0,0.42)';
-  ctx.shadowBlur = 32;
-  ctx.shadowOffsetY = 12;
-  roundRectPath(x, y, w, h, 22); ctx.fill();
+  ctx.fillStyle = '#0c231b';
+  ctx.shadowColor = 'rgba(0,0,0,0.48)';
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetY = 16;
+  roundRectPath(x, y, w, h, 28); ctx.fill();
   ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = 'rgba(212,162,42,0.32)';
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+  ctx.strokeStyle = 'rgba(212,162,42,0.46)';
+  ctx.lineWidth = 2;
+  roundRectPath(x, y, w, h, 28); ctx.stroke();
+  ctx.restore();
+}
+
+function drawWarmCard(x, y, w, h) {
+  ctx.save();
+  ctx.fillStyle = '#fdfcf9';
+  ctx.shadowColor = 'rgba(0,0,0,0.42)';
+  ctx.shadowBlur = 34;
+  ctx.shadowOffsetY = 14;
+  roundRectPath(x, y, w, h, 28); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = 'rgba(212,162,42,0.34)';
+  ctx.lineWidth = 1.6;
+  roundRectPath(x, y, w, h, 28); ctx.stroke();
+  ctx.restore();
+}
+
+function drawClosingFrame(localT, t, title, subtitle) {
+  const pop = easeOutBack(localT * 1.9);
+  drawSparkBurst(640, 186, localT, 2.3);
+  // Trees spaced cleanly from gift boxes so zero shapes overlap
+  drawMiniPineTree(192, 566, 1.36, t);
+  drawMiniPineTree(1088, 566, 1.36, t);
+  drawGiftBox(288, 524, 44, '#b91c1c', '#f5c542');
+  drawGiftBox(948, 524, 44, '#143d30', '#f5c542');
+
+  ctx.save();
+  ctx.translate(0, lerp(16, 0, easeOutCubic(localT * 3.2)));
+
+  // Soft warm radial halo behind the Three.js 3D Santa-hat Eye-Pin
+  const halo = ctx.createRadialGradient(640, 188, 18, 640, 188, 118);
+  halo.addColorStop(0, 'rgba(245, 197, 66, 0.24)');
+  halo.addColorStop(0.55, 'rgba(185, 28, 28, 0.12)');
+  halo.addColorStop(1, 'rgba(9, 23, 18, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(640, 188, 118, 0, Math.PI * 2); ctx.fill();
+
+  const heroImg = logo3dImg.complete && logo3dImg.naturalWidth > 0 ? logo3dImg : logoImg;
+  if (heroImg.complete && heroImg.naturalWidth > 0) {
+    const sz = 160 * lerp(0.84, 1, pop);
+    ctx.drawImage(heroImg, 640 - sz / 2, 186 - sz / 2, sz, sz);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 52px Georgia, serif';
+  ctx.fillText(title, 640, 336);
+
+  if (subtitle) {
+    ctx.fillStyle = '#f5c542';
+    ctx.font = '600 22px Inter, system-ui, sans-serif';
+    ctx.fillText(subtitle, 640, 388);
+  }
+
+  const ctaY = subtitle ? 464 : 428;
+  const pulseScale = 1 + Math.sin(localT * 5.2) * 0.022;
+  ctx.save();
+  ctx.translate(640, ctaY);
+  ctx.scale(pulseScale, pulseScale);
+  ctx.fillStyle = '#b91c1c';
+  roundRectPath(-186, -27, 372, 54, 999); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 18px Inter, system-ui, sans-serif';
+  ctx.fillText('omni.sparkafrika.online', 0, 1);
+  ctx.restore();
   ctx.restore();
 }
 
 // =========================================================================
-// TEASER (15 seconds = 450 frames) — Direct-Response Christmas Edition
+// TEASER (15 seconds = 450 frames) — One central idea per frame
 // =========================================================================
 window.renderTeaserFrame = function(frame, totalFrames) {
   const t = frame / 30;
   const p = frame / (totalFrames - 1);
-  const cuts = [3.2, 7.2, 11.6];
+  const cuts = [3.8, 7.6, 11.4];
   drawFestiveBg(t);
 
-  if (t < 3.2) {
-    const s = easeInOutCubic(t / 3.2);
-    drawBlackOceanGlobe(890, 390, lerp(195, 268, easeOutCubic(t / 3.2)), lerp(-30, 1.22, s), lerp(18, 6.13, s), t * 1.15);
-    drawMiniPineTree(1152, 565, lerp(0.92, 1.12, easeOutBack(t / 0.85)), t);
-    drawGiftBox(1070, 535, 36, '#b91c1c', '#f5c542');
+  if (t < 3.8) {
+    const s = easeInOutCubic(t / 3.8);
+    drawBlackOceanGlobe(640, 474, lerp(164, 196, easeOutCubic(t / 3.8)), lerp(-28, 1.22, s), lerp(16, 6.13, s), t * 1.1);
 
-    const fade = easeOutCubic(t / 0.6);
-    const slideX = lerp(-46, 0, easeOutCubic(t / 0.55));
     ctx.save();
-    ctx.globalAlpha = fade;
-    ctx.translate(slideX, 0);
-    ctx.textAlign = 'left';
+    ctx.translate(0, lerp(16, 0, easeOutCubic(t / 0.55)));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 56px Georgia, serif';
+    ctx.fillText('Joyeux Noël & belles fêtes', 640, 138);
     ctx.fillStyle = '#f5c542';
-    ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillText('JOYEUX NOËL · LOMÉ', 64, 206);
+    ctx.font = '600 22px Inter, system-ui, sans-serif';
+    ctx.fillText('Omni, votre regard sur les offres disponibles.', 640, 188);
+    ctx.restore();
+  } else if (t < 7.6) {
+    const localT = (t - 3.8) / 3.8;
+    const slideY = lerp(26, 0, easeOutCubic(localT * 4.2));
+    ctx.save();
+    ctx.translate(0, slideY);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 42px Georgia, serif';
+    ctx.fillText('Une remise pour vos fêtes.', 640, 122);
+
+    drawDarkCard(280, 184, 720, 404);
+    drawSparkBurst(640, 386, localT, 2.2);
+
+    ctx.fillStyle = '#f5c542';
+    ctx.font = '800 15px Inter, system-ui, sans-serif';
+    ctx.fillText('OFFRE DE FIN D’ANNÉE · SANS PLAFOND', 640, 266);
+
+    ctx.fillStyle = '#f5c542';
+    ctx.font = '800 72px Georgia, serif';
+    ctx.fillText('Remises libres', 640, 368);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 58px Georgia, serif';
-    ctx.fillText('Marre de courir', 64, 282);
-    ctx.fillStyle = '#f5c542';
-    ctx.fillText('pour rien ?', 64, 352);
+    ctx.font = '700 26px Inter, system-ui, sans-serif';
+    ctx.fillText('ex. −20 % · −50 % · jusqu’à −90 %', 640, 434);
 
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.font = '600 21px Inter, system-ui, sans-serif';
-    ctx.fillText('Trouvez ce qui est vraiment disponible', 64, 418);
-    ctx.fillText('autour de vous, avant de sortir.', 64, 448);
+    ctx.fillStyle = 'rgba(255,255,255,0.74)';
+    ctx.font = '500 18px Inter, system-ui, sans-serif';
+    ctx.fillText('Fixées par chaque vendeur · retrait ou livraison', 640, 496);
     ctx.restore();
-  } else if (t < 7.2) {
-    const localT = (t - 3.2) / 4.0;
-    const mapSlide = lerp(60, 0, easeOutCubic(localT * 3.5));
+  } else if (t < 11.4) {
+    const localT = (t - 7.6) / 3.8;
+    const slideY = lerp(26, 0, easeOutCubic(localT * 4.2));
     ctx.save();
-    ctx.translate(mapSlide, 0);
-    drawLomeStreetMap(520, 108, 696, 540, localT * 1.15);
-    ctx.restore();
-
-    const appear = easeOutCubic(localT * 3.8);
-    const leftSlide = lerp(-42, 0, easeOutCubic(localT * 3.5));
-    ctx.save();
-    ctx.globalAlpha = appear;
-    ctx.translate(leftSlide, 0);
-    ctx.fillStyle = '#f5c542';
-    ctx.font = '800 12px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('01 · STOCK OUVERT AUTOUR DE VOUS', 64, 178);
+    ctx.translate(0, slideY);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 44px Georgia, serif';
-    ctx.fillText('Repérez vite.', 64, 234);
-    ctx.fillStyle = '#f5c542';
-    ctx.fillText('Comparez mieux.', 64, 286);
+    ctx.font = '800 42px Georgia, serif';
+    ctx.fillText('Comment fonctionne Omni ?', 640, 122);
 
-    drawWarmCard(64, 344, 416, 198, appear);
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 20px Inter, system-ui, sans-serif';
-    ctx.fillText('coffret cadeau Noël', 92, 396);
-    ctx.fillStyle = '#b91c1c';
-    ctx.font = '700 14px Inter, system-ui, sans-serif';
-    ctx.fillText('4 boutiques ouvertes · < 3 km', 92, 428);
+    drawWarmCard(190, 184, 900, 412);
 
-    const chips = ['Dispo en direct', 'Retrait / Livraison', '−20 %'];
-    let cx = 92;
-    for (let i = 0; i < chips.length; i++) {
-      ctx.font = '700 12px Inter, system-ui, sans-serif';
-      const cw = ctx.measureText(chips[i]).width + 24;
-      ctx.fillStyle = i === 0 ? '#143d30' : i === 2 ? '#fef2f2' : '#f4f2ec';
-      roundRectPath(cx, 462, cw, 34, 999); ctx.fill();
-      ctx.fillStyle = i === 0 ? '#ffffff' : i === 2 ? '#b91c1c' : '#111614';
-      ctx.fillText(chips[i], cx + 12, 483);
-      cx += cw + 8;
-    }
-    ctx.restore();
-  } else if (t < 11.6) {
-    const localT = (t - 7.2) / 4.4;
-    const appear = easeOutCubic(localT * 3.8);
-    drawLomeStreetMap(64, 118, 560, 520, 1);
+    const steps = [
+      { kind: 'search', x: 350, title: '1. Cherchez', desc: 'Les offres ouvertes autour de vous' },
+      { kind: 'check', x: 640, title: '2. Vérifiez', desc: 'Stock réel confirmé par la boutique' },
+      { kind: 'bag', x: 930, title: '3. Commandez', desc: 'En retrait ou en livraison' },
+    ];
+    steps.forEach((st, idx) => {
+      const pop = easeOutCubic((localT - idx * 0.14) * 3.8);
+      if (pop <= 0.02) return;
+      ctx.save();
+      ctx.translate(0, lerp(16, 0, pop));
+      ctx.fillStyle = '#f4f2ec';
+      ctx.strokeStyle = 'rgba(20,61,48,0.14)';
+      ctx.lineWidth = 1.4;
+      roundRectPath(st.x - 122, 232, 244, 246, 22); ctx.fill(); ctx.stroke();
 
-    const cardSlide = lerp(52, 0, easeOutCubic(localT * 3.6));
-    ctx.save();
-    ctx.translate(cardSlide, 0);
-    drawWarmCard(664, 118, 552, 520, appear);
-    ctx.globalAlpha = appear;
-    ctx.fillStyle = '#b91c1c';
-    ctx.font = '800 12px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('02 · UN SEUL CODE POUR TOUTE LA COMMANDE', 704, 168);
+      ctx.fillStyle = '#e5efe9';
+      ctx.beginPath(); ctx.arc(st.x, 304, 38, 0, Math.PI * 2); ctx.fill();
+      drawStepIcon(st.kind, st.x, 304);
 
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 32px Georgia, serif';
-    ctx.fillText('Boutique Étoile · Tokoin', 704, 214);
+      ctx.fillStyle = '#0c231b';
+      ctx.font = '800 22px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(st.title, st.x, 384);
 
-    ctx.fillStyle = '#eaf5f1';
-    roundRectPath(704, 236, 134, 28, 999); ctx.fill();
+      ctx.fillStyle = '#4f5854';
+      ctx.font = '500 15px Inter, system-ui, sans-serif';
+      const words = st.desc.split(' ');
+      let line1 = '';
+      let line2 = '';
+      for (const w of words) {
+        if ((line1 + ' ' + w).trim().length <= 20) line1 = (line1 + ' ' + w).trim();
+        else line2 = (line2 + ' ' + w).trim();
+      }
+      ctx.fillText(line1, st.x, 420);
+      if (line2) ctx.fillText(line2, st.x, 442);
+      ctx.restore();
+    });
+
     ctx.fillStyle = '#143d30';
-    ctx.font = '800 12px Inter, system-ui, sans-serif';
-    ctx.fillText('Stock réservé', 722, 254);
-
-    ctx.fillStyle = '#b91c1c';
-    roundRectPath(848, 236, 118, 28, 999); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('−20 % garanti', 866, 254);
-
-    ctx.fillStyle = '#f4f2ec';
-    roundRectPath(704, 286, 472, 88, 16); ctx.fill();
-    ctx.fillStyle = '#111614';
-    ctx.font = '700 18px Inter, system-ui, sans-serif';
-    ctx.fillText('Panier Fêtes Gourmet', 726, 320);
-    ctx.fillStyle = '#143d30';
-    ctx.font = '800 22px Inter, system-ui, sans-serif';
-    ctx.fillText('12 000 F CFA', 726, 352);
-    ctx.fillStyle = '#b91c1c';
-    ctx.font = '700 13px Inter, system-ui, sans-serif';
-    ctx.fillText('Retrait ou livraison', 892, 351);
-
-    drawQrMatrix(714, 412, 132, '#143d30');
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 12.5px Inter, system-ui, sans-serif';
-    ctx.fillText('CODE DE COMMANDE', 878, 434);
-    ctx.font = '800 32px Inter, system-ui, sans-serif';
-    ctx.fillText('OMN-4821', 878, 474);
-    ctx.fillStyle = '#143d30';
-    ctx.font = '700 14px Inter, system-ui, sans-serif';
-    ctx.fillText('Bloque stock + remise', 878, 506);
-    ctx.fillStyle = '#545b57';
-    ctx.font = '500 13.5px Inter, system-ui, sans-serif';
-    ctx.fillText('et suit toute votre commande.', 878, 530);
+    ctx.font = '700 17px Inter, system-ui, sans-serif';
+    ctx.fillText('Avec votre code Omni, la remise des fêtes s’applique automatiquement.', 640, 536);
     ctx.restore();
   } else {
-    const localT = (t - 11.6) / 3.4;
-    const pop = easeOutBack(localT * 1.9);
-    drawSparkBurst(640, 232, localT, 1.8);
-    drawMiniPineTree(250, 560, 1.35, t);
-    drawMiniPineTree(1030, 560, 1.35, t);
-    drawGiftBox(310, 520, 42, '#b91c1c', '#f5c542');
-    drawGiftBox(925, 522, 40, '#143d30', '#f5c542');
-
-    ctx.save();
-    ctx.globalAlpha = clamp01(localT * 2.8);
-    if (logoImg.complete && logoImg.naturalWidth > 0) {
-      const sz = 108 * lerp(0.75, 1, pop);
-      ctx.drawImage(logoImg, 640 - sz / 2, 168, sz, sz);
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f5c542';
-    ctx.font = '800 14px Inter, system-ui, sans-serif';
-    ctx.fillText('OMNI VOUS SOUHAITE DE BELLES FÊTES', 640, 314);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 52px Georgia, serif';
-    ctx.fillText('Joyeux Noël !', 640, 374);
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.font = '600 20px Inter, system-ui, sans-serif';
-    ctx.fillText('Trouvez avant de sortir. Bloquez votre remise.', 640, 424);
-
-    const pulseScale = 1 + Math.sin(localT * 6.5) * 0.028;
-    ctx.save();
-    ctx.translate(640, 490);
-    ctx.scale(pulseScale, pulseScale);
-    ctx.fillStyle = '#b91c1c';
-    roundRectPath(-185, -26, 370, 52, 999); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 18px Inter, system-ui, sans-serif';
-    ctx.fillText('omni.sparkafrika.online', 0, 7);
-    ctx.restore();
-    ctx.restore();
+    const localT = (t - 11.4) / 3.6;
+    drawClosingFrame(localT, t, 'Belles fêtes avec Omni', 'Omni, votre regard sur les offres disponibles.');
   }
 
   drawTransitionWipe(t, cuts);
-  drawTopBar('15 secondes', 'NOËL · LOMÉ', p);
+  drawMinimalChrome(p);
 };
 
 // =========================================================================
-// FULL DEMO (35 seconds = 1050 frames) — Direct-Response Christmas Edition
+// FULL DEMO (35 seconds = 1050 frames) — One central idea per frame
 // =========================================================================
 window.renderFullDemoFrame = function(frame, totalFrames) {
   const t = frame / 30;
   const p = frame / (totalFrames - 1);
-  const cuts = [6.2, 14.2, 22.6, 29.5];
+  const cuts = [6.0, 12.0, 18.0, 24.0, 29.5];
   drawFestiveBg(t);
 
-  if (t < 6.2) {
-    const s = easeInOutCubic(t / 6.2);
-    drawBlackOceanGlobe(925, 385, lerp(215, 272, s), lerp(-22, 1.22, s), lerp(16, 6.13, s), t * 0.95);
-    drawMiniPineTree(1165, 575, 1.05, t);
-    const fade = easeOutCubic(t / 0.65);
-    const slideX = lerp(-40, 0, easeOutCubic(t / 0.55));
-    ctx.save();
-    ctx.globalAlpha = fade;
-    ctx.translate(slideX, 0);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#f5c542';
-    ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillText('JOYEUX NOËL · LOMÉ EN FÊTES', 64, 152);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 46px Georgia, serif';
-    ctx.fillText('Vos achats de Noël,', 64, 212);
-    ctx.fillStyle = '#f5c542';
-    ctx.fillText('sans courir partout.', 64, 268);
-    ctx.fillStyle = 'rgba(255,255,255,0.84)';
-    ctx.font = '500 18.5px Inter, system-ui, sans-serif';
-    ctx.fillText('Boutiques, artisans et voisins : tout ce qui est ouvert près de vous.', 64, 318);
+  if (t < 6.0) {
+    const s = easeInOutCubic(t / 6.0);
+    drawBlackOceanGlobe(640, 482, lerp(158, 188, s), lerp(-24, 1.22, s), lerp(16, 6.13, s), t * 0.95);
 
-    drawWarmCard(64, 368, 508, 224, fade);
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 15px Inter, system-ui, sans-serif';
-    ctx.fillText('Que cherchez-vous aujourd’hui ?', 92, 410);
-    const isPlace = t > 3.1;
-    ctx.fillStyle = !isPlace ? '#143d30' : '#f4f2ec';
-    roundRectPath(92, 432, 212, 40, 999); ctx.fill();
-    ctx.fillStyle = isPlace ? '#143d30' : '#f4f2ec';
-    roundRectPath(318, 432, 212, 40, 999); ctx.fill();
+    ctx.save();
+    ctx.translate(0, lerp(16, 0, easeOutCubic(t / 0.6)));
     ctx.textAlign = 'center';
-    ctx.fillStyle = !isPlace ? '#ffffff' : '#111614';
-    ctx.fillText('Un cadeau ou produit', 198, 457);
-    ctx.fillStyle = isPlace ? '#ffffff' : '#111614';
-    ctx.fillText('Une boutique précise', 424, 457);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#545b57';
-    ctx.font = '600 14px Inter, system-ui, sans-serif';
-    ctx.fillText(isPlace ? 'Adresse · Offres ouvertes · Remise garantie' : 'Prix en F CFA · Quantité exacte · Tout près de chez vous', 92, 512);
-    ctx.fillStyle = '#b91c1c';
-    ctx.font = '700 14px Inter, system-ui, sans-serif';
-    ctx.fillText('Fini les allers-retours inutiles pour les fêtes.', 92, 548);
-    ctx.restore();
-    drawTransitionWipe(t, cuts);
-    drawTopBar('01 · Cherchez', '35 SECONDES', p);
-  } else if (t < 14.2) {
-    const localT = (t - 6.2) / 8.0;
-    const appear = easeOutCubic(localT * 3.5);
-    const slideX = lerp(48, 0, easeOutCubic(localT * 3.2));
-    drawLomeStreetMap(64, 118, 520, 520, localT * 1.45);
-
-    ctx.save();
-    ctx.translate(slideX, 0);
-    drawWarmCard(620, 118, 596, 520, appear);
-    ctx.globalAlpha = appear;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#b91c1c';
-    ctx.font = '800 12px Inter, system-ui, sans-serif';
-    ctx.fillText('02 · DEMANDEZ À PLUSIEURS BOUTIQUES D’UN COUP', 660, 166);
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 32px Georgia, serif';
-    ctx.fillText('Une seule demande.', 660, 212);
-    ctx.fillText('Des vraies réponses.', 660, 250);
-
-    const progressFill = easeOutCubic(clamp01(localT * 1.5));
-    ctx.fillStyle = '#f4f2ec';
-    roundRectPath(660, 282, 516, 16, 8); ctx.fill();
-    ctx.fillStyle = '#143d30';
-    roundRectPath(660, 282, 516 * progressFill, 16, 8); ctx.fill();
-    ctx.fillStyle = '#111614';
-    ctx.font = '700 14px Inter, system-ui, sans-serif';
-    ctx.fillText(Math.max(1, Math.round(progressFill * 12)) + ' boutiques près de vous ont reçu votre demande', 660, 326);
-
-    const rows = [
-      { name: 'Boutique Étoile · Tokoin', status: 'Dispo maintenant · retrait ou livraison', price: '12 000 F', discount: '−20 % Noël', delay: 0.12 },
-      { name: 'Pâtisserie Soleil', status: 'Prêt dans 20 minutes', price: '9 500 F', discount: '−15 % Fêtes', delay: 0.34 },
-      { name: 'Cadeaux Express · Bè', status: '3 coffrets disponibles', price: '14 000 F', discount: '−10 % Omni', delay: 0.54 },
-    ];
-    rows.forEach((r, idx) => {
-      const rp = easeOutCubic((localT - r.delay) * 3.4);
-      if (rp <= 0.02) return;
-      const ry = 356 + idx * 82 + lerp(18, 0, rp);
-      ctx.save();
-      ctx.globalAlpha = appear * rp;
-      ctx.fillStyle = '#f4f2ec';
-      roundRectPath(660, ry, 516, 68, 14); ctx.fill();
-      ctx.fillStyle = '#111614';
-      ctx.font = '700 16px Inter, system-ui, sans-serif';
-      ctx.fillText(r.name, 680, ry + 26);
-      ctx.fillStyle = '#143d30';
-      ctx.font = '600 13px Inter, system-ui, sans-serif';
-      ctx.fillText(r.status, 680, ry + 49);
-
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#111614';
-      ctx.font = '800 16px Inter, system-ui, sans-serif';
-      ctx.fillText(r.price, 1156, ry + 26);
-      ctx.fillStyle = '#b91c1c';
-      ctx.font = '800 12.5px Inter, system-ui, sans-serif';
-      ctx.fillText(r.discount, 1156, ry + 49);
-      ctx.restore();
-    });
-    ctx.restore();
-    drawTransitionWipe(t, cuts);
-    drawTopBar('02 · Comparez', '35 SECONDES', p);
-  } else if (t < 22.6) {
-    const localT = (t - 14.2) / 8.4;
-    const appear = easeOutCubic(localT * 3.5);
-    const scalePop = lerp(0.95, 1, easeOutCubic(localT * 3.2));
-    ctx.save();
-    ctx.translate(640, 380);
-    ctx.scale(scalePop, scalePop);
-    ctx.translate(-640, -380);
-    drawWarmCard(64, 114, 1152, 530, appear);
-    ctx.globalAlpha = appear;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#b91c1c';
-    ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillText('03 · UN CODE QUI SUIT TOUTE LA COMMANDE', 108, 166);
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 34px Georgia, serif';
-    ctx.fillText('Tout est confirmé avant votre départ.', 108, 212);
-
-    const steps = ['Votre demande', 'Oui du vendeur', 'Chat & OMN-4821', 'Remise bloquée'];
-    const activeIdx = Math.min(3, Math.floor(localT * 4.4));
-    steps.forEach((st, i) => {
-      const sx = 108 + i * 265;
-      ctx.fillStyle = i <= activeIdx ? '#143d30' : '#ece9e2';
-      roundRectPath(sx, 248, 245, 38, 999); ctx.fill();
-      ctx.fillStyle = i <= activeIdx ? '#ffffff' : '#6c726f';
-      ctx.font = '700 13px Inter, system-ui, sans-serif';
-      ctx.fillText((i + 1) + '. ' + st, sx + 18, 272);
-    });
-
-    ctx.fillStyle = '#f4f2ec';
-    roundRectPath(108, 314, 520, 286, 18); ctx.fill();
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 14px Inter, system-ui, sans-serif';
-    ctx.fillText('Chat direct avec la boutique', 134, 348);
-
-    const msg1 = easeOutCubic(localT * 3.4);
-    if (msg1 > 0.05) {
-      ctx.font = '500 14px Inter, system-ui, sans-serif';
-      ctx.fillStyle = '#143d30';
-      roundRectPath(134, 372, 412, 52, 14); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText('Bonjour, vous avez encore 2 coffrets ce soir ?', 152, 403);
-    }
-    const msg2 = easeOutCubic((localT - 0.24) * 3.4);
-    if (msg2 > 0.05) {
-      ctx.font = '600 14px Inter, system-ui, sans-serif';
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = '#d4d0c7';
-      ctx.lineWidth = 1;
-      roundRectPath(154, 442, 448, 56, 14); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#111614';
-      ctx.fillText('Oui ! Réservés pour vous. Retrait ou livraison !', 174, 475);
-    }
-    ctx.fillStyle = '#143d30';
-    ctx.font = '700 13px Inter, system-ui, sans-serif';
-    ctx.fillText('Contact & itinéraire ouverts dès confirmation', 134, 558);
-
-    ctx.fillStyle = '#0e2c22';
-    roundRectPath(664, 314, 508, 286, 18); ctx.fill();
-    drawQrMatrix(704, 358, 174, '#111614');
-    ctx.fillStyle = '#f5c542';
-    ctx.font = '800 12.5px Inter, system-ui, sans-serif';
-    ctx.fillText('VOTRE CODE DE COMMANDE', 924, 378);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 34px Inter, system-ui, sans-serif';
-    ctx.fillText('OMN-4821', 924, 422);
-    ctx.fillStyle = '#e5eae7';
-    ctx.font = '500 14.5px Inter, system-ui, sans-serif';
-    ctx.fillText('Stock réservé + remise −20 %', 924, 464);
-    ctx.fillText('Retrait ou livraison', 924, 488);
-    ctx.fillStyle = localT > 0.62 ? '#1e8e6e' : '#b91c1c';
-    roundRectPath(924, 520, 212, 40, 999); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 14px Inter, system-ui, sans-serif';
-    ctx.fillText(localT > 0.62 ? '✓ Commande validée !' : 'Suit toute la commande', 944, 545);
-    ctx.restore();
-    drawTransitionWipe(t, cuts);
-    drawTopBar('03 · Chat & Code', '35 SECONDES', p);
-  } else if (t < 29.5) {
-    const localT = (t - 22.6) / 6.9;
-    const appear = easeOutCubic(localT * 3.5);
-    const slideY = lerp(28, 0, easeOutCubic(localT * 3.2));
-    ctx.save();
-    ctx.translate(0, slideY);
-    drawWarmCard(64, 114, 1152, 530, appear);
-    ctx.globalAlpha = appear;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#143d30';
-    ctx.font = '800 13px Inter, system-ui, sans-serif';
-    ctx.fillText('04 · VENDRE & ACHETER PLUS SEREINEMENT', 108, 166);
-    ctx.fillStyle = '#111614';
-    ctx.font = '800 34px Georgia, serif';
-    ctx.fillText('Acheteurs et vendeurs gagnent ensemble.', 108, 212);
-
-    const benefits = [
-      ['1', 'Pour les acheteurs', 'Vous ne sortez que lorsque le vendeur dit oui.'],
-      ['2', 'Remises garanties', 'Votre code Omni bloque votre avantage en retrait ou livraison.'],
-      ['3', 'Pour les vendeurs', 'Recevez des clients déjà prêts à commander près de chez vous.'],
-      ['4', 'Zéro commission cachée', 'Encaissez en espèces ou Mobile Money comme d’habitude.'],
-    ];
-    benefits.forEach((tr, idx) => {
-      const ty = 262 + idx * 80;
-      const reached = idx <= Math.min(3, Math.floor(localT * 4.6));
-      ctx.fillStyle = reached ? '#eaf5f1' : '#f4f2ec';
-      roundRectPath(108, ty, 560, 66, 14); ctx.fill();
-      ctx.fillStyle = reached ? '#143d30' : '#b91c1c';
-      roundRectPath(124, ty + 16, 34, 34, 999); ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 15px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(tr[0], 141, ty + 38);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#111614';
-      ctx.font = '800 16px Inter, system-ui, sans-serif';
-      ctx.fillText(tr[1], 174, ty + 28);
-      ctx.fillStyle = '#545b57';
-      ctx.font = '500 13.5px Inter, system-ui, sans-serif';
-      ctx.fillText(tr[2], 174, ty + 50);
-    });
-
-    ctx.fillStyle = '#0e2c22';
-    roundRectPath(704, 262, 468, 306, 20); ctx.fill();
-    drawMiniPineTree(1088, 535, 0.92, t);
-    drawGiftBox(1010, 502, 34, '#b91c1c', '#f5c542');
-    ctx.fillStyle = '#f5c542';
-    ctx.font = '800 12px Inter, system-ui, sans-serif';
-    ctx.fillText('SPÉCIAL FIN D’ANNÉE', 736, 304);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 28px Georgia, serif';
-    ctx.fillText('Démarrez', 736, 352);
-    ctx.fillText('gratuitement.', 736, 386);
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    ctx.font = '500 15px Inter, system-ui, sans-serif';
-    ctx.fillText('Publiez vos offres de Noël', 736, 434);
-    ctx.fillText('en moins de 2 minutes', 736, 458);
-    ctx.fillText('directement depuis votre', 736, 482);
-    ctx.fillText('téléphone.', 736, 506);
-    ctx.restore();
-    drawTransitionWipe(t, cuts);
-    drawTopBar('04 · Pour tous', '35 SECONDES', p);
-  } else {
-    const localT = (t - 29.5) / 5.5;
-    drawSparkBurst(640, 224, localT, 2.2);
-    drawMiniPineTree(230, 565, 1.4, t);
-    drawMiniPineTree(1050, 565, 1.4, t);
-    drawGiftBox(295, 525, 44, '#b91c1c', '#f5c542');
-    drawGiftBox(940, 528, 42, '#143d30', '#f5c542');
-
-    const fade = easeOutCubic(localT * 2.4);
-    const pop = easeOutBack(localT * 1.9);
-    ctx.save();
-    ctx.globalAlpha = fade;
-    if (logoImg.complete && logoImg.naturalWidth > 0) {
-      const sz = 110 * lerp(0.78, 1, pop);
-      ctx.drawImage(logoImg, 640 - sz / 2, 148, sz, sz);
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f5c542';
-    ctx.font = '800 14px Inter, system-ui, sans-serif';
-    ctx.fillText('BELLES FÊTES DE FIN D’ANNÉE', 640, 304);
+    ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 50px Georgia, serif';
-    ctx.fillText('Joyeux Noël avec Omni', 640, 366);
-    ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.font = '600 20px Inter, system-ui, sans-serif';
-    ctx.fillText('Plus de temps pour vos proches. Moins de temps à chercher.', 640, 420);
-
-    const pulseScale = 1 + Math.sin(localT * 5.8) * 0.024;
+    ctx.fillText('Omni, votre regard', 640, 126);
+    ctx.fillStyle = '#f5c542';
+    ctx.font = '800 50px Georgia, serif';
+    ctx.fillText('sur les offres disponibles.', 640, 186);
+    ctx.fillStyle = 'rgba(255,255,255,0.84)';
+    ctx.font = '500 19px Inter, system-ui, sans-serif';
+    ctx.fillText('Joyeux Noël et belles fêtes de fin d’année', 640, 232);
+    ctx.restore();
+  } else if (t < 12.0) {
+    const localT = (t - 6.0) / 6.0;
+    const slideY = lerp(26, 0, easeOutCubic(localT * 4.2));
     ctx.save();
-    ctx.translate(640, 501);
-    ctx.scale(pulseScale, pulseScale);
-    ctx.fillStyle = '#b91c1c';
-    roundRectPath(-190, -27, 380, 54, 999); ctx.fill();
+    ctx.translate(0, slideY);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = '#ffffff';
+    ctx.font = '800 42px Georgia, serif';
+    ctx.fillText('Repérez ce qui est ouvert près de vous.', 640, 114);
+    drawLomeStreetMap(170, 156, 940, 488, localT * 1.5);
+    ctx.restore();
+  } else if (t < 18.0) {
+    const localT = (t - 12.0) / 6.0;
+    const slideY = lerp(26, 0, easeOutCubic(localT * 4.2));
+    ctx.save();
+    ctx.translate(0, slideY);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 42px Georgia, serif';
+    ctx.fillText('La dispo réelle, confirmée par la boutique.', 640, 122);
+
+    drawWarmCard(240, 184, 800, 412);
+
+    const b1 = easeOutCubic(localT * 3.8);
+    ctx.save();
+    ctx.translate(0, lerp(16, 0, b1));
+    ctx.fillStyle = '#143d30';
+    roundRectPath(300, 248, 520, 74, 22); ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillText('Vous avez encore 2 coffrets ce soir ?', 332, 285);
+    ctx.restore();
+
+    if (localT > 0.22) {
+      const b2 = easeOutCubic((localT - 0.22) * 3.8);
+      ctx.save();
+      ctx.translate(0, lerp(18, 0, b2));
+      ctx.fillStyle = '#f3f1ea';
+      ctx.strokeStyle = '#d5d0c4';
+      ctx.lineWidth = 1.5;
+      roundRectPath(440, 356, 540, 78, 22); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#111614';
+      ctx.font = '700 20px Inter, system-ui, sans-serif';
+      ctx.fillText('Oui, réservés pour vous.', 474, 395);
+      ctx.restore();
+    }
+
+    if (localT > 0.48) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#143d30';
+      ctx.font = '700 17px Inter, system-ui, sans-serif';
+      ctx.fillText('✓ Quantité confirmée avant paiement', 640, 514);
+    }
+    ctx.restore();
+  } else if (t < 24.0) {
+    const localT = (t - 18.0) / 6.0;
+    const slideY = lerp(26, 0, easeOutCubic(localT * 4.2));
+    ctx.save();
+    ctx.translate(0, slideY);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 42px Georgia, serif';
+    ctx.fillText('Commandez en retrait ou en livraison.', 640, 122);
+
+    drawWarmCard(240, 184, 800, 412);
+
+    // Order header
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#b91c1c';
+    ctx.font = '800 12px Inter, system-ui, sans-serif';
+    ctx.fillText('COMMANDE DE FÊTES', 300, 244);
+
+    ctx.fillStyle = '#0c231b';
+    ctx.font = '800 30px Georgia, serif';
+    ctx.fillText('Panier Fêtes · 2 coffrets', 300, 286);
+
+    ctx.fillStyle = '#55605b';
+    ctx.font = '500 17px Inter, system-ui, sans-serif';
+    ctx.fillText('Boutique Étoile · Lomé', 300, 322);
+
+    // Divider
+    ctx.strokeStyle = 'rgba(20,61,48,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(300, 352); ctx.lineTo(980, 352); ctx.stroke();
+
+    // Pickup / Delivery selector pills
+    ctx.fillStyle = '#143d30';
+    roundRectPath(300, 382, 224, 58, 16); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '800 19px Inter, system-ui, sans-serif';
+    ctx.fillText('✓ Retrait boutique', 412, 411);
+
+    ctx.fillStyle = '#f2efe8';
+    ctx.strokeStyle = 'rgba(20,61,48,0.22)';
+    ctx.lineWidth = 1.5;
+    roundRectPath(544, 382, 212, 58, 16); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#143d30';
+    ctx.fillText('Livraison locale', 650, 411);
+
+    // Holiday discount callout on right
+    ctx.fillStyle = '#fdf2f2';
+    ctx.strokeStyle = 'rgba(185,28,28,0.28)';
+    roundRectPath(776, 382, 204, 58, 16); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b91c1c';
     ctx.font = '800 18px Inter, system-ui, sans-serif';
-    ctx.fillText('omni.sparkafrika.online', 0, 7);
+    ctx.fillText('Remise vendeur', 878, 411);
+
+    // Footer payment line
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#4f5854';
+    ctx.font = '600 17px Inter, system-ui, sans-serif';
+    ctx.fillText('Paiement simple : espèces ou Mobile Money', 300, 514);
     ctx.restore();
+  } else if (t < 29.5) {
+    const localT = (t - 24.0) / 5.5;
+    const slideY = lerp(26, 0, easeOutCubic(localT * 4.2));
+    ctx.save();
+    ctx.translate(0, slideY);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 42px Georgia, serif';
+    ctx.fillText('Votre code débloque la remise des fêtes.', 640, 122);
+
+    drawDarkCard(310, 184, 660, 412);
+    drawQrMatrix(368, 290, 200, '#143d30');
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f5c542';
+    ctx.font = '800 13px Inter, system-ui, sans-serif';
+    ctx.fillText('OFFRE DE FIN D’ANNÉE', 622, 324);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 48px Inter, system-ui, sans-serif';
+    ctx.fillText('OMN-4821', 622, 384);
+    ctx.fillStyle = '#f5c542';
+    ctx.font = '700 22px Inter, system-ui, sans-serif';
+    ctx.fillText('Remise appliquée', 622, 436);
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = '500 16px Inter, system-ui, sans-serif';
+    ctx.fillText('Selon l’offre du vendeur · stock réservé', 622, 476);
     ctx.restore();
-    drawTransitionWipe(t, cuts);
-    drawTopBar('05 · Joyeux Noël', '35 SECONDES', p);
+  } else {
+    const localT = (t - 29.5) / 5.5;
+    drawClosingFrame(localT, t, 'Joyeux Noël & bonnes fêtes', 'Omni, votre regard sur les offres disponibles.');
   }
+
+  drawTransitionWipe(t, cuts);
+  drawMinimalChrome(p);
 };
 </script>
 </body>
@@ -1102,7 +1005,7 @@ const browser = await chromium.launch({ headless: true, executablePath, args: ['
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.setContent(SCENE_HTML, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => window.__logoReady);
+  await page.evaluate(() => window.__assetsReady);
 
   await encodeVideo({
     page,
@@ -1111,8 +1014,8 @@ try {
     fps: 30,
     outMp4: resolve(OUT_DIR, 'omni-teaser-15s.mp4'),
     outPoster: resolve(OUT_DIR, 'omni-teaser-poster.jpg'),
-    posterSec: 1.8,
-    cuts: [3.2, 7.2, 11.6],
+    posterSec: 1.9,
+    cuts: [3.8, 7.6, 11.4],
   });
 
   await encodeVideo({
@@ -1122,8 +1025,8 @@ try {
     fps: 30,
     outMp4: resolve(OUT_DIR, 'omni-demo-35s.mp4'),
     outPoster: resolve(OUT_DIR, 'omni-demo-poster.jpg'),
-    posterSec: 18.5,
-    cuts: [6.2, 14.2, 22.6, 29.5],
+    posterSec: 26.8,
+    cuts: [6.0, 12.0, 18.0, 24.0, 29.5],
   });
 } finally {
   await browser.close();

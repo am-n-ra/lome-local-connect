@@ -418,7 +418,7 @@ export function mountOmniChristmas3d(container: HTMLElement, options: MountOptio
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
-  renderer.domElement.setAttribute('aria-label', 'Scène 3D interactive Omni 2027 Édition Noël');
+  renderer.domElement.setAttribute('aria-label', 'Scène 3D interactive Omni 2027');
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
 

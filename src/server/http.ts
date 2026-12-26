@@ -2165,12 +2165,14 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       const input = await parseRequestBody(req);
       const productId = sellerProductMatch[1];
       if (req.method === 'POST') {
-        const to = input.to === 'published' || input.to === 'archived' ? input.to : null;
+        const to = input.to === 'published' || input.to === 'draft' || input.to === 'archived' ? input.to : null;
         if (!to) throw new ApiInputError('Choose a valid publication transition.');
         const result = await repository.transitionSellerProduct({ authUserId, productId, to, correlationId });
-        // NR-10 : la publication vient de mettre les alertes en file (web_push 'queued').
-        // On les dépile maintenant, en mieux-effort : jamais bloquant pour l'acquittement.
-        await drainWebPushBestEffort(repository);
+        if (to === 'published') {
+          // NR-10 : la publication vient de mettre les alertes en file (web_push 'queued').
+          // On les dépile maintenant, en mieux-effort : jamais bloquant pour l'acquittement.
+          await drainWebPushBestEffort(repository);
+        }
         json(res, 200, { ok: true, correlationId, data: result });
         return true;
       }
@@ -2181,8 +2183,39 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       const prixOriginal = Number(input.prixOriginal);
       const pourcentageReduction = Number(input.pourcentageReduction);
       const stockLoueOmni = Number(input.stockLoueOmni);
-      if (!name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 90 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0) throw new ApiInputError('A valid product name, currency, price and a mandatory percentage reduction are required.');
-      const result = await repository.updateSellerProductDraft({ authUserId, productId, name, description, unit, prixOriginal, currency, pourcentageReduction, stockLoueOmni });
+      const positionKind = input.positionKind === undefined ? undefined : (input.positionKind === null ? null : String(input.positionKind));
+      const uniquenessKind = input.uniquenessKind === undefined ? undefined : (input.uniquenessKind === null ? null : String(input.uniquenessKind));
+      const handoverKind = input.handoverKind === undefined ? undefined : (input.handoverKind === null ? null : String(input.handoverKind));
+      const priceKind = input.priceKind === undefined ? undefined : (input.priceKind === null ? null : String(input.priceKind));
+      const conditionKind = input.conditionKind === undefined ? undefined : (input.conditionKind === null ? null : String(input.conditionKind));
+      if (!name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 100 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0) throw new ApiInputError('A valid product name, currency, price and a mandatory percentage reduction (1 to 100%) are required.');
+      const result = await repository.updateSellerProductDraft({ authUserId, productId, name, description, unit, prixOriginal, currency, pourcentageReduction, stockLoueOmni, positionKind, uniquenessKind, handoverKind, priceKind, conditionKind });
+      json(res, 200, { ok: true, correlationId, data: result });
+      return true;
+    }
+    const sellerEntityMatch = pathname.match(/^\/api\/v2\/seller\/entities\/([0-9a-f-]{36})$/i);
+    if (sellerEntityMatch && req.method === 'PATCH') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Sign in as the entity owner to update its profile.'));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const entityId = sellerEntityMatch[1];
+      const result = await repository.updateSellerEntityProfile({
+        authUserId,
+        entityId,
+        displayName: input.displayName === undefined ? undefined : String(input.displayName ?? ''),
+        archetype: input.archetype === undefined ? undefined : (input.archetype === null ? null : String(input.archetype)),
+        category: input.category === undefined ? undefined : (input.category === null ? null : String(input.category)),
+        bio: input.bio === undefined ? undefined : (input.bio === null ? null : String(input.bio)),
+        logoUrl: input.logoUrl === undefined ? undefined : (input.logoUrl === null ? null : String(input.logoUrl)),
+        coverUrl: input.coverUrl === undefined ? undefined : (input.coverUrl === null ? null : String(input.coverUrl)),
+        media: input.media,
+        socialLinks: input.socialLinks,
+        openingHours: input.openingHours,
+        parentEntityId: input.parentEntityId === undefined ? undefined : (input.parentEntityId === null ? null : String(input.parentEntityId)),
+      });
       json(res, 200, { ok: true, correlationId, data: result });
       return true;
     }
@@ -2321,8 +2354,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       const conditionKind = input.conditionKind === null || input.conditionKind === undefined ? null : String(input.conditionKind);
       const idempotencyKey = req.headers['idempotency-key'];
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if (!uuidPattern.test(facilityId) || !name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 90 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0 || typeof idempotencyKey !== 'string' || idempotencyKey.length < 12 || idempotencyKey.length > 180) {
-        throw new ApiInputError('A valid facility, product, price, currency, mandatory reduction and idempotency key are required.');
+      if (!uuidPattern.test(facilityId) || !name.trim() || name.length > 180 || !currency || !Number.isInteger(prixOriginal) || prixOriginal <= 0 || !Number.isInteger(pourcentageReduction) || pourcentageReduction < 1 || pourcentageReduction > 100 || !Number.isInteger(stockLoueOmni) || stockLoueOmni < 0 || typeof idempotencyKey !== 'string' || idempotencyKey.length < 12 || idempotencyKey.length > 180) {
+        throw new ApiInputError('A valid facility, product, price, currency, mandatory reduction (1 to 100%) and idempotency key are required.');
       }
       const result = await repository.createSellerProductDraft({ authUserId, facilityId, name, description, unit, prixOriginal, currency, pourcentageReduction, stockLoueOmni, idempotencyKey, positionKind, uniquenessKind, handoverKind, priceKind, conditionKind });
       json(res, 201, { ok: true, correlationId, data: result });

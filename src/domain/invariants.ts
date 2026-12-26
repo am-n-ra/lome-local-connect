@@ -56,17 +56,17 @@ export function discountAmountMinor(basePriceMinor: number, kind: DiscountKind, 
   if (!Number.isInteger(basePriceMinor) || basePriceMinor <= 0) throw new Error('INVALID_BASE_PRICE');
   if (!Number.isInteger(valueMinor) || valueMinor <= 0) throw new Error('INVALID_DISCOUNT');
   if (kind === 'percentage') {
-    if (valueMinor > 90) throw new Error('DISCOUNT_TOO_LARGE');
+    if (valueMinor > 100) throw new Error('DISCOUNT_TOO_LARGE');
     return Math.floor((basePriceMinor * valueMinor) / 100);
   }
-  if (valueMinor >= basePriceMinor) throw new Error('DISCOUNT_TOO_LARGE');
+  if (valueMinor > basePriceMinor) throw new Error('DISCOUNT_TOO_LARGE');
   return valueMinor;
 }
 
 export function netPriceMinor(basePriceMinor: number, kind: DiscountKind, valueMinor: number): number {
   const amount = discountAmountMinor(basePriceMinor, kind, valueMinor);
   const net = basePriceMinor - amount;
-  if (net <= 0) throw new Error('INVALID_NET_PRICE');
+  if (net < 0) throw new Error('INVALID_NET_PRICE');
   return net;
 }
 

@@ -10,8 +10,10 @@ import { relativeAge, transactionStateLabel } from './transaction-time';
 import { formatMoney, formatUsdSticker, resolveUserCurrency } from '../domain/currency';
 import { annualSellerProPriceLabel } from '../domain/plan-labels';
 import { SELLER_BONUS_USD_MINOR } from '../domain/pricing';
+import { CONFIRMED_SALES_THRESHOLD, INDIVIDUAL_CONFIRMED_SALES_THRESHOLD } from '../domain/invariants';
 import { OMNI_DISCOUNT_MODEL, QR_ROLE_DEFINITIONS } from '../domain/omni-core-rules';
 import { evaluateShopGeofence, type GeofenceEvaluation } from '../domain/geofence';
+import { priceDisplay } from './price-display';
 
 const SELLER_AVAILABILITY_LABELS: Record<string, string> = { en_stock: 'En stock', verifie: 'Vérifié', a_valider: 'À valider', bientot: 'Bientôt' };
 const availabilityLabel = (state: string): string => SELLER_AVAILABILITY_LABELS[state] ?? state;
@@ -21,6 +23,8 @@ type SellerV13Props = {
   onProducts?: () => void;
   onCompany?: () => void;
   onReply?: () => void;
+  onFreshness?: () => void;
+  onVerification?: () => void;
   onRefresh?: () => void;
   onScan?: () => void;
   onMap?: () => void;
@@ -38,6 +42,8 @@ type SellerV13Props = {
   queue?: SellerAvailabilityRequest[];
   publicFacilities?: PublicFacility[];
   ownedIds?: string[];
+  selectedFacilityId?: string | null;
+  onSelectFacility?: (facilityId: string) => void;
   /** BRANCHES-NOTIF-1 — signalé APRÈS une action vendeur qui va utiliser les
    *  notifications (offre publiée → attend une demande acheteur). Jamais avant. */
   onEngagement?: (action: 'seller-offer') => void;
@@ -47,9 +53,17 @@ type SellerV13Props = {
 // canonique. Une seule verite, du catalogue jusqu'au libelle.
 const BONUS_LABEL = formatUsdSticker(SELLER_BONUS_USD_MINOR);
 
-export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, onScan, onMap, onClaim, onClaimExisting, onOpenTransaction, startInCreate = false, onConsumeCreateIntent, catalogue: propsCatalogue, queue: propsQueue = [], publicFacilities = [], ownedIds = [], onEngagement }: SellerV13Props) {
+export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness, onVerification, onRefresh, onScan, onMap, onClaim, onClaimExisting, onOpenTransaction, startInCreate = false, onConsumeCreateIntent, catalogue: propsCatalogue, queue: propsQueue = [], publicFacilities = [], ownedIds = [], selectedFacilityId: propsSelectedFacilityId, onSelectFacility, onEngagement }: SellerV13Props) {
   const [error, setError] = useState('');
   const [sellerTab, setSellerTab] = useState<'today' | 'catalogue' | 'trust' | 'growth'>('today');
+  const [localSelectedFacilityId, setLocalSelectedFacilityId] = useState<string | null>(propsSelectedFacilityId ?? null);
+  useEffect(() => {
+    if (propsSelectedFacilityId !== undefined) setLocalSelectedFacilityId(propsSelectedFacilityId);
+  }, [propsSelectedFacilityId]);
+  const selectFacility = useCallback((id: string) => {
+    setLocalSelectedFacilityId(id);
+    onSelectFacility?.(id);
+  }, [onSelectFacility]);
   const [showCreateForm, setShowCreateForm] = useState(startInCreate);
   const [busy, setBusy] = useState(false);
   const [catalogue, setCatalogue] = useState<SellerCatalogueResult | null>(null);
@@ -80,6 +94,7 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
   const [offerBusy, setOfferBusy] = useState(false);
   const [offerError, setOfferError] = useState('');
   const [offerName, setOfferName] = useState('');
+  const [offerDescription, setOfferDescription] = useState('');
   const [offerUnit, setOfferUnit] = useState('unit');
   const [offerPrice, setOfferPrice] = useState('');
   const [offerDiscount, setOfferDiscount] = useState('10');
@@ -220,56 +235,68 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
   }, [loadSlots]);
 
   const lang = sellerRouteLabels();
+  const effectiveCatalogue = propsCatalogue ?? catalogue;
+  const sellerFacilities = effectiveCatalogue?.facilities ?? [];
+  const effectiveQueue = queue.length > 0 ? queue : propsQueue;
   const ws = buildSellerWorkspace({
-    facilities: propsCatalogue?.facilities ?? catalogue?.facilities ?? [],
-    products: propsCatalogue?.products ?? catalogue?.products ?? [],
+    facilities: sellerFacilities,
+    products: effectiveCatalogue?.products ?? [],
     ownedIds,
     publicFacilities,
-    selFacilityId: null,
-    // NOTIF-REPLY — « Demandes » compte des demandes en attente, pas des produits.
-    pendingRequests: queue.filter((r) => r.responseStatus === null).length,
+    selFacilityId: localSelectedFacilityId,
+    // NOTIF-REPLY — « Demandes » compte uniquement les demandes EN ATTENTE.
+    pendingRequests: effectiveQueue.filter((r) => r.responseStatus === null).length,
   });
 
-  // S-01 — « tout est offre » : publier, c'est déclarer les caractéristiques de l'offre.
+  // S-01 — « tout est offre » : créer un brouillon, vérifier l'aperçu, puis publier.
   const submitOffer = useCallback(async () => {
     setOfferError('');
     const facilityId = ws.selFacilityId;
-    if (!facilityId) { setOfferError('Sélectionnez une facilité.'); return; }
+    if (!facilityId) { setOfferError('Sélectionnez un lieu ou une branche.'); return; }
     const price = Math.round(Number(offerPrice) * 100);
     const discount = Math.round(Number(offerDiscount));
     const qty = Math.round(Number(offerQty));
+    const desc = offerDescription.trim();
     if (offerUnique && qty !== 0 && qty !== 1) { setOfferError('Une pièce unique est présente (1) ou retirée (0).'); return; }
     if (!offerName.trim()) { setOfferError("Le nom de l'offre est requis."); return; }
-    if (!Number.isInteger(price) || price <= 0) { setOfferError('Prix invalide.'); return; }
-    if (!Number.isInteger(discount) || discount < 1 || discount > 90) { setOfferError("L'avantage Omni doit être entre 1 et 90 %."); return; }
+    if (!Number.isInteger(price) || price <= 0) { setOfferError('Prix de référence invalide (supérieur à 0).'); return; }
+    if (!Number.isInteger(discount) || discount < 1 || discount > 100) { setOfferError("La remise Omni doit être entre 1 et 100 % (100 % = Don gratuit)."); return; }
     if (!Number.isInteger(qty) || qty < 0) { setOfferError('Quantité invalide.'); return; }
+    if (offerCondition === 'occasion' && desc.length < 10) { setOfferError("Précisez l'état de cet article d'occasion (10 caractères minimum)."); return; }
+    if (offerPosition === 'immaterielle' && offerHandover === 'retrait') { setOfferError("Une offre immatérielle ne peut pas être retirée sur place. Choisissez « Immatériel » ou « Livraison »."); return; }
     const token = await getAuthToken();
-    if (!token) { setOfferError('Connectez-vous pour publier une offre.'); return; }
+    if (!token) { setOfferError('Connectez-vous pour créer une offre.'); return; }
     setOfferBusy(true);
     try {
       const result = await createSellerProductDraft({
-        token, facilityId, name: offerName.trim(), description: null, unit: offerUnit.trim() || 'unit',
+        token, facilityId, name: offerName.trim(), description: desc || null, unit: offerUnit.trim() || 'unit',
         prixOriginal: price, currency: 'XOF', pourcentageReduction: discount, stockLoueOmni: qty,
         idempotencyKey: crypto.randomUUID(),
         positionKind: offerPosition, uniquenessKind: offerUniqueness, handoverKind: offerHandover, priceKind: offerPriceKind, conditionKind: offerCondition,
       });
       if (result.ok && result.data) {
-        setToast('Offre créée en brouillon. Publiez-la depuis le catalogue.');
+        setToast('Brouillon créé. Ajoutez une photo, vérifiez l’aperçu puis publiez depuis le catalogue.');
         // BRANCHES-NOTIF-1 — le vendeur est en mode vente : il veut être joignable
         // pour la demande qui suivra sa publication.
         onEngagement?.('seller-offer');
         setShowOfferForm(false);
         setOfferName('');
+        setOfferDescription('');
         setOfferPrice('');
+        setOfferDiscount('10');
+        setOfferQty('1');
         if (onRefresh) onRefresh(); else void load();
       } else {
         setOfferError(result.error?.message ?? 'Offre non enregistrée.');
       }
     } catch { setOfferError('Offre non enregistrée.'); }
     finally { setOfferBusy(false); }
-  }, [ws.selFacilityId, offerName, offerUnit, offerPrice, offerDiscount, offerQty, offerPosition, offerUniqueness, offerHandover, offerPriceKind, offerCondition, onRefresh, load, onEngagement]);
+  }, [ws.selFacilityId, offerName, offerDescription, offerUnit, offerPrice, offerDiscount, offerQty, offerUnique, offerPosition, offerUniqueness, offerHandover, offerPriceKind, offerCondition, onRefresh, load, onEngagement]);
 
-  const activeFacility = (propsCatalogue ?? catalogue)?.facilities?.find((f) => f.id === ws.selFacilityId) ?? null;
+  const activeFacility = sellerFacilities.find((f) => f.id === ws.selFacilityId) ?? null;
+  const trustRequiredCount = activeFacility?.entityKind === 'individu'
+    ? INDIVIDUAL_CONFIRMED_SALES_THRESHOLD
+    : CONFIRMED_SALES_THRESHOLD;
   // Retour visuel immédiat du ON/OFF : la pastille bascule AU TAP, le backend rattrape.
   // `null` = pas de geste en cours → l'état vient de la donnée réelle.
   const [opStateOverride, setOpStateOverride] = useState<FacilityOperationalState | null>(null);
@@ -284,7 +311,12 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
     try {
       const result = await setSellerFacilityOperationalState({ token, facilityId: ws.selFacilityId, state: next });
       if (result.ok && result.data) {
-        setToast(next === 'ouvert' ? 'Votre commerce est ouvert.' : 'Votre commerce est fermé : indisponible dans la recherche.');
+        const msg = next === 'ouvert'
+          ? 'Votre activité est ouverte.'
+          : next === 'temporairement_indisponible'
+            ? 'Pause enregistrée : votre lieu est temporairement indisponible.'
+            : 'Votre activité est fermée : masquée dans la recherche.';
+        setToast(msg);
         if (onRefresh) onRefresh(); else void load();
       } else {
         setOpStateOverride(previous);
@@ -602,16 +634,33 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
   useEffect(() => { if (hasFacility) void loadSellerTransactions(); }, [hasFacility, loadSellerTransactions]);
 
   const renderStrip = () => (
-    <div className="seller-kpi-grid">
-      <button type="button" onClick={onReply} className="seller-kpi">
-        <small>{lang.requests}</small>
-        <strong>{ws.pendingCount || queue.length}</strong>
-      </button>
-      <div className="seller-kpi accent">
-        <small>{lang.facility}</small>
-        <strong>{onMapCount ? `${onMapCount} sur la carte` : ws.selFacilityCatalogue?.name ?? 'N/D'}</strong>
+    <>
+      {sellerFacilities.length > 1 && (
+        <div className="chips mt-8" role="group" aria-label="Sélectionner une branche ou un lieu">
+          {sellerFacilities.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              className={`chip${f.id === ws.selFacilityId ? ' active' : ''}`}
+              aria-pressed={f.id === ws.selFacilityId}
+              onClick={() => selectFacility(f.id)}
+            >
+              <span className="dot" />{f.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="seller-kpi-grid">
+        <button type="button" onClick={onReply} className="seller-kpi">
+          <small>{lang.requests}</small>
+          <strong>{ws.pendingCount}</strong>
+        </button>
+        <div className="seller-kpi accent">
+          <small>{lang.facility}</small>
+          <strong>{activeFacility?.name ?? (onMapCount ? `${onMapCount} sur la carte` : 'N/D')}</strong>
+        </div>
       </div>
-    </div>
+    </>
   );
 
   // BRANCHES-IDENTITY/SLOT : un seul formulaire partagé entre l'entrée vendeur et l'ajout de lieu.
@@ -804,6 +853,19 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
               <button className="btn" type="button" onClick={onProducts}>{lang.catalogue}</button>
               <button className="btn ghost" type="button" onClick={onScan}><ScanLine size={14} /> {lang.scanner}</button>
             </div>
+            {(onFreshness || onVerification || onCompany) && (
+              <div className="chips mt-8">
+                {onFreshness && (
+                  <button type="button" className="chip" onClick={onFreshness}><span className="dot" />Fraîcheur dispo</button>
+                )}
+                {onVerification && (
+                  <button type="button" className="chip" onClick={onVerification}><span className="dot" />Vérification</button>
+                )}
+                {onCompany && (
+                  <button type="button" className="chip" onClick={onCompany}><span className="dot" />Fiche &amp; visuel promo</button>
+                )}
+              </div>
+            )}
             {((propsCatalogue ?? catalogue)?.products?.length ?? 0) > 0 && (
               <p className={`tiny mt-6 ${(propsCatalogue ?? catalogue)?.catalogReady ? 'seller-accent-text' : 'seller-warn-text'}`}>
                 {(propsCatalogue ?? catalogue)?.catalogReady ? 'Catalogue prêt · offres visibles en ligne' : 'Catalogue incomplet pour la vente'}
@@ -954,21 +1016,30 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
               <div className="btnrow mt-8">
                 <button className="btn ghost sm" type="button" onClick={onProducts}>{lang.catalogue}</button>
               </div>
-              {showOfferForm && (
+              {showOfferForm && (() => {
+                const rawPriceMinor = Math.round(Number(offerPrice) * 100);
+                const rawPct = Math.round(Number(offerDiscount));
+                const validPreview = Number.isInteger(rawPriceMinor) && rawPriceMinor > 0 && Number.isInteger(rawPct) && rawPct >= 1 && rawPct <= 100;
+                const previewNetMinor = validPreview ? rawPriceMinor - Math.floor((rawPriceMinor * rawPct) / 100) : 0;
+                const previewDisplay = validPreview
+                  ? priceDisplay({ prixOriginal: rawPriceMinor, prixReduit: previewNetMinor, currency: activeFacility?.currency ?? 'XOF' })
+                  : null;
+                const isFreeOffer = rawPct === 100;
+                return (
                 <div className="form-stack mt-9">
                   {offerError && <p className="sheet-alert" role="alert">{offerError}</p>}
                   <div className="form-field">
                     <label className="tiny muted">Nom de l'offre</label>
-                    <input className="input input-full" type="text" value={offerName} onChange={(e) => setOfferName(e.target.value)} maxLength={180} placeholder="Ex: Coffret épices de Noël 500 g" />
+                    <input className="input input-full" type="text" value={offerName} onChange={(e) => setOfferName(e.target.value)} maxLength={180} placeholder="Ex: Coffret épices, cours en ligne, vélo d'occasion" />
                   </div>
                   <div className="seller-form-grid-3">
                     <div className="form-field">
-                      <label className="tiny muted">Prix (F)</label>
+                      <label className="tiny muted">Prix de réf. (F)</label>
                       <input className="input input-full tabular" type="number" inputMode="numeric" value={offerPrice} onChange={(e) => setOfferPrice(e.target.value)} placeholder="1000" />
                     </div>
                     <div className="form-field">
-                      <label className="tiny muted">Avantage Omni (%)</label>
-                      <input className="input input-full tabular" type="number" inputMode="numeric" min={1} max={90} value={offerDiscount} onChange={(e) => setOfferDiscount(e.target.value)} />
+                      <label className="tiny muted">Avantage (%)</label>
+                      <input className="input input-full tabular" type="number" inputMode="numeric" min={1} max={100} value={offerDiscount} onChange={(e) => setOfferDiscount(e.target.value)} />
                     </div>
                     <div className="form-field">
                       <label className="tiny muted">{offerUnique ? 'Présence' : 'Quantité'}</label>
@@ -983,15 +1054,40 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
                       )}
                     </div>
                   </div>
+                  <div className="inline-row-between">
+                    <button
+                      type="button"
+                      className={`chip${isFreeOffer ? ' active' : ''}`}
+                      aria-pressed={isFreeOffer}
+                      onClick={() => setOfferDiscount(isFreeOffer ? '10' : '100')}
+                    >
+                      <span className="dot" />Don / Gratuit (100 %)
+                    </button>
+                    {previewDisplay && (
+                      <span className="tiny tabular">
+                        <strong>{previewDisplay.price}</strong>
+                        {previewDisplay.original && <span className="muted"> ({previewDisplay.original} · {previewDisplay.promo})</span>}
+                      </span>
+                    )}
+                  </div>
                   <div className="form-field">
                     <label className="tiny muted">Unité</label>
-                    <input className="input input-full" type="text" value={offerUnit} onChange={(e) => setOfferUnit(e.target.value)} maxLength={40} placeholder="unit · sac · kg · heure" />
+                    <input className="input input-full" type="text" value={offerUnit} onChange={(e) => setOfferUnit(e.target.value)} maxLength={40} placeholder="unit · sac · kg · heure · séance" />
                   </div>
                   <div className="form-field">
                     <label className="tiny muted">Position</label>
                     <div className="seg-buttons-tight">
                       {(['fixe', 'mobile', 'immaterielle'] as OfferPositionKind[]).map((k) => (
-                        <button key={k} type="button" className={offerPosition === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferPosition(k)}>{k === 'fixe' ? 'Fixe' : k === 'mobile' ? 'Mobile' : 'Immatérielle'}</button>
+                        <button
+                          key={k}
+                          type="button"
+                          className={offerPosition === k ? 'btn sm' : 'btn ghost sm'}
+                          onClick={() => {
+                            setOfferPosition(k);
+                            if (k === 'immaterielle' && offerHandover === 'retrait') setOfferHandover('immateriel');
+                            else if (k !== 'immaterielle' && offerHandover === 'immateriel') setOfferHandover('retrait');
+                          }}
+                        >{k === 'fixe' ? 'Fixe' : k === 'mobile' ? 'Mobile' : 'Immatérielle'}</button>
                       ))}
                     </div>
                   </div>
@@ -999,7 +1095,15 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
                     <label className="tiny muted">Unicité</label>
                     <div className="seg-buttons-tight">
                       {(['renouvelable', 'piece_unique'] as OfferUniquenessKind[]).map((k) => (
-                        <button key={k} type="button" className={offerUniqueness === k ? 'btn sm' : 'btn ghost sm'} onClick={() => setOfferUniqueness(k)}>{k === 'renouvelable' ? 'Renouvelable' : 'Pièce unique'}</button>
+                        <button
+                          key={k}
+                          type="button"
+                          className={offerUniqueness === k ? 'btn sm' : 'btn ghost sm'}
+                          onClick={() => {
+                            setOfferUniqueness(k);
+                            if (k === 'piece_unique' && offerQty !== '0' && offerQty !== '1') setOfferQty('1');
+                          }}
+                        >{k === 'renouvelable' ? 'Renouvelable' : 'Pièce unique'}</button>
                       ))}
                     </div>
                     {offerUnique && <span className="tiny muted mt-4">Une pièce unique est une présence : elle se vend une fois, puis disparaît de la recherche.</span>}
@@ -1030,13 +1134,27 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
                       </div>
                     </div>
                   </div>
+                  <div className="form-field">
+                    <label className="tiny muted">
+                      Description{offerCondition === 'occasion' ? ' (requise pour une occasion, 10 caractères min.)' : ' (optionnelle)'}
+                    </label>
+                    <textarea
+                      className="input input-full"
+                      rows={2}
+                      maxLength={600}
+                      value={offerDescription}
+                      onChange={(e) => setOfferDescription(e.target.value)}
+                      placeholder={offerCondition === 'occasion' ? 'Décrivez l’état réel, l’usure éventuelle et ce qui est inclus.' : 'Détails utiles pour l’acheteur (optionnel).'}
+                    />
+                  </div>
                   <div className="btnrow mt-11">
-                    <button className="btn" type="button" disabled={offerBusy} onClick={() => void submitOffer()}>{offerBusy ? 'Publication…' : 'Publier mon offre'}</button>
+                    <button className="btn" type="button" disabled={offerBusy} onClick={() => void submitOffer()}>{offerBusy ? 'Enregistrement…' : 'Créer le brouillon'}</button>
                     <button className="btn ghost" type="button" disabled={offerBusy} onClick={() => setShowOfferForm(false)}>Annuler</button>
                   </div>
-                  <p className="tiny muted mt-6">L'offre est créée en brouillon : publiez-la depuis le catalogue. Le badge de confiance reste propre à l'entité, jamais à l'offre.</p>
+                  <p className="tiny muted mt-6">Créée en brouillon : ajoutez une photo, vérifiez l’aperçu acheteur puis publiez ou dépubliez librement depuis le catalogue.</p>
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
 
@@ -1095,15 +1213,20 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onRefresh, 
                   {bonusStatus?.status === 'granted' ? (
                     <span className="tiny seller-accent-text">✓ {BONUS_LABEL} crédités dans le portefeuille. Merci pour votre confiance.</span>
                   ) : bonusStatus?.status === 'eligible' ? (
-                    <span className="tiny seller-accent-text">3/3 acheteurs distincts : le bonus {BONUS_LABEL} est débloqué.</span>
+                    <span className="tiny seller-accent-text">{trustRequiredCount}/{trustRequiredCount} {trustRequiredCount === 1 ? 'vente confirmée' : 'acheteurs distincts'} : le bonus {BONUS_LABEL} est débloqué.</span>
                   ) : (
-                    <span className="tiny muted tabular">{bonusStatus?.distinctBuyerCount ?? 0}/3 acheteurs distincts · {BONUS_LABEL} verrouillé (ventes QR)</span>
+                    <span className="tiny muted tabular">{bonusStatus?.distinctBuyerCount ?? 0}/{trustRequiredCount} {trustRequiredCount === 1 ? 'vente confirmée (particulier)' : 'acheteurs distincts'} · {BONUS_LABEL} verrouillé (ventes QR)</span>
                   )}
                 </div>
                 {bonusStatus?.status === 'eligible' && (
                   <button className="btn sm btn-auto" type="button" disabled={bonusBusy} onClick={() => void claimBonus()}>{bonusBusy ? '…' : 'Débloquer'}</button>
                 )}
               </div>
+              {onVerification && (
+                <div className="btnrow mt-7">
+                  <button className="btn ghost sm" type="button" onClick={onVerification}>Voir ma vérification</button>
+                </div>
+              )}
             </div>
           )}
           {ws.selFacilityCatalogue?.name && (

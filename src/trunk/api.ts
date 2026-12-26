@@ -566,13 +566,78 @@ export async function createSellerProductDraft(input: { token: string; facilityI
   return parse(response);
 }
 
-export async function updateSellerProductDraft(input: { token: string; productId: string; name: string; description?: string | null; unit?: string; prixOriginal: number; currency: string; pourcentageReduction: number; stockLoueOmni: number }): Promise<ApiResult<{ productId: string; publicationState: 'draft'; prixReduit: number }>> {
-  const response = await fetchWithRecovery(`/api/v2/seller/catalogue/${input.productId}`, { method: 'PATCH', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` }, body: JSON.stringify({ name: input.name, description: input.description ?? null, unit: input.unit ?? 'unit', prixOriginal: input.prixOriginal, currency: input.currency, pourcentageReduction: input.pourcentageReduction, stockLoueOmni: input.stockLoueOmni }) });
+export async function updateSellerProductDraft(input: {
+  token: string;
+  productId: string;
+  name: string;
+  description?: string | null;
+  unit?: string;
+  prixOriginal: number;
+  currency: string;
+  pourcentageReduction: number;
+  stockLoueOmni: number;
+  positionKind?: OfferPositionKind | null;
+  uniquenessKind?: OfferUniquenessKind | null;
+  handoverKind?: OfferHandoverKind | null;
+  priceKind?: OfferPriceKind | null;
+  conditionKind?: OfferConditionKind | null;
+}): Promise<ApiResult<{ productId: string; publicationState: 'draft' | 'published'; prixReduit: number }>> {
+  const response = await fetchWithRecovery(`/api/v2/seller/catalogue/${input.productId}`, {
+    method: 'PATCH',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({
+      name: input.name,
+      description: input.description ?? null,
+      unit: input.unit ?? 'unit',
+      prixOriginal: input.prixOriginal,
+      currency: input.currency,
+      pourcentageReduction: input.pourcentageReduction,
+      stockLoueOmni: input.stockLoueOmni,
+      ...(input.positionKind !== undefined ? { positionKind: input.positionKind } : {}),
+      ...(input.uniquenessKind !== undefined ? { uniquenessKind: input.uniquenessKind } : {}),
+      ...(input.handoverKind !== undefined ? { handoverKind: input.handoverKind } : {}),
+      ...(input.priceKind !== undefined ? { priceKind: input.priceKind } : {}),
+      ...(input.conditionKind !== undefined ? { conditionKind: input.conditionKind } : {}),
+    }),
+  });
   return parse(response);
 }
 
-export async function transitionSellerProduct(input: { token: string; productId: string; to: 'published' | 'archived' }): Promise<ApiResult<{ productId: string; publicationState: 'published' | 'archived' }>> {
+export async function transitionSellerProduct(input: { token: string; productId: string; to: 'published' | 'draft' | 'archived' }): Promise<ApiResult<{ productId: string; publicationState: 'published' | 'draft' | 'archived' }>> {
   const response = await fetchWithRecovery(`/api/v2/seller/catalogue/${input.productId}`, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` }, body: JSON.stringify({ to: input.to }) });
+  return parse(response);
+}
+
+export async function updateSellerEntityProfile(input: {
+  token: string;
+  entityId: string;
+  displayName?: string;
+  archetype?: import('../domain/entity-media').EntityArchetype | null;
+  category?: string | null;
+  bio?: string | null;
+  logoUrl?: string | null;
+  coverUrl?: string | null;
+  media?: import('../domain/entity-media').EntityMediaItem[];
+  socialLinks?: import('../domain/entity-media').SocialLinks;
+  openingHours?: import('../domain/entity-media').OpeningHoursConfig | null;
+  parentEntityId?: string | null;
+}): Promise<ApiResult<import('./types').SellerEntityProfile>> {
+  const response = await fetchWithRecovery(`/api/v2/seller/entities/${encodeURIComponent(input.entityId)}`, {
+    method: 'PATCH',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${input.token}` },
+    body: JSON.stringify({
+      displayName: input.displayName,
+      archetype: input.archetype,
+      category: input.category,
+      bio: input.bio,
+      logoUrl: input.logoUrl,
+      coverUrl: input.coverUrl,
+      media: input.media,
+      socialLinks: input.socialLinks,
+      openingHours: input.openingHours,
+      parentEntityId: input.parentEntityId,
+    }),
+  });
   return parse(response);
 }
 

@@ -1037,11 +1037,35 @@ body{background:#ffffff;padding:0}
   .omni3d-iconbtn{width:44px}
 }
 
-/* V3.0 Édition Fêtes — Neige subtile, éditorial Noël, onglets espaces, dispo temps réel & QR explicite */
+/* V3.1 Fêtes de fin d'année : neige subtile, bonnet de Noël animé, carte d'offre festive & compagnon carte épuré */
 .festive-snow-layer{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden}
-.festive-flake{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,rgba(184,134,11,.28) 0%,rgba(20,61,48,.14) 55%,transparent 100%);animation:festiveFall linear infinite;will-change:transform}
-@keyframes festiveFall{0%{transform:translate3d(0,-10px,0);opacity:0}12%{opacity:.75}88%{opacity:.65}100%{transform:translate3d(18px,104vh,0);opacity:0}}
-@media (prefers-reduced-motion:reduce){.festive-snow-layer{display:none!important}}
+.festive-flake{position:absolute;top:-12px;border-radius:50%;background:radial-gradient(circle,rgba(20,61,48,.18) 0%,rgba(255,255,255,.82) 52%,transparent 100%);box-shadow:0 0 4px rgba(184,134,11,.14);animation:festiveFall linear infinite;will-change:transform,opacity}
+.festive-flake.gold{background:radial-gradient(circle,rgba(184,134,11,.36) 0%,rgba(245,197,66,.22) 58%,transparent 100%)}
+@keyframes festiveFall{0%{transform:translate3d(0,-12px,0);opacity:0}12%{opacity:.82}88%{opacity:.68}100%{transform:translate3d(20px,104vh,0);opacity:0}}
+
+.brand-hat-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.brand-hat-on-logo{position:absolute;top:-10px;left:-6px;transform-origin:42% 80%;animation:hatSway 4.8s ease-in-out infinite;filter:drop-shadow(0 2px 3px rgba(17,22,20,.14));pointer-events:none}
+@keyframes hatSway{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(-9deg)}}
+
+.sheet.festive-sheet{overflow-x:hidden;background:linear-gradient(180deg,#fdfbf8 0%,#ffffff 120px,#ffffff 100%)}
+.sheet.festive-sheet::after{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,rgba(185,28,28,.45) 0%,rgba(212,162,42,.55) 50%,rgba(20,61,48,.48) 100%);border-radius:24px 24px 0 0;pointer-events:none;z-index:2}
+.sheet-snow-layer{position:absolute;top:0;left:0;right:0;height:140px;pointer-events:none;overflow:hidden;z-index:1;border-radius:24px 24px 0 0}
+.sheet-flake{position:absolute;top:-8px;border-radius:50%;background:radial-gradient(circle,rgba(184,134,11,.32) 0%,rgba(20,61,48,.16) 60%,transparent 100%);animation:sheetSnowDrift linear infinite;will-change:transform,opacity}
+@keyframes sheetSnowDrift{0%{transform:translate3d(0,-6px,0);opacity:0}18%{opacity:.78}82%{opacity:.42}100%{transform:translate3d(14px,138px,0);opacity:0}}
+
+.sheet.festive-sheet > *:not(.sheet-snow-layer){position:relative;z-index:2}
+
+.holiday-offer-card{display:grid;gap:6px;padding:13px 15px;border-radius:16px;background:linear-gradient(135deg,var(--pine) 0%,var(--pine-deep) 100%);border:1px solid rgba(212,162,42,.38);color:#ffffff;box-shadow:var(--sh-sm)}
+.holiday-offer-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.holiday-offer-kicker{font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#f5c542}
+.holiday-offer-value{font-family:var(--font-display);font-size:20px;font-weight:700;color:#f5c542;line-height:1}
+.holiday-offer-copy{font-size:12px;line-height:1.45;color:rgba(255,255,255,.88)}
+
+@media (prefers-reduced-motion:reduce){
+  .festive-snow-layer,.sheet-snow-layer{display:none!important}
+  .brand-hat-on-logo{animation:none!important;transform:rotate(-14deg)}
+  .festive-pin-float{animation:none!important}
+}
 
 .holiday-pill-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--holiday-soft);border:1px solid rgba(185,28,28,.22);color:var(--holiday);font-size:10px;font-weight:800;letter-spacing:.03em;white-space:nowrap}
 .gold-pill-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--gold-soft);border:1px solid rgba(184,134,11,.28);color:#8a6204;font-size:10px;font-weight:800;letter-spacing:.03em;white-space:nowrap}
@@ -1051,6 +1075,7 @@ body{background:#ffffff;padding:0}
 .editorial-banner.pine p,.editorial-banner.pine small{color:rgba(255,255,255,.82)}
 .editorial-banner-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .editorial-banner-title{font-family:var(--font-display);font-size:15px;font-weight:700;line-height:1.25}
+.editorial-banner-note{font-size:11px;font-weight:700;color:var(--holiday)}
 
 .workspace-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border-radius:14px;background:var(--panel);border:1px solid var(--line);margin-top:10px}
 .workspace-tabs.tabs-3{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -1108,30 +1133,30 @@ body{background:#ffffff;padding:0}
 @keyframes skShimmer{100%{transform:translateX(100%)}}
 @media (prefers-reduced-motion: reduce){.sk-shimmer::after{animation:none;display:none}}
 
-/* Floating Festive 3D Card (surfaces Christmas 3D, Lomé globe & Dual QR right on the map) */
-.festive-home-card{position:absolute;z-index:12;left:80px;bottom:44px;width:274px;padding:12px;border-radius:18px;background:rgba(255,255,255,.96);border:1px solid var(--line);box-shadow:var(--sh-lg);backdrop-filter:blur(12px);display:grid;gap:8px}
+/* Compagnon festif discret posé sur la carte (intègre la scène Three.js 3D directement dans l'app) */
+.festive-home-card{position:absolute;z-index:12;left:80px;bottom:44px;width:252px;padding:12px;border-radius:18px;background:rgba(255,255,255,.96);border:1px solid var(--line);box-shadow:var(--sh-lg);display:grid;gap:8px;overflow:hidden}
 .festive-home-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.festive-home-title{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:800;color:var(--pine)}
 .festive-home-min{width:28px;height:28px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink-soft);display:grid;place-items:center;cursor:pointer;transition:color .15s var(--ease),border-color .15s var(--ease)}
 .festive-home-min:hover{color:var(--ink);border-color:var(--ink)}
-.festive-home-stage{width:100%;height:180px;border-radius:13px;overflow:hidden;border:1px solid var(--line);background:var(--bg);position:relative}
+.festive-home-stage{width:100%;height:152px;border-radius:13px;overflow:hidden;border:1px solid var(--line);background:#ffffff;position:relative}
 .festive-home-loading{width:100%;height:100%;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--ink-soft);background:var(--panel)}
-.festive-home-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-.festive-home-tab{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:30px;padding:0 6px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink-soft);font-size:10.5px;font-weight:800;white-space:nowrap;transition:background .15s var(--ease),color .15s var(--ease),border-color .15s var(--ease)}
-.festive-home-tab.on{background:var(--ink);border-color:var(--ink);color:#fff}
-.festive-home-copy{font-size:11.5px;line-height:1.38;color:var(--ink-soft)}
-.festive-home-cta{min-height:34px;font-size:11.5px;background:var(--holiday);color:#fff}
+.festive-home-copy{font-size:11.5px;line-height:1.4;color:var(--ink-soft)}
+.festive-home-cta{min-height:36px;font-size:11.5px;background:var(--holiday);color:#fff}
 .festive-home-cta:hover{background:#991b1b}
 
-.festive-pill-fab{position:absolute;z-index:12;left:80px;bottom:44px;display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-radius:999px;background:var(--holiday);color:#fff;font-size:11.5px;font-weight:800;box-shadow:var(--sh-md);transition:transform .15s var(--ease),background .15s var(--ease)}
-.festive-pill-fab:hover{background:#991b1b;transform:translateY(-1px)}
+.festive-pill-fab{position:absolute;z-index:12;left:80px;bottom:44px;display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 14px 0 10px;border-radius:999px;background:var(--pine);color:#fff;font-size:12px;font-weight:800;box-shadow:var(--sh-md);border:1px solid rgba(212,162,42,.38);transition:transform .16s var(--ease),background .16s var(--ease)}
+.festive-pill-fab:hover{background:var(--pine-deep);transform:translateY(-1px)}
+.festive-pin-float{animation:pinFloat 3.4s ease-in-out infinite}
+@keyframes pinFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
 
-.welcome-3d-stage{width:100%;height:190px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--bg);position:relative}
+.welcome-3d-stage{width:100%;height:190px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#ffffff;position:relative}
 .qr-dual-explainer{display:grid;gap:4px}
-.qr-3d-stage{width:100%;height:200px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--bg);position:relative}
+.qr-3d-stage{width:100%;height:200px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#ffffff;position:relative}
 
 @media (max-width:1039px){
-  .festive-pill-fab{left:auto;right:12px;bottom:calc(var(--safe-bottom,14px) + 74px);min-height:40px}
-  .festive-home-card{left:12px;right:12px;width:auto;bottom:calc(var(--safe-bottom,14px) + 74px);max-width:320px;margin-left:auto}
+  .festive-pill-fab{left:auto;right:12px;bottom:calc(var(--safe-bottom,14px) + 74px);min-height:44px}
+  .festive-home-card{left:12px;right:12px;width:auto;bottom:calc(var(--safe-bottom,14px) + 74px);max-width:310px;margin-left:auto}
 }
 
 /* Desktop: when menu-family sheets sit on the left (no offers/entity open), shift map cleanly right so nothing overlaps */
@@ -1153,3 +1178,39 @@ body{background:#ffffff;padding:0}
     left:410px;top:76px;right:0
   }
 }
+
+/* Seller Offer Preview & Entity Digital Identity Showcase */
+.offer-preview-shell{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:12px;display:grid;gap:8px}
+.offer-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.offer-preview-kicker{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.offer-preview-card{border:1px solid var(--line);border-radius:14px;background:#fff;overflow:hidden}
+.offer-preview-media{position:relative;aspect-ratio:16/10;background:var(--panel);display:grid;place-items:center;overflow:hidden}
+.offer-preview-media img{width:100%;height:100%;object-fit:cover;display:block}
+.offer-preview-placeholder{display:grid;place-items:center;gap:6px;color:var(--muted);font-size:12px;padding:16px;text-align:center}
+.offer-preview-promo{position:absolute;top:10px;left:10px}
+.offer-preview-body{padding:12px;display:grid;gap:6px}
+.offer-preview-title{font-size:16px;font-weight:800;margin:2px 0 0;color:var(--ink)}
+
+.entity-cover-img{width:100%;height:140px;object-fit:cover;border-radius:12px;display:block;border:1px solid var(--line)}
+.entity-logo-avatar{width:46px;height:46px;border-radius:12px;object-fit:cover;border:1px solid var(--line);background:#fff;flex-shrink:0}
+.entity-media-section{display:grid;gap:8px;margin-top:12px}
+.entity-media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.entity-media-card{margin:0;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;display:grid;gap:4px}
+.entity-media-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.entity-media-card figcaption{padding:0 8px 8px}
+.entity-embed-card{padding-bottom:6px}
+.entity-embed-frame{width:100%;aspect-ratio:16/9;border:0;display:block;background:#0f0f0f}
+.entity-embed-placeholder{width:100%;min-height:118px;border:0;background:var(--panel);color:var(--ink);display:grid;place-items:center;gap:4px;padding:14px 10px;text-align:center;cursor:pointer}
+.entity-embed-play{width:38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center}
+.entity-embed-link{display:inline-flex;align-items:center;gap:4px;padding:0 8px;color:var(--muted);text-decoration:none}
+.entity-embed-link:hover{color:var(--ink)}
+.entity-branches-box{display:grid;gap:6px;margin-top:10px;padding:12px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.entity-promo-box{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px}
+.entity-promo-preview{border-radius:12px;overflow:hidden;border:1px solid var(--line);max-width:260px;margin-inline:auto}
+.entity-promo-preview img{width:100%;height:auto;display:block}
+.hours-grid{display:grid;gap:6px}
+.hours-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)}
+.hours-row:last-child{border-bottom:0}
+.hours-times{display:inline-flex;align-items:center;gap:6px}
+.hours-times input[type="time"]{border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-size:12px;background:#fff;color:var(--ink)}
+.mb-6{margin-bottom:6px}

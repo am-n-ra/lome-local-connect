@@ -2736,6 +2736,24 @@ describe('publication honnête Root seam (E-03 / E-04, RH-01)', () => {
     expect(call.queries.join('')).toContain("or ((select publication_state from owned) = 'published'");
   });
 
+  it('allows unpublishing a published offer back to draft (reversible workflow)', async () => {
+    const call = stubSql([{ changed_id: 'product-1', changed_state: 'draft', block_reason: null }]);
+    const repository = createTrunkRepository(call.sql);
+    const result = await repository.transitionSellerProduct({ authUserId: 'auth-seller-1', productId: 'product-1', to: 'draft', correlationId: 'c' });
+    expect(result).toEqual({ productId: 'product-1', publicationState: 'draft' });
+    expect(call.queries.join('')).toContain("in ('draft', 'archived')");
+  });
+
+  it('accepts 100% free donation drafts and returns prixReduit = 0', async () => {
+    const call = stubSql([{ id: 'product-free', facility_id: '20000000-0000-0000-0000-000000000001', name: 'Don livres', publication_state: 'draft', price_minor: 50000, discount_kind: 'percentage', discount_value: 100 }]);
+    const repository = createTrunkRepository(call.sql);
+    const result = await repository.createSellerProductDraft({
+      authUserId: 'auth-1', facilityId: '20000000-0000-0000-0000-000000000001', name: 'Don livres', description: null, unit: 'lot', prixOriginal: 50000, currency: 'XOF', pourcentageReduction: 100, stockLoueOmni: 1, idempotencyKey: 'idem-free-donation-100',
+    });
+    expect(result.prixReduit).toBe(0);
+    expect(result.publicationState).toBe('draft');
+  });
+
   it('attaches offer media owner-bound and normalises the references', async () => {
     const call = stubSql([{ id: 'product-1', media: [{ url: 'https://blob.omni.test/a.jpg', kind: 'image' }] }]);
     const repository = createTrunkRepository(call.sql);

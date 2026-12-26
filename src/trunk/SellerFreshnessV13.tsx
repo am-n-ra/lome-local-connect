@@ -4,7 +4,7 @@ import { getAuthToken } from '../auth';
 import { getSellerCatalogue, setProductAvailability } from './api';
 import { computeOfferFreshness, freshnessLabel, worstFreshness } from './offer-freshness';
 import { INSTANT_MANUAL_REPLY_WINDOW_MIN } from '../domain/omni-core-rules';
-import type { SellerCatalogueProduct } from './types';
+import type { SellerCatalogueFacility, SellerCatalogueProduct } from './types';
 
 /**
  * MENU-01 « Fraîcheur de la dispo » — the SELLER half of SEARCH-02/D-03.
@@ -32,10 +32,12 @@ export function badgeFor(product: SellerCatalogueProduct, now: number): { label:
   return { label: 'Non confirmée', tone: 'warn' };
 }
 
-type Props = { onClose: () => void };
+type Props = { onClose: () => void; selectedFacilityId?: string | null };
 
-export function SellerFreshnessV13({ onClose }: Props) {
+export function SellerFreshnessV13({ onClose, selectedFacilityId: initialFacilityId = null }: Props) {
+  const [facilities, setFacilities] = useState<SellerCatalogueFacility[]>([]);
   const [products, setProducts] = useState<SellerCatalogueProduct[]>([]);
+  const [facilityFilter, setFacilityFilter] = useState<string | null>(initialFacilityId);
   const [windowHours, setWindowHours] = useState(DEFAULT_WINDOW_HOURS);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -46,7 +48,10 @@ export function SellerFreshnessV13({ onClose }: Props) {
     const token = await getAuthToken();
     if (!token) return;
     const result = await getSellerCatalogue({ token });
-    if (result.ok && result.data) setProducts(result.data.products);
+    if (result.ok && result.data) {
+      setFacilities(result.data.facilities);
+      setProducts(result.data.products);
+    }
   }, []);
 
   useEffect(() => { void load(); }, [load]);
@@ -73,7 +78,8 @@ export function SellerFreshnessV13({ onClose }: Props) {
     } finally { setBusyId(null); }
   }, [load, windowHours]);
 
-  const published = products.filter((p) => p.publicationState === 'published');
+  const scopedProducts = facilityFilter ? products.filter((p) => p.facilityId === facilityFilter) : products;
+  const published = scopedProducts.filter((p) => p.publicationState === 'published');
   const worst = published.length > 0
     ? worstFreshness(published.map((p) => ({ availabilityState: p.availabilityState, availabilityExpiresAt: p.availabilityExpiresAt })), now)
     : null;
@@ -99,6 +105,19 @@ export function SellerFreshnessV13({ onClose }: Props) {
 
       {notice && <p className="sheet-notice" role="status">{notice}</p>}
       {error && <p className="sheet-alert" role="alert">{error}</p>}
+
+      {facilities.length > 1 && (
+        <div className="chips mt-8" role="group" aria-label="Filtrer par branche">
+          <button type="button" className={`chip${facilityFilter === null ? ' active' : ''}`} aria-pressed={facilityFilter === null} onClick={() => setFacilityFilter(null)}>
+            <span className="dot" />Toutes
+          </button>
+          {facilities.map((f) => (
+            <button key={f.id} type="button" className={`chip${facilityFilter === f.id ? ' active' : ''}`} aria-pressed={facilityFilter === f.id} onClick={() => setFacilityFilter(f.id)}>
+              <span className="dot" />{f.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="avail-honest-box mt-8">
         <div>
