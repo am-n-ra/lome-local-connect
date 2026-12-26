@@ -215,6 +215,22 @@ function waitForMapMove(map: Map, timeout = 1500) {
 // attribute, which the padding sync (childList MutationObserver) never observes, so a
 // recenter effect must not trust a previously-applied padding. Desktop sheets are a left
 // rail (full height) — no bottom padding there. Mirrors `syncCameraPadding`.
+function measureDesktopRightPadding(stage: Element | null | undefined): number {
+  if (typeof window === 'undefined' || window.innerWidth < 1040) return 0;
+  let rightPad = 0;
+  const sheets = Array.from(stage?.querySelectorAll<HTMLElement>('.sheet[data-sheet]:not([data-sheet="search"])') ?? []);
+  for (const el of sheets) {
+    if (el.classList.contains('welcome-fullscreen')) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 40 || box.height < 40) continue;
+    const isRightDocked = box.right >= window.innerWidth - 20 && box.left > window.innerWidth * 0.45;
+    if (isRightDocked) {
+      rightPad = Math.max(rightPad, Math.round(Math.min(window.innerWidth * 0.48, window.innerWidth - box.left)));
+    }
+  }
+  return rightPad;
+}
+
 function measureSheetBottomPadding(stage: Element | null | undefined): number {
   if (typeof window === 'undefined' || window.innerWidth >= 1040) return 0;
   const sheet = stage?.querySelector<HTMLElement>('.sheet[data-sheet]:not([data-sheet="search"])') ?? stage?.querySelector<HTMLElement>('.sheet');
@@ -222,6 +238,15 @@ function measureSheetBottomPadding(stage: Element | null | undefined): number {
   const sheetHeight = Math.max(0, window.innerHeight - sheet.getBoundingClientRect().top);
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
   return bottomPaddingFor(sheetHeight, viewportHeight);
+}
+
+function measureViewportPadding(stage: Element | null | undefined): { top: number; right: number; bottom: number; left: number } {
+  return {
+    top: 0,
+    right: measureDesktopRightPadding(stage),
+    bottom: measureSheetBottomPadding(stage),
+    left: 0,
+  };
 }
 
 const PinA11yList = memo(function PinA11yList({
@@ -660,25 +685,17 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     };
     window.addEventListener('error', handleWindowError, true);
 
+    let lastPadSignature = '';
     const syncCameraPadding = () => {
-      // Coquille V13: les sheets sont rendus conditionnellement — le `.sheet` monté
-      // EST le sheet actif (ex. search permanent en desktop et le formulaire search
-      // en mobile). En mobile le sheet est ancré en bas:le padding de la carte doit
-      // refléter sa hauteur pour que les pins restent visibles au-dessus. En desktop,
-      // le journey sheet est un panneau latéral — la carte ne masque rien en bas,
-      // dont pas de padding vertical.
-      // A degenerate viewport (bottom padding > viewport height) makes MapLibre's globe
-      // transform build a singular matrix and the next _calcMatrices throws `null[0]`.
-      // bottomPaddingFor caps the squeeze so a real map band stays visible.
-      const bottomPadding = measureSheetBottomPadding(container.current?.closest('.omni-v13-stage'));
-      // Dedupe: re-issuing setPadding on every styledata/mutation churns the transform
-      // mid-flight. Only a real change is worth a transform update.
-      if (bottomPadding === lastPaddingRef.current) return;
-      lastPaddingRef.current = bottomPadding;
-      setPadBottom(bottomPadding);
+      const padding = measureViewportPadding(container.current?.closest('.omni-v13-stage'));
+      const sig = `${padding.top}:${padding.right}:${padding.bottom}:${padding.left}`;
+      if (sig === lastPadSignature) return;
+      lastPadSignature = sig;
+      lastPaddingRef.current = padding.bottom;
+      setPadBottom(padding.bottom);
       try {
-        map.setPadding({ top: 0, right: 0, bottom: bottomPadding, left: 0 });
-      } catch { /* transform not ready yet — the next settled event re-applies it */ }
+        map.setPadding(padding);
+      } catch { /* transform not ready yet */ }
     };
     syncCameraPadding();
 
@@ -1488,11 +1505,13 @@ export function TrunkMap({ facilities, selectedId, onSelect, onBoundsChange, onT
     rotating.current = false;
     // Grid-scroll follow: keep the followed pin in the band above the sheet. Re-measure the
     // sheet here too — the padding sync may not have run since the results sheet appeared.
-    const bottom = measureSheetBottomPadding(container.current?.closest('.omni-v13-stage'));
+    const stage = container.current?.closest('.omni-v13-stage');
+    const bottom = measureSheetBottomPadding(stage);
+    const right = measureDesktopRightPadding(stage);
     setPadBottom(bottom);
-    try { map.setPadding({ top: 0, right: 0, bottom, left: 0 }); } catch { /* transform not ready */ }
-    const followZoom = Math.max(map.getZoom(),11.5);
-    safeEaseTo(map, { center: [followTarget.longitude, followTarget.latitude], zoom: followZoom, duration:500, essential: true });
+    try { map.setPadding({ top: 0, right, bottom, left: 0 }); } catch { /* transform not ready */ }
+    const followZoom = Math.max(map.getZoom(), 11.5);
+    safeEaseTo(map, { center: [followTarget.longitude, followTarget.latitude], zoom: followZoom, duration: 500, essential: true });
   }, [followTarget]);
 
   // Real road geometry from the server proxy. Independent of the trace effect

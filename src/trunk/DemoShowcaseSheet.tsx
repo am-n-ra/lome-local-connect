@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Clock3, Download, Globe, ShieldCheck, X } from 'lucide-react';
 import { OmniLogo } from './OmniLogo';
-import { AVAILABILITY_SILENCE_WARNING_MIN, DUAL_INDEX_DEFINITION } from '../domain/omni-core-rules';
 import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
 import { trapDrawerFocus } from './ui-helpers';
 
@@ -17,19 +16,19 @@ const VIDEO_TRACKS: Record<DemoTrackId, {
 }> = {
   teaser: {
     id: 'teaser',
-    tabFr: 'Aperçu 15 s',
-    tabEn: '15s Teaser',
+    tabFr: 'Mini-film 15 s',
+    tabEn: '15s Mini-film',
     src: '/demo/omni-teaser-15s.mp4',
     poster: '/demo/omni-teaser-poster.jpg',
-    downloadName: 'omni-apercu-15s.mp4',
+    downloadName: 'omni-mini-film-15s.mp4',
   },
   full: {
     id: 'full',
-    tabFr: 'Film 35 s',
-    tabEn: '35s Walkthrough',
+    tabFr: 'Présentation 35 s',
+    tabEn: '35s Presentation',
     src: '/demo/omni-demo-35s.mp4',
     poster: '/demo/omni-demo-poster.jpg',
-    downloadName: 'omni-demo-35s.mp4',
+    downloadName: 'omni-presentation-35s.mp4',
   },
 };
 
@@ -81,11 +80,13 @@ export function DemoShowcaseSheet({
 
       <div className="editorial-banner mt-8">
         <div className="editorial-banner-head">
-          <span className="gold-pill-badge">{en ? 'Digital & Local Supply' : 'Index réel · En ligne & autour de vous'}</span>
-          <span className="status ok">{en ? '1% to 100% off' : 'Remise 1 % à 100 %'}</span>
+          <span className="gold-pill-badge">{en ? 'Find it right now' : 'En ligne & autour de vous'}</span>
+          <span className="status ok">{en ? 'Real stock, locked price' : 'Stock réel, prix figé'}</span>
         </div>
         <p className="tiny muted">
-          {en ? DUAL_INDEX_DEFINITION.en.summary : DUAL_INDEX_DEFINITION.fr.summary}
+          {en
+            ? 'Stop calling ten sellers or relying on word-of-mouth. See what exists now at the right price and distance.'
+            : 'Plus besoin de contacter dix vendeurs ni de se fier au bouche-à-oreille : voyez ce qui est disponible maintenant, au bon prix et à la bonne distance.'}
         </p>
       </div>
 
@@ -130,16 +131,16 @@ export function DemoShowcaseSheet({
 
       <div className="cardbox mt-10">
         <div className="kv">
-          <span><Globe size={13} /> {en ? 'Unified search' : 'Recherche unifiée'}</span>
+          <span><Globe size={13} /> {en ? 'One map for everything' : 'Une seule carte'}</span>
           <b className="tiny">{en ? 'Shops, services & online links' : 'Lieux, services et sites web'}</b>
         </div>
         <div className="kv">
-          <span><Clock3 size={13} /> {en ? `${AVAILABILITY_SILENCE_WARNING_MIN}-min honesty guard` : `Règle des ${AVAILABILITY_SILENCE_WARNING_MIN} min`}</span>
-          <b className="tiny">{en ? 'Alert if silent' : 'Alerte avant déplacement'}</b>
+          <span><Clock3 size={13} /> {en ? 'Zero wasted trips' : 'Zéro déplacement inutile'}</span>
+          <b className="tiny">{en ? 'Warned early if silent' : 'Alerte si un vendeur ne répond pas'}</b>
         </div>
         <div className="kv">
-          <span><ShieldCheck size={13} /> {en ? 'Verified supply' : 'Fournisseurs vérifiés'}</span>
-          <b className="tiny">{en ? 'Documents + QR proof' : 'Justificatifs + code QR'}</b>
+          <span><ShieldCheck size={13} /> {en ? 'Verified proof' : 'Preuve à chaque achat'}</span>
+          <b className="tiny">{en ? 'Documents + QR handover' : 'Documents vérifiés + code QR'}</b>
         </div>
       </div>
     </section>

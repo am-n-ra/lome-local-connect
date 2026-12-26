@@ -15,6 +15,7 @@ import { AVAILABILITY_SILENCE_WARNING_MIN, DUAL_INDEX_DEFINITION, findExistingEn
 import { localizeApiError } from './api-errors';
 import { evaluateShopGeofence, type GeofenceEvaluation } from '../domain/geofence';
 import { priceDisplay } from './price-display';
+import { RoleGuideBanner } from './RoleGuideBanner';
 
 const SELLER_AVAILABILITY_LABELS: Record<string, string> = { en_stock: 'En stock', verifie: 'Vérifié', a_valider: 'À valider', bientot: 'Bientôt' };
 const availabilityLabel = (state: string): string => SELLER_AVAILABILITY_LABELS[state] ?? state;
@@ -787,6 +788,7 @@ export function SellerV13({ onClose, onProducts, onCompany, onReply, onFreshness
           <button type="button" className="sheet-close" onClick={onClose} aria-label="Fermer"><X size={15} /></button>
         </div>
       </div>
+      <RoleGuideBanner role="seller" />
       {error && <p className="sheet-alert" role="alert">{error}</p>}
       {toast && <p className="sheet-notice" role="status">{toast}</p>}
       {busy && !hasData && <SkeletonDetail rows={4} />}

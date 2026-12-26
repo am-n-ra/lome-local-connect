@@ -814,6 +814,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
         return true;
       }
       const result = await repository.setManagedStaffRole({ authUserId, accountId, role, status, reason, correlationId });
+      await drainWebPushBestEffort(repository);
       json(res, 200, { ok: true, correlationId, data: result });
       return true;
     }

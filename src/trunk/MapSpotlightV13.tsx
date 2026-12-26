@@ -18,11 +18,56 @@ export interface SpotlightStep {
 
 export const MAP_SPOTLIGHT_STORAGE_KEY = 'omni-map-guide-seen';
 
-/** Les éléments core de la carte, dans l'ordre de lecture (tous présents au repos). */
+export type GuideRoleId = 'buyer' | 'seller' | 'admin' | 'operator';
+
+export function roleGuideStorageKey(role: GuideRoleId): string {
+  return `omni-role-guide-seen-${role}`;
+}
+
+export const ROLE_GUIDE_INTRO: Record<GuideRoleId, { title: string; summary: string; bullets: readonly string[] }> = {
+  buyer: {
+    title: 'Achetez vite, et vendez quand vous voulez',
+    summary: 'Tout compte achète par défaut et peut proposer ses produits ou services sans créer un second compte.',
+    bullets: [
+      'Recherchez un produit, service ou site : la carte cible immédiatement les repères actifs.',
+      'Défilez les résultats pour voir chaque lieu mis en avant sur le globe.',
+      'Utilisez le code QR de commande pour figer le prix avant retrait ou livraison.',
+    ],
+  },
+  seller: {
+    title: 'Votre espace vendeur sur le même compte',
+    summary: 'Publiez vos brouillons, suivez vos succursales sur la carte et validez vos ventes par QR.',
+    bullets: [
+      'Sélectionner une succursale déplace automatiquement la carte derrière le panneau.',
+      'Vos ventes QR alimentent vos statistiques et vos campagnes sponsorisées géociblées.',
+      'Vous fixez librement vos avantages Omni, sans frais cachés.',
+    ],
+  },
+  admin: {
+    title: 'Guide Admin · Équipe, revues et qualité',
+    summary: 'Pilotez les validations, l’équipe Omni, le terrain et la qualité des offres depuis un espace clair.',
+    bullets: [
+      'Files de revue : examinez les pièces KYC, revendications et signalements avec focus carte.',
+      'Équipe & rôles : attribuer un rôle notifie immédiatement le profil concerné (ou envoyez une invitation).',
+      'Supervision : surveillez les zones actives et la propreté des annonces sponsorisées.',
+    ],
+  },
+  operator: {
+    title: 'Guide Opérateur · Tournée terrain',
+    summary: 'Constats rapides sur le terrain : voyez exactement ce que voit l’entité avant d’envoyer votre rapport.',
+    bullets: [
+      'Filtrez votre tournée par statut (À visiter, En cours, Transmis).',
+      'Ouvrez l’aperçu côté entité en lecture seule pour vérifier la cohérence du QR physique.',
+      'Ne modifiez jamais une fiche à la place du vendeur : la décision reste en revue.',
+    ],
+  },
+};
+
+/** Les éléments core de la carte, dans l'ordre de lecture (expliquent achat + vente par défaut). */
 export const MAP_SPOTLIGHT_STEPS: readonly SpotlightStep[] = [
-  { spot: 'rolepill', title: 'Acheteur & Vendeur', text: 'Basculez entre vos deux rôles avec le même compte, sans perdre votre vue sur le globe.' },
-  { spot: 'filterrail', title: 'Filtrez les offres locales', text: 'Affichez Tout, Commerces, Particuliers ou vendeurs Ambulants en un geste.' },
-  { spot: 'dock', title: 'Chercher, scanner, gérer', text: 'Recherche guidée, scan QR en boutique et menu restent toujours à portée de pouce.' },
+  { spot: 'rolepill', title: 'Acheter & Vendre sur un seul compte', text: 'Tout compte achète par défaut et active la vente quand il le souhaite. Basculez ici sans perdre votre vue carte.' },
+  { spot: 'filterrail', title: 'Filtrez commerces, particuliers et ambulants', text: 'Repérez en un geste qui est près de vous, disponible maintenant ou en ligne.' },
+  { spot: 'dock', title: 'Chercher, scanner, gérer', text: 'Recherche guidée, scan QR de lieu ou de transaction et menu complet restent toujours accessibles.' },
 ];
 
 interface Rect { top: number; left: number; width: number; height: number }

@@ -2,7 +2,6 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Clock3, ShieldCheck, Store, Search, X } from 'lucide-react';
 import { authClient, getAuthToken } from '../auth';
 import { normalizeTogoPhone, phoneDeclarationLabel } from '../domain/phone';
-import { AVAILABILITY_SILENCE_WARNING_MIN } from '../domain/omni-core-rules';
 import { setDeclaredPhone } from './api';
 import { authErrorOf, sessionUserFromAuthResult, authResultHasSession, type SessionUser } from './auth-session';
 import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
@@ -440,20 +439,20 @@ export function AuthSheetV13({ initialMode, contextHint = null, onAuthenticated,
                   </div>
                   <div className="guide-card mt-10">
                     <div className="inline-row-between">
-                      <span className="tiny"><Clock3 size={13} /> {en ? `${AVAILABILITY_SILENCE_WARNING_MIN}-min rule` : `Règle des ${AVAILABILITY_SILENCE_WARNING_MIN} min`}</span>
+                      <span className="tiny"><Clock3 size={13} /> {en ? 'Live confirmation' : 'Confirmation en direct'}</span>
                       <button
                         type="button"
                         className={`chip${previewSilent ? ' active' : ''}`}
                         aria-pressed={previewSilent}
                         onClick={() => setPreviewSilent((s) => !s)}
                       >
-                        <span className="dot" />{previewSilent ? (en ? 'Silent 6 min' : 'Silence 6 min') : (en ? 'Merchant active' : 'Vendeur actif')}
+                        <span className="dot" />{previewSilent ? (en ? 'No reply yet' : 'Sans réponse') : (en ? 'Merchant active' : 'Vendeur actif')}
                       </button>
                     </div>
                     <p className="tiny muted mt-4">
                       {previewSilent
-                        ? 'Sans réponse après 5 min, Omni vous prévient avant tout déplacement.'
-                        : 'Confirmé en direct, avec code QR de remise de 1 % à 100 %.'}
+                        ? 'Sans réponse rapide, Omni vous alerte avant tout déplacement pour éviter de perdre du temps.'
+                        : 'Confirmé en direct : prix et stock figés avec votre code QR, sans appeler dix vendeurs.'}
                     </p>
                   </div>
                   <div className="btnrow mt-12">

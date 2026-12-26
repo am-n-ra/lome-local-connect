@@ -247,24 +247,24 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             {[
               {
-                title: 'Remises au comptoir',
-                metric: '-1% à -30%',
-                desc: 'Chaque offre publiée affiche son prix public barré et l’avantage net réservé via Omni.',
+                title: 'Avantages au comptoir',
+                metric: 'Code Omni',
+                desc: 'Chaque vendeur fixe librement l’avantage réservé à votre commande tracée, en retrait ou en livraison.',
               },
               {
                 title: 'Vérifications en lot',
                 metric: 'Packs FCFA',
-                desc: 'Besoin de 20 articles chez plusieurs fournisseurs ? Interrogez en une fois avec des crédits simples.',
+                desc: 'Besoin de comparer plusieurs vendeurs vite ? Interrogez en une fois sans enchaîner les appels.',
               },
               {
                 title: 'Vendeur Pro annuel',
                 metric: 'Prêt IA',
-                desc: 'Priorité de confiance, multi-points de vente et synchronisation automatique des stocks dès son activation.',
+                desc: 'Multi-points de vente, analyses de ventes QR et synchronisation automatique des stocks dès son activation.',
               },
               {
-                title: 'Publicité transparente',
+                title: 'Publicité maîtrisée',
                 metric: 'Sponsorisé',
-                desc: 'Emplacements clairement nommés. Jamais dans le chat, jamais au paiement, jamais chez les comptes Pro.',
+                desc: 'Annonces ciblées et étiquetées. Zéro pub au paiement, ni en chat, et contrôle total avec Acheteur Pro+.',
               },
             ].map((item) => (
               <div key={item.title} className="pt-5 border-t border-white/20 space-y-3">

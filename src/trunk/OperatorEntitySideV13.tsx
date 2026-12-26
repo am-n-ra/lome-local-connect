@@ -3,6 +3,7 @@ import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { getAuthToken } from '../auth';
 import { getOperatorEntitySide } from './api';
 import { Skeleton } from './Skeleton';
+import { RoleGuideBanner } from './RoleGuideBanner';
 import type { OperatorEntitySide } from './types';
 
 /**
@@ -58,15 +59,16 @@ export function OperatorEntitySideV13({ visitId, onBack }: Props) {
     <section className="sheet h-mid" data-sheet="op-side" role="region" aria-label="Aperçu côté entité">
       <div className="handle" />
       <div className="sheet-head">
-        <div><div className="eyebrow">Aperçu · lecture seule</div><h1>Ce que voit l'entité</h1></div>
+        <div><div className="eyebrow">Terrain · lecture seule</div><h1>Ce que voit l’entité</h1></div>
         <button type="button" className="sheet-close" onClick={onBack} aria-label="Retour à la tournée"><ArrowLeft size={15} /></button>
       </div>
+      <RoleGuideBanner role="operator" />
       <div className="editorial-banner mt-8">
         <div className="editorial-banner-head">
-          <span className="gold-pill-badge">Dossier terrain</span>
+          <span className="gold-pill-badge">Contrôle QR physique</span>
           <span className="ai-ready-pill">Lecture seule</span>
         </div>
-        <p className="tiny muted">Vérifiez que le QR du lieu affiché sur place correspond bien à la fiche du vendeur.</p>
+        <p className="tiny muted">Comparez la fiche affichée ici avec le QR posé sur place avant d’envoyer votre constat.</p>
       </div>
       {state === 'loading' && <Skeleton variant="kv" count={3} />}
       {state === 'error' && (

@@ -1098,6 +1098,24 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
           select target.admin_id, case when ${input.status} = 'active' then 'staff_role_granted' else 'staff_role_revoked' end, 'account_role', upserted.account_id::text, ${input.correlationId}, ${input.reason.trim()}
           from upserted join target on target.id = upserted.account_id
           returning entity_id
+        ), notif as (
+          insert into v2_notification_events (recipient_account_id, event_type, entity_type, entity_id, dedupe_key, payload, correlation_id)
+          select upserted.account_id,
+            case when ${input.status} = 'active' then 'staff_role_granted' else 'staff_role_revoked' end,
+            'account_role',
+            upserted.account_id::text,
+            concat('staff-role:', upserted.account_id::text, ':', upserted.role, ':', upserted.status, ':', ${input.correlationId}),
+            jsonb_build_object('role', upserted.role, 'status', upserted.status, 'reason', ${input.reason.trim()}),
+            ${input.correlationId}
+          from upserted
+          on conflict (dedupe_key) do nothing
+          returning id
+        ), delivery as (
+          insert into v2_notification_deliveries (event_id, channel, state)
+          select notif.id, 'in_app', 'pending'
+          from notif
+          on conflict (event_id, channel) do nothing
+          returning event_id
         )
         select upserted.account_id, upserted.role, upserted.status
         from upserted join audit on audit.entity_id = upserted.account_id::text

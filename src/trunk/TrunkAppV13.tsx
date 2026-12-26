@@ -92,6 +92,7 @@ import { OmniLogo } from './OmniLogo';
 import { FestiveOmniLogo, SheetSnowStrip } from './FestiveDecor';
 import { AdSlotCard } from './AdSlotCard';
 import { FestiveSnowOverlay } from './FestiveSnowOverlay';
+import { RoleGuideBanner } from './RoleGuideBanner';
 import './ui-v13.css';
 
 type Sheet = 'none' | 'search' | 'results' | 'facility' | 'bulk' | 'compare' | 'menu' | 'account' | 'auth' | 'admin' | 'flow' | 'seller' | 'seller-reply' | 'seller-qr' | 'home' | 'wallet' | 'plans' | 'saved' | 'favorites' | 'claim' | 'qr' | 'products' | 'stockevent' | 'company' | 'entity' | 'tile-place' | 'receipt' | 'notifs' | 'recovery' | 'signal' | 'tour' | 'freshness' |   'op-side' | 'verification' | 'room' | 'install' | 'legal' | 'welcome' | 'how-it-works' | 'demo';
@@ -1057,15 +1058,26 @@ const [compareBlocked, setCompareBlocked] = useState(0);
       if (!grid || revealActive) return;
       const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-fid]'));
       if (!cards.length) return;
-      const sheet = grid.closest('.sheet') ?? grid;
-      const rect = sheet.getBoundingClientRect();
-      const center = rect.top + rect.height * 0.42;
+      const isHorizontal = grid.scrollWidth > grid.clientWidth + 4 && window.innerWidth < 1040;
       let best: HTMLElement | null = null;
       let bestGap = Infinity;
-      for (const card of cards) {
-        const cardRect = card.getBoundingClientRect();
-        const gap = Math.abs(cardRect.top + cardRect.height * 0.5 - center);
-        if (gap < bestGap) { bestGap = gap; best = card; }
+      if (isHorizontal) {
+        const gridRect = grid.getBoundingClientRect();
+        const centerX = gridRect.left + gridRect.width * 0.5;
+        for (const card of cards) {
+          const cardRect = card.getBoundingClientRect();
+          const gap = Math.abs(cardRect.left + cardRect.width * 0.5 - centerX);
+          if (gap < bestGap) { bestGap = gap; best = card; }
+        }
+      } else {
+        const sheetEl = grid.closest('.sheet') ?? grid;
+        const rect = sheetEl.getBoundingClientRect();
+        const centerY = rect.top + rect.height * 0.42;
+        for (const card of cards) {
+          const cardRect = card.getBoundingClientRect();
+          const gap = Math.abs(cardRect.top + cardRect.height * 0.5 - centerY);
+          if (gap < bestGap) { bestGap = gap; best = card; }
+        }
       }
       if (!best) return;
       const fid = best.dataset.fid ?? null;
@@ -1550,6 +1562,8 @@ const [compareBlocked, setCompareBlocked] = useState(0);
         // On relance SA requête (celle qu'il avait enregistrée), pas un écran vide.
         setQuery(target.query);
         void runSearch(target.query, currentSearchOptions());
+      } else if (target.kind === 'role-upgrade') {
+        setSheet('account');
       }
     } catch {
       setNotifsError('Cette notification ne peut pas être ouverte pour le moment.');
@@ -3317,7 +3331,27 @@ const [compareBlocked, setCompareBlocked] = useState(0);
               });
               const hasHolidayPromo = (facility.maxDiscountPercent ?? 0) >= 15;
               return (
-              <button key={facility.id} data-fid={facility.id} type="button" className={`hcard${resultsFollowId === facility.id ? ' focused' : ''}`} onClick={() => void handlePinSelect(facility)}>
+              <button
+                key={facility.id}
+                data-fid={facility.id}
+                type="button"
+                className={`hcard${resultsFollowId === facility.id ? ' focused' : ''}`}
+                onMouseEnter={() => {
+                  if (resultsFollowId !== facility.id) {
+                    setResultsFollowId(facility.id);
+                    resultsFollowKeyCounter.current = resultsFollowKeyCounter.current + 1;
+                    setFollowTarget({ latitude: facility.latitude, longitude: facility.longitude, key: `hover-${facility.id}-${resultsFollowKeyCounter.current}` });
+                  }
+                }}
+                onFocus={() => {
+                  if (resultsFollowId !== facility.id) {
+                    setResultsFollowId(facility.id);
+                    resultsFollowKeyCounter.current = resultsFollowKeyCounter.current + 1;
+                    setFollowTarget({ latitude: facility.latitude, longitude: facility.longitude, key: `focus-${facility.id}-${resultsFollowKeyCounter.current}` });
+                  }
+                }}
+                onClick={() => void handlePinSelect(facility)}
+              >
                 <div className={`thumb${facility.trust === 'unconfirmed' ? ' unclaimed' : ''}`}>
                   {facility.trust === 'confirmed' && <span className="vmark" aria-label="Vérifié">✓</span>}
                 </div>
@@ -3611,10 +3645,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <span className="status ok">Ouvert</span>
               </div>
               {selectedFacility.trust === 'unclaimed' && (
-                <div className="cardbox mt-8">
-                  <p className="sub">Ce lieu est présent sur la carte mais n’est pas encore géré par son propriétaire.</p>
+                <div className="cardbox mt-8 unclaimed-calm-card">
+                  <div className="eyebrow">Fiche publique non revendiquée</div>
+                  <p className="sub mt-4">Ce lieu est localisé sur la carte, sans offre ni stock confirmés par son propriétaire.</p>
                   <button className="btn mt-10" type="button" disabled={claimState === 'loading'} onClick={() => void startClaim(selectedFacility!)}>{claimState === 'loading' ? 'Ouverture du brouillon…' : 'Revendiquer ce lieu'}</button>
-                  <button className="btn ghost mt-7" onClick={() => { setSellerCreateIntent(true); setSheet('seller'); }}>Ajouter un autre lieu</button>
                 </div>
               )}
               {claimState === 'success' && claimResult && (
@@ -4134,7 +4168,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                 <span className="editorial-banner-title">Omni · En ligne &amp; autour de vous</span>
                 <span className="gold-pill-badge">Index réel</span>
               </div>
-              <p className="tiny muted">Trouvez lieux, services et sites web en direct, vérifiez la disponibilité en 5 minutes et réservez avec votre code QR Omni.</p>
+              <p className="tiny muted">Arrêtez de contacter dix vendeurs : trouvez ce qui est disponible, au bon prix et à la bonne distance maintenant.</p>
             </div>
 
             {!sessionUser && (
@@ -5109,6 +5143,7 @@ const [compareBlocked, setCompareBlocked] = useState(0);
             <div><div className="eyebrow">Terrain · Lomé</div><h1>Ma tournée du jour</h1></div>
             <button type="button" className="sheet-close" onClick={() => { setSelVisitId(null); setSheet('menu'); }} aria-label="Fermer"><X size={15} /></button>
           </div>
+          <RoleGuideBanner role="operator" />
           {tourState === 'loading' && <Skeleton variant="pitem" count={4} />}
           {tourState === 'error' && (
             <div role="alert">

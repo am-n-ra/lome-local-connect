@@ -19,6 +19,7 @@ export type NotificationTarget =
   | { kind: 'review' }
   | { kind: 'availability-response'; requestId: string }
   | { kind: 'search'; query: string; level: 'offer' | 'entity' }
+  | { kind: 'role-upgrade' }
   | { kind: 'none' };
 
 export function notificationLabel(notification: Pick<NotificationSummary, 'eventType' | 'reviewOutcome'>): string {
@@ -39,6 +40,8 @@ export function notificationLabel(notification: Pick<NotificationSummary, 'event
     case 'seller_account_activated': return 'Compte vendeur activé';
     case 'seller_account_suspended': return 'Compte vendeur suspendu';
     case 'seller_account_reactivated': return 'Compte vendeur réactivé';
+    case 'staff_role_granted': return 'Nouveau rôle attribué dans l’équipe Omni';
+    case 'staff_role_revoked': return 'Rôle d’équipe mis à jour';
     // NR-10 — l'alerte acheteur. La promesse « être alerté » de la sheet « Recherches
     // enregistrées » n'avait aucun producteur : on ne pouvait être alerté de rien.
     case 'saved_search_match': return 'Une offre correspond à votre alerte';
@@ -83,6 +86,9 @@ export function notificationTarget(notification: Pick<NotificationSummary, 'even
     && entityType === 'account'
   ) {
     return { kind: 'seller' };
+  }
+  if ((eventType === 'staff_role_granted' || eventType === 'staff_role_revoked') && entityType === 'account_role') {
+    return { kind: 'role-upgrade' };
   }
   // NR-10 — l'alerte ouvre la RECHERCHE (les résultats), pas un écran générique : c'est là
   // que l'acheteur voit l'offre qui correspond. `entityId` porte la requête sauvegardée.

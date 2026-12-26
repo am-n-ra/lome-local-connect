@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 const FLAKES = [
   { left: '4%', size: 5, duration: '14s', delay: '0s', gold: false },
   { left: '11%', size: 4, duration: '18s', delay: '2.1s', gold: true },
@@ -15,6 +17,19 @@ const FLAKES = [
 ];
 
 export function FestiveSnowOverlay() {
+  const [leftShift, setLeftShift] = useState(0);
+  const [rightShift, setRightShift] = useState(0);
+
+  const nudgeLeft = () => {
+    setLeftShift((cur) => (cur === 0 ? -18 : 0));
+    window.setTimeout(() => setLeftShift(0), 650);
+  };
+
+  const nudgeRight = () => {
+    setRightShift((cur) => (cur === 0 ? 18 : 0));
+    window.setTimeout(() => setRightShift(0), 650);
+  };
+
   return (
     <div className="festive-snow-layer" aria-hidden="true">
       {FLAKES.map((flake, idx) => (
@@ -30,6 +45,18 @@ export function FestiveSnowOverlay() {
           }}
         />
       ))}
+      <div
+        className="snow-pile snow-pile-left"
+        style={{ transform: `translate3d(${leftShift}px, ${leftShift !== 0 ? 4 : 0}px, 0) scale(${leftShift !== 0 ? 1.06 : 1})` }}
+        onPointerEnter={nudgeLeft}
+        onTouchStart={nudgeLeft}
+      />
+      <div
+        className="snow-pile snow-pile-right"
+        style={{ transform: `translate3d(${rightShift}px, ${rightShift !== 0 ? 4 : 0}px, 0) scale(${rightShift !== 0 ? 1.06 : 1})` }}
+        onPointerEnter={nudgeRight}
+        onTouchStart={nudgeRight}
+      />
     </div>
   );
 }

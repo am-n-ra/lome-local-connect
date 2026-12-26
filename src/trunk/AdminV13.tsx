@@ -30,6 +30,7 @@ import {
 import { Skeleton } from './Skeleton';
 import { AdminImportConsole } from './AdminImportConsole';
 import { OmniLogo } from './OmniLogo';
+import { RoleGuideBanner } from './RoleGuideBanner';
 import { detectInitialLocale, persistLocale, type AppLocale } from './i18n';
 import type {
   AdminConsoleResult,
@@ -608,6 +609,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
           <button type="button" className="sheet-close" onClick={onClose} aria-label={en ? 'Close' : 'Fermer'}><X size={15} /></button>
         </div>
       </div>
+      <RoleGuideBanner role="admin" />
       <div className="rbac-strip" role="tablist" aria-label="Rôles équipe">
         {([
           ['super_admin', 'Super Admin'],

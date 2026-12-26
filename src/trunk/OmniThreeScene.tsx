@@ -9,10 +9,10 @@ const PRESETS: Array<{ id: Omni3dPresetId; label: string }> = [
   { id: 'eye_pin', label: 'Eye-Pin 3D' },
 ];
 
-export function OmniThreeScene() {
+export function OmniThreeScene({ initialPreset = 'eye_pin' }: { initialPreset?: Omni3dPresetId } = {}) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<Omni3dController | null>(null);
-  const [preset, setPreset] = useState<Omni3dPresetId>('west_africa');
+  const [preset, setPreset] = useState<Omni3dPresetId>(initialPreset);
   const [paused, setPaused] = useState(false);
   const [dockOpen, setDockOpen] = useState(true);
   const [contextLost, setContextLost] = useState(false);
@@ -21,6 +21,7 @@ export function OmniThreeScene() {
     const el = mountRef.current;
     if (!el) return;
     const ctrl = mountOmni3dShowcase(el, {
+      initialPreset,
       onContextLossChange: (lost) => setContextLost(lost),
     });
     controllerRef.current = ctrl;
@@ -28,7 +29,7 @@ export function OmniThreeScene() {
       ctrl.dispose();
       controllerRef.current = null;
     };
-  }, []);
+  }, [initialPreset]);
 
   const choosePreset = (id: Omni3dPresetId) => {
     setPreset(id);
@@ -44,15 +45,15 @@ export function OmniThreeScene() {
   };
 
   const resetCamera = () => {
-    setPreset('west_africa');
-    controllerRef.current?.resetView();
+    setPreset(initialPreset);
+    controllerRef.current?.setPreset(initialPreset);
   };
 
   return (
     <div className="omni3d-viewport" role="region" aria-label="Scène 3D interactive Omni">
       <div ref={mountRef} className="omni3d-canvas-host" />
       <div className="omni3d-hud-top">
-        <span className="omni3d-badge">Vue 3D · Noël</span>
+        <span className="omni3d-badge">Omni 3D</span>
         <button
           type="button"
           className="omni3d-dock-toggle"

@@ -279,11 +279,11 @@ img.pthumb{object-fit:cover;background:#ececec}
 /* ---------- desktop shell: left rail dock, top search bar, left journey panel, right-docked drawers, top role switch ---------- */
 body{background:#ffffff;padding:0}
 .omni-v13-stage{width:100%;height:100%;max-width:none;max-height:none;min-width:0;min-height:0;margin:0;border-radius:0;border:0;box-shadow:none}
-/* left dock (permanent sur desktop): compact pill anchored at top-left; left journey panel starts at left:64px beside it */
-.navpill{left:8px;right:auto;bottom:auto;top:14px;transform:translateY(var(--ty,0px));flex-direction:column;padding:4px;gap:4px;justify-content:flex-start;z-index:24}
+/* left dock (permanent sur desktop): rail étendu jusqu'en bas de l'écran ; la forme mobile reste inchangée */
+.navpill{left:8px;right:auto;bottom:14px;top:14px;transform:translateY(var(--ty,0px));flex-direction:column;padding:6px 4px;gap:6px;justify-content:flex-start;z-index:24}
 .navpill.morph,.icon-in{animation:none!important}
 .navpill{animation:none}
-.navpill .center{margin:2px 0}
+.navpill .center{margin:auto 0 2px}
 .dockmask{display:none}
 /* map fills everything right of the rail + search bar */
 .mapbase{top:76px;left:64px;right:0;bottom:0}
@@ -1018,7 +1018,7 @@ body{background:#ffffff;padding:0}
 .omni3d-dock-toggle{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 10px;border-radius:999px;background:rgba(255,255,255,.94);border:1px solid var(--line);color:var(--ink);font-size:11px;font-weight:700;box-shadow:var(--sh-sm);pointer-events:auto;transition:border-color .15s var(--ease),background .15s var(--ease)}
 .omni3d-dock-toggle:hover{border-color:var(--pine);background:#ffffff}
 .omni3d-lost{position:absolute;inset:auto 12px 58px 12px;z-index:3;padding:9px 12px;border-radius:12px;background:var(--warn-soft);color:var(--warn);font-size:11.5px;font-weight:700;text-align:center}
-.omni3d-dock{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px;border-radius:14px;background:rgba(255,255,255,.94);border:1px solid var(--line);backdrop-filter:blur(10px);box-shadow:var(--sh-md)}
+.omni3d-dock{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px;border-radius:14px;background:rgba(255,255,255,.96);border:1px solid var(--line);box-shadow:var(--sh-md)}
 .omni3d-presets{display:flex;flex-wrap:wrap;gap:4px;min-width:0;flex:1 1 auto}
 .omni3d-preset{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:0 10px;border-radius:9px;background:var(--panel);color:var(--ink-soft);font-size:11px;font-weight:700;white-space:nowrap;transition:background .15s var(--ease),color .15s var(--ease)}
 .omni3d-preset:hover{background:var(--ivory);color:var(--ink)}
@@ -1248,3 +1248,53 @@ body{background:#ffffff;padding:0}
 .tour-photo-thumb{width:64px;height:64px;border-radius:10px;object-fit:cover;border:1px solid var(--line);flex-shrink:0}
 .tour-sticky-bar{position:sticky;bottom:8px;z-index:4;padding-top:4px}
 .santa-hat-pom{transform-origin:center}
+
+/* Full-screen immersive 3D Onboarding (pitch-deck hierarchy) */
+.omni-v13-stage .sheet.welcome-sheet.welcome-fullscreen[data-sheet="welcome"]{
+  position:fixed!important;inset:0!important;top:0!important;right:0!important;bottom:0!important;left:0!important;
+  width:100%!important;max-width:none!important;height:100dvh!important;max-height:none!important;
+  border:0!important;border-radius:0!important;z-index:60!important;transform:none!important;
+  padding:calc(16px + env(safe-area-inset-top,0px)) 20px calc(24px + var(--safe-bottom,0px))!important;
+  overflow-y:auto!important;background:linear-gradient(180deg,#fdfbf8 0%,#ffffff 180px,#ffffff 100%)!important;
+  box-shadow:none!important
+}
+.welcome-fs-shell{max-width:1080px;margin:0 auto;display:grid;gap:14px}
+.welcome-fs-head{padding-bottom:6px;border-bottom:1px solid var(--line)}
+.welcome-fs-grid{display:grid;grid-template-columns:1fr;gap:18px;align-items:center}
+@media (min-width:900px){
+  .welcome-fs-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;min-height:68vh}
+}
+.welcome-3d-hero{height:clamp(290px,46vh,500px)!important;border-radius:20px}
+.welcome-3d-hero .omni3d-viewport{height:100%;border-radius:20px}
+.welcome-centered{max-width:720px;margin:0 auto;width:100%}
+.welcome-pitch-head{display:grid;gap:6px;margin-bottom:10px}
+.welcome-pitch-head h3{font-family:var(--font-display);font-size:clamp(22px,3vw,30px);line-height:1.15;font-weight:800;letter-spacing:-.025em;color:var(--ink)}
+.welcome-install-card{padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--panel);margin-top:10px}
+.welcome-install-head{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
+.welcome-install-grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:10px}
+@media (min-width:680px){.welcome-install-grid{grid-template-columns:1fr 1fr}}
+.welcome-install-col{padding:12px;border-radius:12px;background:#fff;border:1px solid var(--line);display:grid;gap:4px}
+.welcome-pwa-steps{margin:4px 0 0;padding-left:18px;display:grid;gap:4px;line-height:1.4}
+
+/* Role-specific contextual guide banners */
+.role-guide-banner{padding:13px 14px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(180deg,#ffffff 0%,var(--panel) 100%);display:grid;gap:4px;box-shadow:var(--sh-sm)}
+.role-guide-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.role-guide-head strong{font-size:14px;font-weight:800;color:var(--ink);display:block;margin-top:2px}
+.role-guide-list{margin:0;padding-left:18px;display:grid;gap:4px;color:var(--ink-soft);line-height:1.4}
+.role-guide-replay-row{display:flex;justify-content:flex-end}
+
+/* Calm unclaimed place presentation */
+.unclaimed-calm-card{border-style:dashed;background:var(--panel)}
+
+/* Living focused result card highlight on both mobile & desktop */
+.hcard.focused{border-color:var(--ink);box-shadow:0 0 0 2px rgba(15,15,15,.12),var(--sh-md);transform:translateY(-1px)}
+.hcard{transition:transform .18s var(--ease),border-color .18s var(--ease),box-shadow .18s var(--ease)}
+
+/* Interactive decorative snow piles (hover & touch displacement) */
+.snow-pile{position:absolute;bottom:0;width:clamp(84px,16vw,180px);height:clamp(22px,3.6vw,38px);pointer-events:auto;cursor:pointer;transition:transform .48s cubic-bezier(.22,1,.36,1),opacity .3s var(--ease);will-change:transform;opacity:.88}
+.snow-pile-left{left:0;border-radius:0 100% 0 0;background:radial-gradient(ellipse at 25% 100%,rgba(255,255,255,.96) 0%,rgba(241,244,242,.92) 62%,rgba(20,61,48,.06) 100%);box-shadow:0 -2px 10px rgba(15,15,15,.06)}
+.snow-pile-right{right:0;border-radius:100% 0 0 0;background:radial-gradient(ellipse at 75% 100%,rgba(255,255,255,.96) 0%,rgba(241,244,242,.92) 62%,rgba(20,61,48,.06) 100%);box-shadow:0 -2px 10px rgba(15,15,15,.06)}
+@media (prefers-reduced-motion:reduce){
+  .snow-pile{transition:none!important}
+  .hcard{transition:none!important;transform:none!important}
+}

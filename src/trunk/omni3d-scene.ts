@@ -12,6 +12,7 @@ export type Omni3dController = {
 };
 
 type MountOptions = {
+  initialPreset?: Omni3dPresetId;
   onContextLossChange?: (lost: boolean) => void;
 };
 
@@ -185,7 +186,7 @@ function buildEyePinAssembly(softwareGl: boolean, registerDisposable: (obj: THRE
   const root = new THREE.Group();
   root.name = 'OmniEyePinHero';
 
-  // 1. Beveled Teardrop Pin Shell (oriented upright along local +Y)
+  // 1. Sculpted Porcelain-White Teardrop Pin Shell (matches redesigned APK logo)
   const dropShape = new THREE.Shape();
   dropShape.moveTo(0, 0);
   dropShape.bezierCurveTo(0.24, 0.24, 0.34, 0.42, 0.34, 0.62);
@@ -193,107 +194,124 @@ function buildEyePinAssembly(softwareGl: boolean, registerDisposable: (obj: THRE
   dropShape.bezierCurveTo(-0.34, 0.42, -0.24, 0.24, 0, 0);
 
   const shellGeo = new THREE.ExtrudeGeometry(dropShape, {
-    depth: 0.09,
+    depth: 0.095,
     bevelEnabled: true,
-    bevelSegments: 4,
+    bevelSegments: 5,
     steps: 1,
-    bevelSize: 0.025,
-    bevelThickness: 0.025,
+    bevelSize: 0.03,
+    bevelThickness: 0.03,
   });
   shellGeo.center();
-  const shellMat = new THREE.MeshStandardMaterial({
-    color: '#143d30',
-    roughness: 0.24,
-    metalness: 0.34,
+  const shellMat = new THREE.MeshPhysicalMaterial({
+    color: '#fcf7f2',
+    roughness: 0.16,
+    metalness: 0.04,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.12,
   });
   const shellMesh = new THREE.Mesh(shellGeo, shellMat);
   shellMesh.position.set(0, 0.48, 0);
   shellMesh.castShadow = !softwareGl;
   root.add(shellMesh);
 
-  // 2. Champagne Gold Inner Collar
-  const innerDishGeo = new THREE.CylinderGeometry(0.245, 0.225, 0.152, 36);
-  innerDishGeo.rotateX(Math.PI / 2);
-  const innerDishMat = new THREE.MeshStandardMaterial({
-    color: '#b8860b',
-    roughness: 0.28,
-    metalness: 0.56,
-  });
-  const innerDishMesh = new THREE.Mesh(innerDishGeo, innerDishMat);
-  innerDishMesh.position.set(0, 0.61, 0);
-  root.add(innerDishMesh);
-
-  // 3. Almond Eye Sclera Rim (extruded sculpted almond frame proud on front & back)
-  const almond = new THREE.Shape();
-  almond.moveTo(-0.20, 0);
-  almond.quadraticCurveTo(0, 0.135, 0.20, 0);
-  almond.quadraticCurveTo(0, -0.135, -0.20, 0);
-  const scleraGeo = new THREE.ExtrudeGeometry(almond, {
-    depth: 0.14,
+  // 2. Warm Coral-Terracotta Recessed Teardrop Cavity (matches redesigned APK logo)
+  const innerDrop = new THREE.Shape();
+  innerDrop.moveTo(0, 0.11);
+  innerDrop.bezierCurveTo(0.17, 0.29, 0.24, 0.44, 0.24, 0.61);
+  innerDrop.absarc(0, 0.61, 0.24, 0, Math.PI, false);
+  innerDrop.bezierCurveTo(-0.24, 0.44, -0.17, 0.29, 0, 0.11);
+  const innerDishGeo = new THREE.ExtrudeGeometry(innerDrop, {
+    depth: 0.115,
     bevelEnabled: true,
     bevelSegments: 3,
-    bevelSize: 0.015,
-    bevelThickness: 0.014,
+    bevelSize: 0.014,
+    bevelThickness: 0.012,
+  });
+  innerDishGeo.center();
+  const innerDishMat = new THREE.MeshPhysicalMaterial({
+    color: '#f27e45',
+    roughness: 0.28,
+    metalness: 0.08,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.22,
+  });
+  const innerDishMesh = new THREE.Mesh(innerDishGeo, innerDishMat);
+  innerDishMesh.position.set(0, 0.50, 0);
+  root.add(innerDishMesh);
+
+  // 3. Sculpted Porcelain Almond Eye Rim (proud on front & back)
+  const almond = new THREE.Shape();
+  almond.moveTo(-0.195, 0);
+  almond.quadraticCurveTo(0, 0.14, 0.195, 0);
+  almond.quadraticCurveTo(0, -0.14, -0.195, 0);
+  const scleraGeo = new THREE.ExtrudeGeometry(almond, {
+    depth: 0.155,
+    bevelEnabled: true,
+    bevelSegments: 4,
+    bevelSize: 0.018,
+    bevelThickness: 0.016,
   });
   scleraGeo.center();
-  const scleraMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.16,
-    metalness: 0.06,
+  const scleraMat = new THREE.MeshPhysicalMaterial({
+    color: '#fdf9f5',
+    roughness: 0.14,
+    metalness: 0.04,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.1,
   });
   const scleraMesh = new THREE.Mesh(scleraGeo, scleraMat);
-  scleraMesh.position.set(0, 0.61, 0);
+  scleraMesh.position.set(0, 0.59, 0);
   root.add(scleraMesh);
 
-  // 4. Deep Obsidian Eye Cavity
-  const cavityGeo = new THREE.CylinderGeometry(0.084, 0.084, 0.178, 28);
+  // 4. Recessed Warm Coral Eye Cavity (true to the APK emblem silhouette)
+  const cavityGeo = new THREE.CylinderGeometry(0.082, 0.082, 0.192, 32);
   cavityGeo.rotateX(Math.PI / 2);
   const cavityMat = new THREE.MeshStandardMaterial({
-    color: '#0b0e0d',
-    roughness: 0.24,
-    metalness: 0.35,
+    color: '#e66c32',
+    roughness: 0.3,
+    metalness: 0.12,
   });
   const cavityMesh = new THREE.Mesh(cavityGeo, cavityMat);
-  cavityMesh.position.set(0, 0.61, 0);
+  cavityMesh.position.set(0, 0.59, 0);
   root.add(cavityMesh);
 
-  // 5. Emerald Verification Iris Torus (Front & Back clearly proud of sclera)
-  const irisGeo = new THREE.TorusGeometry(0.068, 0.016, 16, 40);
+  // 5. Crisp Emerald/Gold Verification Halo Ring (Front & Back)
+  const irisGeo = new THREE.TorusGeometry(0.072, 0.011, 16, 40);
   const irisMat = new THREE.MeshStandardMaterial({
     color: '#1e8e6e',
     emissive: '#1e8e6e',
-    emissiveIntensity: 0.42,
-    roughness: 0.18,
-    metalness: 0.42,
+    emissiveIntensity: 0.25,
+    roughness: 0.22,
+    metalness: 0.45,
   });
   const irisMesh = new THREE.Mesh(irisGeo, irisMat);
-  irisMesh.position.set(0, 0.61, 0.09);
+  irisMesh.position.set(0, 0.59, 0.098);
   root.add(irisMesh);
 
   const irisBack = irisMesh.clone();
-  irisBack.position.set(0, 0.61, -0.09);
+  irisBack.position.set(0, 0.59, -0.098);
   root.add(irisBack);
 
-  // 6. Glossy Sapphire Cornea Lens Dome (Front & Back)
-  const lensGeo = new THREE.SphereGeometry(0.082, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  // 6. Subtle Ceramic Cornea Highlight Dome (Front & Back)
+  const lensGeo = new THREE.SphereGeometry(0.078, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.46);
   lensGeo.rotateX(Math.PI / 2);
   const lensMat = new THREE.MeshPhysicalMaterial({
-    color: '#e6faf4',
-    roughness: 0.06,
-    metalness: 0.05,
+    color: '#fff4ec',
+    roughness: 0.08,
+    metalness: 0.04,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
-    transmission: softwareGl ? 0 : 0.72,
-    opacity: softwareGl ? 0.38 : 1,
+    transmission: softwareGl ? 0 : 0.45,
+    opacity: softwareGl ? 0.26 : 0.85,
     transparent: true,
   });
   const lensMesh = new THREE.Mesh(lensGeo, lensMat);
-  lensMesh.position.set(0, 0.61, 0.064);
+  lensMesh.position.set(0, 0.59, 0.074);
   root.add(lensMesh);
 
   const lensBack = lensMesh.clone();
   lensBack.rotation.y = Math.PI;
-  lensBack.position.set(0, 0.61, -0.064);
+  lensBack.position.set(0, 0.59, -0.074);
   root.add(lensBack);
 
   // 7. Ground Anchor Pedestal & Concentric Radar Beacon Rings
@@ -380,7 +398,8 @@ export function mountOmni3dShowcase(container: HTMLElement, options: MountOption
     },
   };
 
-  camera.position.set(...presets.west_africa.pos);
+  const startPresetId: Omni3dPresetId = options.initialPreset ?? 'west_africa';
+  camera.position.set(...presets[startPresetId].pos);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = !softwareGl;
@@ -388,7 +407,7 @@ export function mountOmni3dShowcase(container: HTMLElement, options: MountOption
   controls.enablePan = false;
   controls.minDistance = 0.65;
   controls.maxDistance = 9.5;
-  controls.target.set(...presets.west_africa.target);
+  controls.target.set(...presets[startPresetId].target);
   controls.update();
 
   // Studio Daylight + Festive Rim Lighting

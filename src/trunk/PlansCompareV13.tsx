@@ -14,19 +14,19 @@ interface PlanRow {
 }
 
 const BUYER_ROWS: PlanRow[] = [
-  { label: 'Recherche, favoris & alertes', free: 'Illimités', pro: 'Illimités', explain: 'Chercher, garder vos favoris et être alerté restent gratuits dans tous les plans.' },
-  { label: 'Comparateur', free: `${COMPARE_QUOTA_FREE} établissements`, pro: `${COMPARE_QUOTA_PRO} établissements`, explain: `Comparez jusqu’à ${COMPARE_QUOTA_FREE} lieux en gratuit et ${COMPARE_QUOTA_PRO} en Pro.` },
-  { label: 'Demandes groupées (crédits Bulk) / mois', free: '3', pro: '100', explain: '1 crédit Bulk permet d’interroger jusqu’à 100 entités en parallèle, calibré selon les vendeurs disponibles.' },
-  { label: 'Publicités in-app', free: 'Discrètes', pro: 'Aucune', explain: 'Les annonces sponsorisées sont toujours étiquetées et absentes du chat, des paiements et des écrans Pro.' },
+  { label: 'Recherche, favoris & alertes', free: 'Illimités', pro: 'Illimités', explain: 'Trouvez lieux, services et offres en ligne sans contacter dix vendeurs ni dépendre du bouche-à-oreille.' },
+  { label: 'Comparateur', free: `${COMPARE_QUOTA_FREE} établissements`, pro: `${COMPARE_QUOTA_PRO} établissements`, explain: `Comparez prix, distance et stock réel sur jusqu’à ${COMPARE_QUOTA_FREE} lieux en gratuit et ${COMPARE_QUOTA_PRO} en Pro.` },
+  { label: 'Demandes groupées (crédits Bulk) / mois', free: '3', pro: '100', explain: 'Un crédit Bulk interroge plusieurs vendeurs en même temps pour savoir qui répond maintenant.' },
+  { label: 'Publicités & Pro+', free: 'Étiquetées', pro: 'Aucune ou ciblées', explain: 'Pro supprime la pub. Pro+ vous laisse choisir : zéro annonce, ou uniquement celles liées à vos centres d’intérêt.' },
 ];
 
 const SELLER_ROWS: PlanRow[] = [
-  { label: 'Offres publiées', free: `${FREE_OFFER_LIMIT} max`, pro: 'Illimitées', explain: `Publiez jusqu’à ${FREE_OFFER_LIMIT} offres par lieu en gratuit, sans plafond en Pro.` },
-  { label: 'Emplacements (lieux)', free: '1 inclus', pro: 'Additionnels', explain: 'Le premier lieu est inclus. Ajoutez d’autres succursales selon vos besoins.' },
-  { label: 'Disponibilité en direct', free: 'Manuelle', pro: 'Automatique', explain: 'Manuelle : vous confirmez sous 15 min. Automatique : Omni répond depuis votre stock alloué et prépare le relais assistant Pro.' },
-  { label: 'Avantage Omni par offre', free: 'Paramétrable', pro: 'Paramétrable', explain: 'Chaque offre porte une remise (-1 % à -30 %) débloquée par le code de commande Omni, en retrait ou en livraison.' },
-  { label: 'Analytics & suivi', free: 'Essentiel', pro: 'Complet', explain: 'Demandes reçues, temps de réponse, ventes validées par Code Omni et impact de vos remises.' },
-  { label: 'Campagnes sponsorisées', free: 'Non', pro: '✓', explain: 'Mettez une offre ou un lieu en avant avec l’étiquette claire « Sponsorisé ».' },
+  { label: 'Offres publiées', free: `${FREE_OFFER_LIMIT} max`, pro: 'Illimitées', explain: `Publiez jusqu’à ${FREE_OFFER_LIMIT} offres par lieu gratuitement, sans plafond en Pro.` },
+  { label: 'Emplacements (lieux)', free: '1 inclus', pro: 'Multi-sites', explain: 'Le premier point de vente est inclus. Ajoutez vos succursales sur la même carte.' },
+  { label: 'Disponibilité en direct', free: 'Manuelle', pro: 'Automatique', explain: 'Confirmez manuellement ou laissez Omni répondre depuis votre stock alloué.' },
+  { label: 'Avantage code Omni', free: 'Libre', pro: 'Libre', explain: 'Définissez librement la remise débloquée par le code de commande Omni, en retrait ou en livraison.' },
+  { label: 'Analytics & ventes QR', free: 'Essentiel', pro: 'Avancé', explain: 'Comprenez ce qui se vend, à quel prix, à quelle heure et dans quelle zone grâce à vos QR validés.' },
+  { label: 'Campagnes sponsorisées', free: 'Crédits optionnels', pro: 'Ciblage précis', explain: 'Sponsorisez un repère carte ou un résultat de recherche avec étiquette « Sponsorisé » et durée choisie.' },
   { label: 'Bonus confiance 20 $', free: '✓', pro: '✓', explain: 'Crédité après 3 ventes qualifiantes auprès d’acheteurs distincts.' },
 ];
 

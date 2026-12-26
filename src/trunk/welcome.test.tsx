@@ -57,7 +57,7 @@ function click(pattern: RegExp) {
 /** 1 → 2 (rôle) → 3 (comment ça marche) : chemin commun jusqu'au guide. */
 function advanceToGuide(role: 'buyer' | 'seller') {
   click(/Continuer/);
-  click(role === 'buyer' ? /Je cherche autour de moi/ : /Je propose quelque chose/);
+  click(role === 'buyer' ? /Je cherche ou commande/ : /Je vends ou propose un service/);
 }
 
 describe('WelcomeV13 — parcours immersif après création (moments réels)', () => {
@@ -68,7 +68,7 @@ describe('WelcomeV13 — parcours immersif après création (moments réels)', (
 
   it('reste honnête sans prénom (jamais un « Bienvenue, undefined »)', () => {
     render({ ...base, firstName: null });
-    expect(container.textContent).toContain('Bienvenue sur Omni.');
+    expect(container.textContent).toContain('Trouvez maintenant');
     expect(container.textContent).not.toContain('undefined');
   });
 
@@ -85,7 +85,7 @@ describe('WelcomeV13 — parcours immersif après création (moments réels)', (
     render(base);
     await act(async () => { await Promise.resolve(); });
     expect(getPublicStats).toHaveBeenCalled();
-    expect(container.textContent).toContain('Lieux connus');
+    expect(container.textContent).toContain('Lieux référencés');
     expect(container.textContent).toContain('13743');
   });
 
@@ -95,9 +95,9 @@ describe('WelcomeV13 — parcours immersif après création (moments réels)', (
     click(/Continuer/);
     expect(container.textContent).toContain('étape 2 sur 5');
     const labels = buttons();
-    expect(labels.some((t) => /Je cherche autour de moi/.test(t))).toBe(true);
-    expect(labels.some((t) => /Je propose quelque chose/.test(t))).toBe(true);
-    click(/Je propose quelque chose/);
+    expect(labels.some((t) => /Je cherche ou commande/.test(t))).toBe(true);
+    expect(labels.some((t) => /Je vends ou propose un service/.test(t))).toBe(true);
+    click(/Je vends ou propose un service/);
     expect(onChooseRole).toHaveBeenCalledWith('seller');
     expect(container.textContent).toContain('étape 3 sur 5');
   });
@@ -158,7 +158,7 @@ describe('WelcomeV13 — parcours immersif après création (moments réels)', (
     render({ ...base, onOpenPlans: () => { plansOpened = true; } });
     advanceToGuide('buyer');
     click(/Continuer/);
-    click(/Voir les plans/);
+    click(/Découvrir les plans/);
     expect(container.textContent).toContain('étape 5 sur 5');
     expect(container.textContent).toMatch(/Gratuit|Pro/);
     expect(plansOpened).toBe(false);
@@ -170,7 +170,7 @@ describe('WelcomeV13 — parcours immersif après création (moments réels)', (
     render({ ...base, onShare: async () => 'Lien copié ! Partagez-le autour de vous.' });
     advanceToGuide('buyer');
     click(/Continuer/);
-    click(/Voir les plans/);
+    click(/Découvrir les plans/);
     await act(async () => {
       const btn = [...container.querySelectorAll('button')].find((b) => /Partager Omni/.test(b.textContent || ''));
       expect(btn).toBeTruthy();
