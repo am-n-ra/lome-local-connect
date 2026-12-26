@@ -16,17 +16,24 @@ export function OmniThreeScene({ initialPreset = 'eye_pin' }: { initialPreset?: 
   const [paused, setPaused] = useState(false);
   const [dockOpen, setDockOpen] = useState(true);
   const [contextLost, setContextLost] = useState(false);
+  const [initFailed, setInitFailed] = useState(false);
 
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
-    const ctrl = mountOmni3dShowcase(el, {
-      initialPreset,
-      onContextLossChange: (lost) => setContextLost(lost),
-    });
-    controllerRef.current = ctrl;
+    let ctrl: Omni3dController | null = null;
+    try {
+      ctrl = mountOmni3dShowcase(el, {
+        initialPreset,
+        onContextLossChange: (lost) => setContextLost(lost),
+      });
+      controllerRef.current = ctrl;
+      setInitFailed(false);
+    } catch {
+      setInitFailed(true);
+    }
     return () => {
-      ctrl.dispose();
+      ctrl?.dispose();
       controllerRef.current = null;
     };
   }, [initialPreset]);
@@ -65,9 +72,11 @@ export function OmniThreeScene({ initialPreset = 'eye_pin' }: { initialPreset?: 
           <span>{dockOpen ? 'Masquer' : 'Contrôles'}</span>
         </button>
       </div>
-      {contextLost && (
-        <div className="omni3d-lost" role="alert">
-          Contexte graphique interrompu : rétablissement automatique en cours.
+      {(contextLost || initFailed) && (
+        <div className="omni3d-lost" role="status">
+          {initFailed
+            ? 'Vue 3D simplifiée sur cet appareil.'
+            : 'Contexte graphique interrompu : rétablissement automatique en cours.'}
         </div>
       )}
       {dockOpen && (

@@ -14,6 +14,7 @@ import type { TransactionState } from '../domain/contracts';
 import { TRANSACTION_STATES } from '../domain/contracts';
 import type { OfferOwnerKind } from '../domain/contracts';
 import type { ClaimEvidenceItem, FacilityType } from '../trunk/types';
+import { isValidPermissionKey } from '../domain/permissions';
 import { admitIntakeBatch, classifyIntakePoint, parseIntakeScope } from '../domain/place-intake';
 import { verifyFedaPayWebhookSignature } from './fedapay-adapter';
 import {
@@ -809,13 +810,79 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, pathn
       const status = input.status === 'active' || input.status === 'revoked' ? input.status : '';
       const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if (!uuidPattern.test(accountId) || !role || !status || reason.length < 3 || reason.length > 1000) {
-        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Provide a valid account, managed role, status and bounded reason.'));
+      if (!uuidPattern.test(accountId)) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Identifiant de compte invalide.'));
         return true;
       }
-      const result = await repository.setManagedStaffRole({ authUserId, accountId, role, status, reason, correlationId });
-      await drainWebPushBestEffort(repository);
-      json(res, 200, { ok: true, correlationId, data: result });
+      if (!role || !status) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Rôle ou statut invalide.'));
+        return true;
+      }
+      if (reason.length < 3 || reason.length > 1000) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Motif trop court (3 caractères minimum).'));
+        return true;
+      }
+      try {
+        const result = await repository.setManagedStaffRole({ authUserId, accountId, role, status, reason, correlationId });
+        await drainWebPushBestEffort(repository);
+        json(res, 200, { ok: true, correlationId, data: result });
+      } catch (err) {
+        if (err instanceof FieldPilotPolicyError) {
+          json(res, 403, errorBody(correlationId, 'FORBIDDEN', err.message));
+          return true;
+        }
+        throw err;
+      }
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v2/admin/account-permissions') {
+      const authUserId = await getAuthUserId(req.headers);
+      if (!authUserId) {
+        json(res, 401, errorBody(correlationId, 'AUTH_REQUIRED', 'Sign in as an Omni Admin to manage account permissions.'));
+        return true;
+      }
+      const input = await parseRequestBody(req);
+      const accountId = typeof input.accountId === 'string' ? input.accountId.trim() : '';
+      const grantedPermissions = Array.isArray(input.grantedPermissions) ? input.grantedPermissions : null;
+      const revokedPermissions = Array.isArray(input.revokedPermissions) ? input.revokedPermissions : null;
+      const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!uuidPattern.test(accountId)) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Identifiant de compte invalide.'));
+        return true;
+      }
+      if (
+        !grantedPermissions
+        || !revokedPermissions
+        || !grantedPermissions.every((item) => isValidPermissionKey(item))
+        || !revokedPermissions.every((item) => isValidPermissionKey(item))
+      ) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Liste d’autorisations invalide.'));
+        return true;
+      }
+      if (reason.length < 3 || reason.length > 1000) {
+        json(res, 400, errorBody(correlationId, 'INVALID_INPUT', 'Motif trop court (3 caractères minimum).'));
+        return true;
+      }
+      try {
+        const result = await repository.setAccountPermissions({
+          authUserId,
+          accountId,
+          grantedPermissions,
+          revokedPermissions,
+          reason,
+          correlationId,
+        });
+        await drainWebPushBestEffort(repository);
+        json(res, 200, { ok: true, correlationId, data: result });
+      } catch (err) {
+        if (err instanceof FieldPilotPolicyError) {
+          const isMigration = /078_v2_account_permissions/i.test(err.message);
+          json(res, isMigration ? 409 : 403, errorBody(correlationId, isMigration ? 'MIGRATION_REQUIRED' : 'FORBIDDEN', err.message));
+          return true;
+        }
+        throw err;
+      }
       return true;
     }
     if (req.method === 'GET' && pathname === '/api/v2/admin/teams') {

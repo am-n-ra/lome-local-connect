@@ -6,29 +6,56 @@ import { trapDrawerFocus } from './ui-helpers';
 
 type DemoTrackId = 'full' | 'teaser';
 
+type LocalizedMedia = {
+  src: string;
+  poster: string;
+  vtt: string;
+  downloadName: string;
+};
+
 const VIDEO_TRACKS: Record<DemoTrackId, {
   id: DemoTrackId;
   tabFr: string;
   tabEn: string;
-  src: string;
-  poster: string;
-  downloadName: string;
+  media: Record<AppLocale, LocalizedMedia>;
 }> = {
   teaser: {
     id: 'teaser',
     tabFr: 'Mini-film 15 s',
     tabEn: '15s Mini-film',
-    src: '/demo/omni-teaser-15s.mp4',
-    poster: '/demo/omni-teaser-poster.jpg',
-    downloadName: 'omni-mini-film-15s.mp4',
+    media: {
+      fr: {
+        src: '/demo/omni-teaser-15s.mp4',
+        poster: '/demo/omni-teaser-poster.jpg',
+        vtt: '/demo/omni-teaser-15s.fr.vtt',
+        downloadName: 'omni-mini-film-15s-fr.mp4',
+      },
+      en: {
+        src: '/demo/omni-teaser-15s-en.mp4',
+        poster: '/demo/omni-teaser-poster-en.jpg',
+        vtt: '/demo/omni-teaser-15s.en.vtt',
+        downloadName: 'omni-mini-film-15s-en.mp4',
+      },
+    },
   },
   full: {
     id: 'full',
     tabFr: 'Présentation 35 s',
     tabEn: '35s Presentation',
-    src: '/demo/omni-demo-35s.mp4',
-    poster: '/demo/omni-demo-poster.jpg',
-    downloadName: 'omni-presentation-35s.mp4',
+    media: {
+      fr: {
+        src: '/demo/omni-demo-35s.mp4',
+        poster: '/demo/omni-demo-poster.jpg',
+        vtt: '/demo/omni-demo-35s.fr.vtt',
+        downloadName: 'omni-presentation-35s-fr.mp4',
+      },
+      en: {
+        src: '/demo/omni-demo-35s-en.mp4',
+        poster: '/demo/omni-demo-poster-en.jpg',
+        vtt: '/demo/omni-demo-35s.en.vtt',
+        downloadName: 'omni-presentation-35s-en.mp4',
+      },
+    },
   },
 };
 
@@ -42,7 +69,7 @@ export function DemoShowcaseSheet({
   const [trackId, setTrackId] = useState<DemoTrackId>(initialTrack);
   const [locale, setLocale] = useState<AppLocale>(() => detectInitialLocale());
   const en = locale === 'en';
-  const track = VIDEO_TRACKS[trackId];
+  const track = VIDEO_TRACKS[trackId].media[locale];
 
   const switchLocale = (next: AppLocale) => {
     setLocale(next);
@@ -114,6 +141,12 @@ export function DemoShowcaseSheet({
             poster={track.poster}
             src={track.src}
           >
+            <track
+              kind="captions"
+              src={track.vtt}
+              srcLang={locale}
+              label={en ? 'English' : 'Français'}
+            />
             {en ? 'Your browser cannot play this video directly.' : 'Votre navigateur ne lit pas cette vidéo directement.'}
           </video>
         </div>

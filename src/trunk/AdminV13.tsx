@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ShieldCheck, UserX, RefreshCw, CheckCircle2, Archive, X, Eye, FileText, Search } from 'lucide-react';
+import { ShieldCheck, UserX, RefreshCw, CheckCircle2, Archive, X, Eye, FileText, Search, SlidersHorizontal, RotateCcw } from 'lucide-react';
 import { getAuthToken } from '../auth';
+import {
+  ALL_PERMISSION_KEYS,
+  PERMISSION_GROUPS,
+  PERMISSION_META,
+  ROLE_DISPLAY_ORDER,
+  ROLE_META,
+  computeEffectivePermissions,
+  computePermissionOverrides,
+  defaultPermissionsForRoles,
+  type OmniPermission,
+  type OmniRole,
+} from '../domain/permissions';
 import {
   getAdminConsole,
   getAdminDataLedger,
@@ -22,6 +34,7 @@ import {
   reconcileRecharges,
   reviewFacilityClaim,
   setManagedStaffRole,
+  setAccountPermissions,
   getAdminSellerActivationQueue,
   adminActivateSellerAccount,
   assignFacilityZone,
@@ -50,6 +63,20 @@ import type {
 type RbacPerspective = 'super_admin' | 'kyc' | 'moderation' | 'terrain' | 'support';
 type AdminTab = 'queues' | 'team' | 'field' | 'market';
 type QueueFilter = 'all' | 'kyc' | 'claim' | 'reports';
+
+const ROLE_REASON_PRESETS = [
+  'Nomination opérateur',
+  'Renfort KYC & modération',
+  'Réorganisation zone',
+  'Fin de mission',
+] as const;
+
+const PERM_REASON_PRESETS = [
+  'Habilitation ponctuelle',
+  'Restriction temporaire',
+  'Ajustement périmètre équipe',
+  'Retour aux défauts du rôle',
+] as const;
 
 type LoadedEvidencePreview = {
   index: number;
@@ -93,9 +120,17 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
   const [actingId, setActingId] = useState<string | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [roleAccounts, setRoleAccounts] = useState<RoleManagementAccount[]>([]);
+  const [roleAccountsError, setRoleAccountsError] = useState<string | null>(null);
+  const [roleSearch, setRoleSearch] = useState('');
   const [roleBusy, setRoleBusy] = useState<string | null>(null);
   const [roleDraft, setRoleDraft] = useState<{ accountId: string; role: 'operator' | 'reviewer'; desired: 'active' | 'revoked'; label: string } | null>(null);
   const [roleDraftText, setRoleDraftText] = useState('');
+  const [roleInlineFeedback, setRoleInlineFeedback] = useState<{ accountId: string; kind: 'ok' | 'err'; text: string } | null>(null);
+  const [permAccountId, setPermAccountId] = useState<string | null>(null);
+  const [permDraftSet, setPermDraftSet] = useState<Set<OmniPermission>>(new Set());
+  const [permReason, setPermReason] = useState('');
+  const [permBusy, setPermBusy] = useState(false);
+  const [permFeedback, setPermFeedback] = useState<{ accountId: string; kind: 'ok' | 'err'; text: string } | null>(null);
   const [sellerCandidates, setSellerCandidates] = useState<Array<{ accountId: string; authUserId: string; onboardingState: string; facilityCount: number; createdAt: string; suspended: boolean }>>([]);
   const [sellerActivationBusy, setSellerActivationBusy] = useState<string | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -158,7 +193,13 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
       setReports(reportResult.ok && reportResult.data && reportResult.data.authorized ? reportResult.data.reports : []);
       setObjectives(objectiveResult.ok && objectiveResult.data && objectiveResult.data.authorized ? objectiveResult.data.objectives : []);
       setAudits(auditResult.ok && auditResult.data ? auditResult.data.events : []);
-      setRoleAccounts(roleResult.ok && roleResult.data ? roleResult.data.accounts : []);
+      if (roleResult.ok && roleResult.data) {
+        setRoleAccounts(roleResult.data.accounts);
+        setRoleAccountsError(null);
+      } else {
+        setRoleAccounts([]);
+        setRoleAccountsError(roleResult.error?.message ?? 'Impossible de charger la liste des comptes.');
+      }
       setSellerCandidates(sellerActivationResult.ok && sellerActivationResult.data ? sellerActivationResult.data.candidates : []);
       if (teamResult.ok && teamResult.data) {
         setTeams(teamResult.data.teams ?? []);
@@ -251,6 +292,48 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     if (!q) return reports;
     return reports.filter((r) => (r.productName ?? '').toLowerCase().includes(q) || (r.detail ?? '').toLowerCase().includes(q));
   }, [reports, queueFilter, queueSearch]);
+
+  const kycCount = useMemo(() => queue.filter((item) => item.isSellerKyc).length, [queue]);
+  const claimCount = useMemo(() => queue.filter((item) => !item.isSellerKyc).length, [queue]);
+  const openReportCount = useMemo(() => reports.filter((r) => r.state !== 'traite').length, [reports]);
+
+  const filteredRoleAccounts = useMemo(() => {
+    const q = roleSearch.trim().toLowerCase();
+    if (!q) return roleAccounts;
+    return roleAccounts.filter((account) => {
+      const roleText = account.roles.map((r) => ROLE_META[r]?.labelFr ?? r).join(' ').toLowerCase();
+      return (
+        (account.name ?? '').toLowerCase().includes(q)
+        || (account.email ?? '').toLowerCase().includes(q)
+        || account.accountId.toLowerCase().includes(q)
+        || roleText.includes(q)
+      );
+    });
+  }, [roleAccounts, roleSearch]);
+
+  const permissionsStorageReady = useMemo(
+    () => roleAccounts.every((acc) => acc.permissionsStorageReady !== false),
+    [roleAccounts],
+  );
+
+  const selectPerspective = useCallback((next: RbacPerspective) => {
+    setRbacRole(next);
+    if (next === 'super_admin') {
+      setAdminTab('queues');
+      setQueueFilter('all');
+    } else if (next === 'kyc') {
+      setAdminTab('queues');
+      setQueueFilter('kyc');
+    } else if (next === 'moderation') {
+      setAdminTab('queues');
+      setQueueFilter('reports');
+    } else if (next === 'terrain') {
+      setAdminTab('field');
+    } else if (next === 'support') {
+      setAdminTab('queues');
+      setQueueFilter('all');
+    }
+  }, []);
 
   const review = useCallback(async (requestId: string, outcome: ReviewOutcome, facilityName: string) => {
     setActingId(requestId);
@@ -413,24 +496,41 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
   const confirmRoleComposer = useCallback(async () => {
     if (!roleDraft) return;
     const trimmed = roleDraftText.trim();
-    if (!trimmed) { setToast({ kind: 'err', text: 'Un motif est requis pour cette action.' }); return; }
     const { accountId, role, desired, label } = roleDraft;
+    if (trimmed.length < 3) {
+      const message = 'Motif requis : saisissez au moins 3 caractères.';
+      setRoleInlineFeedback({ accountId, kind: 'err', text: message });
+      setToast({ kind: 'err', text: message });
+      return;
+    }
     setRoleBusy(`${accountId}:${role}:${desired}`);
+    setRoleInlineFeedback(null);
     setToast(null);
     try {
       const token = await getAuthToken();
-      if (!token) { setToast({ kind: 'err', text: 'Session requise.' }); return; }
+      if (!token) {
+        const message = 'Session requise. Reconnectez-vous.';
+        setRoleInlineFeedback({ accountId, kind: 'err', text: message });
+        setToast({ kind: 'err', text: message });
+        return;
+      }
       const result = await setManagedStaffRole({ token, accountId, role, status: desired, reason: trimmed });
       if (result.ok) {
-        setToast({ kind: 'ok', text: `${label} ${desired === 'active' ? 'ajouté' : 'révoqué'} : ${role}.` });
+        const message = `Rôle ${label} ${desired === 'active' ? 'attribué' : 'révoqué'} et journalisé.`;
+        setRoleInlineFeedback({ accountId, kind: 'ok', text: message });
+        setToast({ kind: 'ok', text: message });
         setRoleDraft(null);
         setRoleDraftText('');
         void load();
       } else {
-        setToast({ kind: 'err', text: result.error?.message ?? 'Changement de rôle non enregistré.' });
+        const message = result.error?.message ?? 'Changement de rôle non enregistré.';
+        setRoleInlineFeedback({ accountId, kind: 'err', text: message });
+        setToast({ kind: 'err', text: message });
       }
     } catch (caught) {
-      setToast({ kind: 'err', text: caught instanceof Error ? caught.message : 'Changement de rôle non enregistré.' });
+      const message = caught instanceof Error ? caught.message : 'Changement de rôle non enregistré.';
+      setRoleInlineFeedback({ accountId, kind: 'err', text: message });
+      setToast({ kind: 'err', text: message });
     } finally {
       setRoleBusy(null);
     }
@@ -442,9 +542,91 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
   }, []);
 
   const openRoleComposer = useCallback((accountId: string, role: 'operator' | 'reviewer', desired: 'active' | 'revoked') => {
+    setRoleInlineFeedback(null);
     setRoleDraft({ accountId, role, desired, label: roleLabel(role) });
     setRoleDraftText('');
   }, []);
+
+  const togglePermEditor = useCallback((account: RoleManagementAccount) => {
+    if (permAccountId === account.accountId) {
+      setPermAccountId(null);
+      return;
+    }
+    const effective = computeEffectivePermissions(
+      account.roles as OmniRole[],
+      account.grantedPermissions ?? [],
+      account.revokedPermissions ?? [],
+    );
+    setPermAccountId(account.accountId);
+    setPermDraftSet(new Set(effective));
+    setPermReason('');
+    setPermFeedback(null);
+  }, [permAccountId]);
+
+  const togglePermissionKey = useCallback((perm: OmniPermission) => {
+    setPermDraftSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(perm)) next.delete(perm);
+      else next.add(perm);
+      return next;
+    });
+  }, []);
+
+  const resetPermDraftToDefaults = useCallback((account: RoleManagementAccount) => {
+    const defaults = defaultPermissionsForRoles(account.roles as OmniRole[]);
+    setPermDraftSet(new Set(defaults));
+    setPermReason((cur) => (cur.trim().length >= 3 ? cur : 'Retour aux défauts du rôle'));
+  }, []);
+
+  const saveAccountPermissions = useCallback(async (account: RoleManagementAccount) => {
+    const trimmed = permReason.trim();
+    if (trimmed.length < 3) {
+      const message = 'Motif requis : saisissez au moins 3 caractères pour sauvegarder les autorisations.';
+      setPermFeedback({ accountId: account.accountId, kind: 'err', text: message });
+      setToast({ kind: 'err', text: message });
+      return;
+    }
+    const { grantedPermissions, revokedPermissions } = computePermissionOverrides(
+      account.roles as OmniRole[],
+      [...permDraftSet],
+    );
+    setPermBusy(true);
+    setPermFeedback(null);
+    setToast(null);
+    try {
+      const token = await getAuthToken();
+      if (!token) {
+        const message = 'Session requise. Reconnectez-vous.';
+        setPermFeedback({ accountId: account.accountId, kind: 'err', text: message });
+        setToast({ kind: 'err', text: message });
+        return;
+      }
+      const result = await setAccountPermissions({
+        token,
+        accountId: account.accountId,
+        grantedPermissions,
+        revokedPermissions,
+        reason: trimmed,
+      });
+      if (result.ok) {
+        const message = `Autorisations enregistrées (+${grantedPermissions.length} / -${revokedPermissions.length}).`;
+        setPermFeedback({ accountId: account.accountId, kind: 'ok', text: message });
+        setToast({ kind: 'ok', text: message });
+        setPermReason('');
+        void load();
+      } else {
+        const message = result.error?.message ?? 'Enregistrement des autorisations impossible.';
+        setPermFeedback({ accountId: account.accountId, kind: 'err', text: message });
+        setToast({ kind: 'err', text: message });
+      }
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Enregistrement des autorisations impossible.';
+      setPermFeedback({ accountId: account.accountId, kind: 'err', text: message });
+      setToast({ kind: 'err', text: message });
+    } finally {
+      setPermBusy(false);
+    }
+  }, [load, permDraftSet, permReason]);
 
   const activateSeller = useCallback(async (candidate: { accountId: string }) => {
     setSellerActivationBusy(candidate.accountId);
@@ -572,15 +754,15 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
     }
   }, [performTeamMemberStatus]);
 
-  const roleLabel = (role: string) => role === 'operator' ? 'Opérateur' : role === 'reviewer' ? 'Réviseur' : role === 'admin' ? 'Admin' : role === 'seller' ? 'Vendeur' : 'Acheteur';
+  const roleLabel = (role: string) => ROLE_META[role as OmniRole]?.labelFr ?? (role === 'operator' ? 'Opérateur' : role === 'reviewer' ? 'Réviseur' : role === 'admin' ? 'Admin' : role === 'seller' ? 'Vendeur' : 'Acheteur');
   const roleChip = (account: RoleManagementAccount, role: 'operator' | 'reviewer', desired: 'active' | 'revoked') => {
     const active = account.roles.includes(role);
     const relevant = desired === 'active' ? !active : active;
     return (
       <button
-        className="chip"
+        className={`chip${desired === 'revoked' ? ' active' : ''}`}
         type="button"
-        disabled={roleBusy !== null || !relevant}
+        disabled={roleBusy !== null || !relevant || rbacRole === 'support' || account.suspended}
         onClick={() => openRoleComposer(account.accountId, role, desired)}
         aria-pressed={active}
       >
@@ -588,6 +770,16 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
       </button>
     );
   };
+
+  const perspectiveSummary = rbacRole === 'super_admin'
+    ? (en ? 'Full console view: KYC dossiers, claims, offer reports, teams and permissions.' : 'Vue complète : dossiers KYC, revendications, signalements, équipes et autorisations.')
+    : rbacRole === 'kyc'
+      ? (en ? `KYC focus: ${kycCount} merchant verification dossier(s) filtered below.` : `Vue KYC : ${kycCount} dossier(s) de vérification vendeur affiché(s) ci-dessous.`)
+      : rbacRole === 'moderation'
+        ? (en ? `Moderation focus: ${openReportCount} pending offer/ad report(s) filtered below.` : `Vue Modération : ${openReportCount} signalement(s) d’offre ou publicité à traiter ci-dessous.`)
+        : rbacRole === 'terrain'
+          ? (en ? 'Field focus: tours, on-site verification protocol and place import console.' : 'Vue Terrain : protocole double QR, zones et import de lieux publics.')
+          : (en ? 'Support view: read-only consultation for incident tracking.' : 'Mode consultation Support : lecture seule, boutons d’action désactivés.');
 
   return (
     <section className="sheet h-mid" data-sheet="admin" role="region" aria-label="Espace équipe">
@@ -610,33 +802,38 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
         </div>
       </div>
       <RoleGuideBanner role="admin" />
-      <div className="rbac-strip" role="tablist" aria-label="Rôles équipe">
+      <div className="rbac-strip" role="tablist" aria-label="Vues métier équipe">
         {([
-          ['super_admin', 'Super Admin'],
-          ['kyc', 'KYC'],
-          ['moderation', en ? 'Moderation' : 'Modération'],
-          ['terrain', en ? 'Field' : 'Terrain'],
-          ['support', 'Support'],
-        ] as Array<[RbacPerspective, string]>).map(([key, label]) => (
+          ['super_admin', 'Super Admin', null],
+          ['kyc', 'KYC', kycCount],
+          ['moderation', en ? 'Moderation' : 'Modération', openReportCount],
+          ['terrain', en ? 'Field' : 'Terrain', null],
+          ['support', 'Support', null],
+        ] as Array<[RbacPerspective, string, number | null]>).map(([key, label, badge]) => (
           <button
             key={key}
             type="button"
             role="tab"
             aria-selected={rbacRole === key}
             className={`status ${rbacRole === key ? 'ink' : 'gray'}`}
-            onClick={() => setRbacRole(key)}
+            onClick={() => selectPerspective(key)}
           >
-            {label}
+            {label}{badge !== null ? ` (${badge})` : ''}
           </button>
         ))}
       </div>
-      {rbacRole === 'support' && (
-        <p className="sheet-notice" role="status">
-          {en
-            ? 'Support view: consultation only for incident tracking.'
-            : 'Mode consultation Support : lecture seule et suivi des incidents.'}
-        </p>
-      )}
+      <div className="admin-perspective-bar" role="status">
+        <span>{perspectiveSummary}</span>
+        {rbacRole !== 'super_admin' && (
+          <button
+            type="button"
+            className="btn ghost sm btn-xs-auto"
+            onClick={() => selectPerspective('super_admin')}
+          >
+            {en ? 'Show all' : 'Tout voir'}
+          </button>
+        )}
+      </div>
       {state === 'loading' && <Skeleton variant="pitem" count={4} />}
       {state === 'unauthorized' && <p className="sub" role="alert">{error || 'Accès équipe non ouvert pour cette session.'}</p>}
       {state === 'error' && (
@@ -712,17 +909,22 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
                 </div>
                 <div className="chips mt-6" role="group" aria-label={en ? 'Queue filter' : 'Filtre de file'}>
                   {([
-                    ['all', en ? 'All' : 'Tout'],
-                    ['kyc', en ? 'Merchant KYC' : 'KYC Vendeur'],
-                    ['claim', en ? 'Revendications' : 'Revendications'],
-                    ['reports', en ? 'Reports' : 'Signalements'],
+                    ['all', `${en ? 'All' : 'Tout'} (${queue.length + openReportCount})`],
+                    ['kyc', `${en ? 'Merchant KYC' : 'KYC Vendeur'} (${kycCount})`],
+                    ['claim', `${en ? 'Ownership' : 'Revendications'} (${claimCount})`],
+                    ['reports', `${en ? 'Reports' : 'Signalements'} (${openReportCount})`],
                   ] as Array<[QueueFilter, string]>).map(([k, lbl]) => (
                     <button
                       key={k}
                       type="button"
                       className={`chip${queueFilter === k ? ' active' : ''}`}
                       aria-pressed={queueFilter === k}
-                      onClick={() => setQueueFilter(k)}
+                      onClick={() => {
+                        setQueueFilter(k);
+                        if (k === 'kyc') setRbacRole('kyc');
+                        else if (k === 'reports') setRbacRole('moderation');
+                        else if (rbacRole === 'kyc' || rbacRole === 'moderation') setRbacRole('super_admin');
+                      }}
                     >
                       <span className="dot" />{lbl}
                     </button>
@@ -818,7 +1020,7 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
                       <button
                         className="btn ghost sm btn-auto"
                         type="button"
-                        disabled={zoneBusy === item.facilityId}
+                        disabled={zoneBusy === item.facilityId || rbacRole === 'support'}
                         onClick={() => void assignZone(item.facilityId, item.facilityName)}
                       >
                         {zoneBusy === item.facilityId ? '…' : 'Zone'}
@@ -870,50 +1072,281 @@ export function AdminV13({ onClose, onFocusFacility }: AdminV13Props) {
 
           {adminTab === 'team' && (
             <>
-              {roleAccounts.length > 0 && (
-                <div className="cardbox mt-8">
-                  <div className="eyebrow">Équipe · Rôles</div>
-                  <p className="tiny muted mb-6">Octroyer ou révoquer les rôles Opérateur / Réviseur (motif obligatoire, journalisé).</p>
-                  {roleAccounts.map((account) => (
-                    <div className="kv admin-role-kv" key={account.accountId}>
-                      <span>
-                        <b>{account.name || account.email || (account.onboardingState === 'seller_ready' ? 'Vendeur prêt' : 'Compte')}</b>
-                        {account.name && account.email && <span className="tiny muted"> · {account.email}</span>}
-                        {!account.name && account.email && (
-                          <>
-                            <br />
-                            <span className="tiny">{account.email}</span>
-                          </>
+              <div className="cardbox mt-8">
+                <div className="eyebrow">{en ? 'Role permission guide' : 'Guide des rôles & autorisations'}</div>
+                <p className="tiny muted mb-6">
+                  {en
+                    ? 'Every role unlocks a default set of console permissions. You can also fine-tune each account individually below.'
+                    : 'Chaque rôle accorde un ensemble clair d’autorisations. Vous pouvez en plus ajuster chaque compte individuellement ci-dessous.'}
+                </p>
+                <div className="admin-role-legend">
+                  {ROLE_DISPLAY_ORDER.map((rKey) => {
+                    const meta = ROLE_META[rKey];
+                    const count = meta.defaultPermissions.length;
+                    return (
+                      <div className="admin-role-legend-item" key={rKey}>
+                        <div className="inline-row-between">
+                          <b>{en ? meta.labelEn : meta.labelFr}</b>
+                          <span className={`status ${count === 0 ? 'gray' : rKey === 'admin' ? 'ink' : 'ok'}`}>
+                            {count === 0 ? (en ? 'App only' : 'App publique') : `${count}/${ALL_PERMISSION_KEYS.length} droits`}
+                          </span>
+                        </div>
+                        <p className="tiny muted mt-2">{en ? meta.summaryEn : meta.summaryFr}</p>
+                        {count > 0 && count < ALL_PERMISSION_KEYS.length && (
+                          <div className="admin-perm-tags mt-4">
+                            {meta.defaultPermissions.map((pKey) => (
+                              <span className="status gray" key={pKey}>{en ? PERMISSION_META[pKey].labelEn : PERMISSION_META[pKey].labelFr}</span>
+                            ))}
+                          </div>
                         )}
-                        <br />
-                        <span className="tiny muted">{account.suspended ? 'Suspendu' : 'Actif'} · {account.facilityCount} facilité{account.facilityCount === 1 ? '' : 's'} · {account.onboardingState === 'seller_ready' ? 'Vendeur prêt' : 'Compte'}</span>
-                      </span>
-                      <span className="btnrow admin-btnrow-tight">
-                        {!account.roles.includes('operator') && roleChip(account, 'operator', 'active')}
-                        {account.roles.includes('operator') && roleChip(account, 'operator', 'revoked')}
-                        {!account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'active')}
-                        {account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'revoked')}
-                      </span>
-                      {roleDraft?.accountId === account.accountId && (
-                        <div className="admin-role-composer">
-                          <input
-                            className="fld"
-                            type="text"
-                            value={roleDraftText}
-                            onChange={(e) => setRoleDraftText(e.target.value)}
-                            placeholder={`${roleDraft?.desired === 'active' ? 'Octroi' : 'Révocation'} · motif audité`}
-                            disabled={roleBusy !== null}
-                            onKeyDown={(e) => { if (e.key === 'Enter') void confirmRoleComposer(); }}
-                          />
-                          <button className="btn sm" type="button" disabled={roleBusy !== null} onClick={() => void confirmRoleComposer()}>Confirmer</button>
-                          <button className="btn ghost sm" type="button" disabled={roleBusy !== null} onClick={cancelRoleComposer}>Annuler</button>
-                          {roleBusy !== null && <span className="tiny muted">Enregistrement…</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="cardbox mt-8">
+                <div className="inline-row-between">
+                  <div>
+                    <div className="eyebrow">Équipe · Rôles &amp; Droits</div>
+                    <p className="tiny muted">Octroyer ou révoquer Opérateur / Réviseur, et personnaliser finement les autorisations par compte (motif de 3 caractères min, journalisé).</p>
+                  </div>
+                  <span className="status gray tabular">{roleAccounts.length} comptes</span>
+                </div>
+
+                {!permissionsStorageReady && (
+                  <p className="sheet-notice mt-6" role="status">
+                    Les droits par défaut de chaque rôle sont affichés. Appliquez la mise à jour SQL <b>078_v2_account_permissions.sql</b> sur la base de données pour enregistrer des ajustements fins par compte.
+                  </p>
+                )}
+
+                {roleAccountsError && (
+                  <p className="sheet-notice mt-6" role="alert">{roleAccountsError}</p>
+                )}
+
+                <div className="fld flex-1-fld mt-6">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    value={roleSearch}
+                    onChange={(e) => setRoleSearch(e.target.value)}
+                    placeholder={en ? 'Search by name, email or role…' : 'Chercher par nom, e-mail ou rôle…'}
+                    aria-label={en ? 'Filter accounts' : 'Filtrer les comptes'}
+                  />
+                </div>
+
+                {filteredRoleAccounts.length === 0 && !roleAccountsError && (
+                  <p className="tiny muted mt-6">Aucun compte ne correspond à cette recherche.</p>
+                )}
+
+                {filteredRoleAccounts.map((account) => {
+                  const activeRoles = account.roles as OmniRole[];
+                  const effective = computeEffectivePermissions(
+                    activeRoles,
+                    account.grantedPermissions ?? [],
+                    account.revokedPermissions ?? [],
+                  );
+                  const defaultSet = new Set<OmniPermission>(defaultPermissionsForRoles(activeRoles));
+                  const hasCustomOverrides =
+                    (account.grantedPermissions?.length ?? 0) > 0
+                    || (account.revokedPermissions?.length ?? 0) > 0;
+                  const permOpen = permAccountId === account.accountId;
+                  const draftActive = roleDraft?.accountId === account.accountId ? roleDraft : null;
+                  const inlineMsg = roleInlineFeedback?.accountId === account.accountId ? roleInlineFeedback : null;
+                  const inlinePermMsg = permFeedback?.accountId === account.accountId ? permFeedback : null;
+
+                  return (
+                    <div className="admin-role-card mt-6" key={account.accountId}>
+                      <div className="inline-row-between admin-role-card-head">
+                        <div>
+                          <b>{account.name || account.email || (account.onboardingState === 'seller_ready' ? 'Vendeur prêt' : 'Compte')}</b>
+                          {account.name && account.email && <span className="tiny muted"> · {account.email}</span>}
+                          {!account.name && account.email && (
+                            <div className="tiny">{account.email}</div>
+                          )}
+                          <div className="tiny muted mt-2">
+                            {account.suspended ? 'Suspendu' : 'Actif'} · {account.facilityCount} facilité{account.facilityCount === 1 ? '' : 's'} · {effective.length}/{ALL_PERMISSION_KEYS.length} autorisation{effective.length === 1 ? '' : 's'}
+                          </div>
+                          <div className="admin-perm-tags mt-4">
+                            {activeRoles.map((r) => (
+                              <span className={`status ${r === 'admin' ? 'ink' : r === 'operator' || r === 'reviewer' ? 'ok' : 'gray'}`} key={r}>
+                                {roleLabel(r)}
+                              </span>
+                            ))}
+                            {hasCustomOverrides && <span className="status warn">Droits personnalisés</span>}
+                          </div>
+                        </div>
+                        <span className="btnrow admin-btnrow-tight">
+                          {!account.roles.includes('operator') && roleChip(account, 'operator', 'active')}
+                          {account.roles.includes('operator') && roleChip(account, 'operator', 'revoked')}
+                          {!account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'active')}
+                          {account.roles.includes('reviewer') && roleChip(account, 'reviewer', 'revoked')}
+                        </span>
+                      </div>
+
+                      <div className="btnrow mt-6">
+                        <button
+                          type="button"
+                          className="btn ghost sm btn-xs-auto"
+                          disabled={account.suspended}
+                          onClick={() => togglePermEditor(account)}
+                          aria-expanded={permOpen}
+                        >
+                          <SlidersHorizontal size={13} /> {permOpen ? 'Fermer les autorisations' : `Configurer droits (${effective.length}/${ALL_PERMISSION_KEYS.length})`}
+                        </button>
+                      </div>
+
+                      {inlineMsg && (
+                        <p className={`admin-inline-msg ${inlineMsg.kind === 'err' ? 'is-err' : 'is-ok'} mt-4`} role="status">
+                          {inlineMsg.text}
+                        </p>
+                      )}
+
+                      {draftActive && (
+                        <div className="admin-role-composer mt-6">
+                          <div className="tiny">
+                            <b>{draftActive.desired === 'active' ? 'Attribuer' : 'Révoquer'} {draftActive.label}</b> :{' '}
+                            {ROLE_META[draftActive.role].defaultPermissions.map((k) => PERMISSION_META[k].labelFr).join(', ')}.
+                          </div>
+                          <div className="admin-perm-tags mt-4">
+                            {ROLE_REASON_PRESETS.map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                className={`chip${roleDraftText === preset ? ' active' : ''}`}
+                                onClick={() => setRoleDraftText(preset)}
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="inline-field-row mt-4">
+                            <input
+                              className="fld flex-1-fld"
+                              type="text"
+                              value={roleDraftText}
+                              onChange={(e) => setRoleDraftText(e.target.value)}
+                              placeholder="Motif obligatoire (min 3 caractères)…"
+                              disabled={roleBusy !== null}
+                              onKeyDown={(e) => { if (e.key === 'Enter') void confirmRoleComposer(); }}
+                            />
+                            <button
+                              className="btn sm btn-xs-auto"
+                              type="button"
+                              disabled={roleBusy !== null || rbacRole === 'support' || roleDraftText.trim().length < 3}
+                              onClick={() => void confirmRoleComposer()}
+                            >
+                              {roleBusy !== null ? 'Enregistrement…' : 'Confirmer'}
+                            </button>
+                            <button className="btn ghost sm btn-xs-auto" type="button" disabled={roleBusy !== null} onClick={cancelRoleComposer}>Annuler</button>
+                          </div>
+                          {roleDraftText.trim().length > 0 && roleDraftText.trim().length < 3 && (
+                            <span className="tiny admin-inline-hint">Encore {3 - roleDraftText.trim().length} caractère(s) requis.</span>
+                          )}
+                        </div>
+                      )}
+
+                      {permOpen && (
+                        <div className="admin-perm-panel mt-6">
+                          <div className="inline-row-between">
+                            <div>
+                              <div className="eyebrow">Autorisations détaillées</div>
+                              <p className="tiny muted">Cochez ou décochez chaque droit individuel pour ce compte.</p>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn ghost sm btn-xs-auto"
+                              disabled={permBusy || rbacRole === 'support'}
+                              onClick={() => resetPermDraftToDefaults(account)}
+                            >
+                              <RotateCcw size={12} /> Défauts du rôle
+                            </button>
+                          </div>
+
+                          <div className="admin-perm-groups mt-6">
+                            {PERMISSION_GROUPS.map((group) => {
+                              const perms = ALL_PERMISSION_KEYS.filter((k) => PERMISSION_META[k].group === group.id);
+                              return (
+                                <div className="admin-perm-group" key={group.id}>
+                                  <div className="admin-perm-group-head">
+                                    <b>{en ? group.labelEn : group.labelFr}</b>
+                                    <span className="tiny muted">{en ? group.descEn : group.descFr}</span>
+                                  </div>
+                                  <div className="admin-perm-list">
+                                    {perms.map((permKey) => {
+                                      const meta = PERMISSION_META[permKey];
+                                      const checked = permDraftSet.has(permKey);
+                                      const inherited = defaultSet.has(permKey);
+                                      const stateTag = checked && inherited
+                                        ? { cls: 'ok', txt: 'Inclus (rôle)' }
+                                        : checked && !inherited
+                                          ? { cls: 'ink', txt: '+ Accordé' }
+                                          : !checked && inherited
+                                            ? { cls: 'warn', txt: 'Retiré' }
+                                            : { cls: 'gray', txt: 'Inactif' };
+                                      return (
+                                        <label className={`admin-perm-row${checked ? ' is-on' : ''}`} key={permKey}>
+                                          <input
+                                            type="checkbox"
+                                            checked={checked}
+                                            disabled={permBusy || rbacRole === 'support'}
+                                            onChange={() => togglePermissionKey(permKey)}
+                                          />
+                                          <span className="admin-perm-text">
+                                            <b>{en ? meta.labelEn : meta.labelFr}</b>
+                                            <small className="tiny muted">{en ? meta.descEn : meta.descFr}</small>
+                                          </span>
+                                          <span className={`status ${stateTag.cls}`}>{stateTag.txt}</span>
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="admin-perm-tags mt-6">
+                            {PERM_REASON_PRESETS.map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                className={`chip${permReason === preset ? ' active' : ''}`}
+                                onClick={() => setPermReason(preset)}
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="inline-field-row mt-4">
+                            <input
+                              className="fld flex-1-fld"
+                              type="text"
+                              value={permReason}
+                              onChange={(e) => setPermReason(e.target.value)}
+                              placeholder="Motif de la modification (min 3 caractères)…"
+                              disabled={permBusy || rbacRole === 'support'}
+                            />
+                            <button
+                              type="button"
+                              className="btn sm btn-xs-auto"
+                              disabled={permBusy || rbacRole === 'support' || permReason.trim().length < 3 || !permissionsStorageReady}
+                              onClick={() => void saveAccountPermissions(account)}
+                            >
+                              {permBusy ? 'Enregistrement…' : 'Enregistrer les autorisations'}
+                            </button>
+                          </div>
+                          {inlinePermMsg && (
+                            <p className={`admin-inline-msg ${inlinePermMsg.kind === 'err' ? 'is-err' : 'is-ok'} mt-4`} role="status">
+                              {inlinePermMsg.text}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
-                  ))}
-                </div>
-              )}
+                  );
+                })}
+              </div>
               {sellerCandidates.length > 0 && (
                 <div className="cardbox mt-8">
                   <div className="eyebrow">Activation vendeurs</div>

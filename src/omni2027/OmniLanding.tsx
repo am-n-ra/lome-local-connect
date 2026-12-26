@@ -33,6 +33,7 @@ const PRESETS: Array<{ id: ChristmasScenePreset; label: string; icon: typeof Glo
 
 export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayIntro, onChangeFestive }: Props) {
   const [preset, setPreset] = useState<ChristmasScenePreset>('globe');
+  const [videoLang, setVideoLang] = useState<'fr' | 'en'>('fr');
   const [activeVideo, setActiveVideo] = useState<'full' | 'teaser'>('full');
 
   return (
@@ -141,7 +142,7 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
                 gagnent du temps au comptoir.
               </p>
             </div>
-            <div className="flex items-center gap-2" role="group" aria-label="Choisir la vidéo">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choisir la vidéo">
               <button
                 type="button"
                 className="om-chip"
@@ -149,7 +150,7 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
                 onClick={() => setActiveVideo('full')}
               >
                 <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Démo complète (35s)</span>
+                <span>{videoLang === 'en' ? 'Full demo (35s)' : 'Présentation (35s)'}</span>
               </button>
               <button
                 type="button"
@@ -157,7 +158,23 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
                 aria-pressed={activeVideo === 'teaser'}
                 onClick={() => setActiveVideo('teaser')}
               >
-                <span>Teaser rapide (15s)</span>
+                <span>{videoLang === 'en' ? 'Mini-film (15s)' : 'Mini-film (15s)'}</span>
+              </button>
+              <button
+                type="button"
+                className="om-chip"
+                aria-pressed={videoLang === 'fr'}
+                onClick={() => setVideoLang('fr')}
+              >
+                <span>FR</span>
+              </button>
+              <button
+                type="button"
+                className="om-chip"
+                aria-pressed={videoLang === 'en'}
+                onClick={() => setVideoLang('en')}
+              >
+                <span>EN</span>
               </button>
             </div>
           </div>
@@ -165,24 +182,38 @@ export function OmniLanding({ festiveLevel, publicCount, onNavigate, onReplayInt
           <div className="rounded-[24px] overflow-hidden border border-[#e4e6e8] bg-[#0b0e0d]">
             {activeVideo === 'full' ? (
               <video
-                key="full"
-                src="/demo/omni-demo-35s.mp4"
-                poster="/demo/omni-demo-poster.jpg"
+                key={`full-${videoLang}`}
+                src={videoLang === 'en' ? '/demo/omni-demo-35s-en.mp4' : '/demo/omni-demo-35s.mp4'}
+                poster={videoLang === 'en' ? '/demo/omni-demo-poster-en.jpg' : '/demo/omni-demo-poster.jpg'}
                 controls
                 playsInline
                 preload="metadata"
                 className="w-full aspect-video object-cover block"
-              />
+              >
+                <track
+                  kind="captions"
+                  src={videoLang === 'en' ? '/demo/omni-demo-35s.en.vtt' : '/demo/omni-demo-35s.fr.vtt'}
+                  srcLang={videoLang}
+                  label={videoLang === 'en' ? 'English' : 'Français'}
+                />
+              </video>
             ) : (
               <video
-                key="teaser"
-                src="/demo/omni-teaser-15s.mp4"
-                poster="/demo/omni-teaser-poster.jpg"
+                key={`teaser-${videoLang}`}
+                src={videoLang === 'en' ? '/demo/omni-teaser-15s-en.mp4' : '/demo/omni-teaser-15s.mp4'}
+                poster={videoLang === 'en' ? '/demo/omni-teaser-poster-en.jpg' : '/demo/omni-teaser-poster.jpg'}
                 controls
                 playsInline
                 preload="metadata"
                 className="w-full aspect-video object-cover block"
-              />
+              >
+                <track
+                  kind="captions"
+                  src={videoLang === 'en' ? '/demo/omni-teaser-15s.en.vtt' : '/demo/omni-teaser-15s.fr.vtt'}
+                  srcLang={videoLang}
+                  label={videoLang === 'en' ? 'English' : 'Français'}
+                />
+              </video>
             )}
           </div>
         </div>

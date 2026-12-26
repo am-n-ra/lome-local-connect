@@ -996,12 +996,23 @@ export interface RoleManagementAccount {
   onboardingState: string;
   suspended: boolean;
   facilityCount: number;
+  grantedPermissions?: string[];
+  revokedPermissions?: string[];
+  effectivePermissions?: string[];
+  permissionsStorageReady?: boolean;
 }
 
 export interface RoleManagementResult {
   accountId: string;
   role: 'operator' | 'reviewer';
   status: 'active' | 'revoked';
+}
+
+export interface AccountPermissionsResult {
+  accountId: string;
+  grantedPermissions: string[];
+  revokedPermissions: string[];
+  effectivePermissions: string[];
 }
 
 // ---- Team governance (P2-A) ----

@@ -16,6 +16,7 @@ import { proposedPriceRejection } from '../trunk/offer-price';
 import { decideAutoResponse } from '../trunk/auto-response';
 import { normalizeTogoPhone } from '../domain/phone';
 import { normalizeEntityArchetype, normalizeEntityMedia, normalizeOpeningHours, normalizeSocialLinks, sanitizeExternalUrl } from '../domain/entity-media';
+import { computeEffectivePermissions, isValidPermissionKey, sanitizePermissionList, type OmniPermission } from '../domain/permissions';
 import { isInsidePilotZone } from './routing-adapter';
 import { createOfflineDemoRepository } from './offline-demo-repository';
 
@@ -548,12 +549,23 @@ export interface RoleManagementAccount {
   onboardingState: string;
   suspended: boolean;
   facilityCount: number;
+  grantedPermissions: OmniPermission[];
+  revokedPermissions: OmniPermission[];
+  effectivePermissions: OmniPermission[];
+  permissionsStorageReady: boolean;
 }
 
 export interface RoleManagementResult {
   accountId: string;
   role: ManagedStaffRole;
   status: 'active' | 'revoked';
+}
+
+export interface AccountPermissionsResult {
+  accountId: string;
+  grantedPermissions: OmniPermission[];
+  revokedPermissions: OmniPermission[];
+  effectivePermissions: OmniPermission[];
 }
 
 export type FacilityOperationalState = 'ouvert' | 'ferme' | 'temporairement_indisponible';
@@ -1058,7 +1070,7 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         order by candidate.created_at asc, candidate.id asc
         limit 200
       `);
-      const accounts = (rows as Record<string, unknown>[]).map((row) => ({
+      const baseAccounts = (rows as Record<string, unknown>[]).map((row) => ({
         accountId: String(row.account_id),
         authUserId: String(row.auth_user_id),
         email: row.email ? String(row.email) : null,
@@ -1068,7 +1080,50 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
         suspended: row.suspended_at !== null,
         facilityCount: Number(row.facility_count ?? 0),
       }));
-      const authorized = accounts.length > 0;
+      const authorized = baseAccounts.length > 0;
+      let permissionsStorageReady = true;
+      const overrides = new Map<string, { granted: OmniPermission[]; revoked: OmniPermission[] }>();
+      if (authorized) {
+        try {
+          const permRows = await retryDatabase(() => sql`
+            select p.account_id, p.granted_permissions, p.revoked_permissions
+            from v2_account_permissions p
+            where exists (
+              select 1 from v2_accounts a
+              join v2_account_roles ar on ar.account_id = a.id and ar.role = 'admin' and ar.status = 'active'
+              where a.auth_user_id = ${input.authUserId} and a.suspended_at is null
+            )
+            limit 500
+          `);
+          for (const row of permRows as Record<string, unknown>[]) {
+            if (!Array.isArray(row.granted_permissions) && !Array.isArray(row.revoked_permissions)) continue;
+            overrides.set(String(row.account_id), {
+              granted: sanitizePermissionList(row.granted_permissions),
+              revoked: sanitizePermissionList(row.revoked_permissions),
+            });
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          const code = (err as { code?: string })?.code;
+          if (code === '42P01' || /v2_account_permissions/i.test(msg)) {
+            permissionsStorageReady = false;
+          } else {
+            throw err;
+          }
+        }
+      }
+      const accounts: RoleManagementAccount[] = baseAccounts.map((acc) => {
+        const entry = overrides.get(acc.accountId);
+        const grantedPermissions = entry?.granted ?? [];
+        const revokedPermissions = entry?.revoked ?? [];
+        return {
+          ...acc,
+          grantedPermissions,
+          revokedPermissions,
+          effectivePermissions: computeEffectivePermissions(acc.roles, grantedPermissions, revokedPermissions),
+          permissionsStorageReady,
+        };
+      });
       return { authorized, accounts };
     },
     async setManagedStaffRole(input: { authUserId: string; accountId: string; role: ManagedStaffRole; status: 'active' | 'revoked'; reason: string; correlationId: string }): Promise<RoleManagementResult> {
@@ -1123,6 +1178,107 @@ function createLiveTrunkRepository(sql: ReturnType<typeof neon>) {
       const row = (rows as Record<string, unknown>[])[0];
       if (!row) throw new FieldPilotPolicyError('The Admin session is not authorized or the target account is unavailable.');
       return { accountId: String(row.account_id), role: String(row.role) as ManagedStaffRole, status: String(row.status) as 'active' | 'revoked' };
+    },
+    async setAccountPermissions(input: {
+      authUserId: string;
+      accountId: string;
+      grantedPermissions: readonly string[];
+      revokedPermissions: readonly string[];
+      reason: string;
+      correlationId: string;
+    }): Promise<AccountPermissionsResult> {
+      const reason = input.reason.trim();
+      if (reason.length < 3 || reason.length > 1000) {
+        throw new FieldPilotPolicyError('Un motif de 3 caractères minimum est requis pour modifier les autorisations.');
+      }
+      if (
+        !input.grantedPermissions.every((k) => isValidPermissionKey(k))
+        || !input.revokedPermissions.every((k) => isValidPermissionKey(k))
+      ) {
+        throw new FieldPilotPolicyError('Une ou plusieurs autorisations demandées sont invalides.');
+      }
+      const granted = sanitizePermissionList(input.grantedPermissions);
+      const revokedSet = new Set<OmniPermission>(sanitizePermissionList(input.revokedPermissions));
+      const cleanGranted = granted.filter((k) => !revokedSet.has(k));
+      const cleanRevoked = [...revokedSet];
+      let rows: unknown;
+      try {
+        rows = await retryDatabase(() => sql`
+          with admin as (
+            select a.id
+            from v2_accounts a
+            join v2_account_roles ar on ar.account_id = a.id and ar.role = 'admin' and ar.status = 'active'
+            where a.auth_user_id = ${input.authUserId} and a.suspended_at is null
+            limit 1
+          ), target as (
+            select a.id, admin.id as admin_id,
+              coalesce((
+                select array_agg(distinct ar.role)
+                from v2_account_roles ar
+                where ar.account_id = a.id and ar.status = 'active'
+              ), '{}') as roles
+            from v2_accounts a cross join admin
+            where a.id = ${input.accountId}::uuid
+              and a.suspended_at is null
+          ), upserted as (
+            insert into v2_account_permissions (account_id, granted_permissions, revoked_permissions, updated_by_account_id, reason, updated_at)
+            select target.id, ${cleanGranted}::text[], ${cleanRevoked}::text[], target.admin_id, ${reason}, now()
+            from target
+            on conflict (account_id) do update set
+              granted_permissions = excluded.granted_permissions,
+              revoked_permissions = excluded.revoked_permissions,
+              updated_by_account_id = excluded.updated_by_account_id,
+              reason = excluded.reason,
+              updated_at = now()
+            returning account_id, granted_permissions, revoked_permissions
+          ), audit as (
+            insert into v2_audit_events (actor_account_id, event_type, entity_type, entity_id, correlation_id, reason)
+            select target.admin_id, 'account_permissions_updated', 'account_permissions', upserted.account_id::text, ${input.correlationId}, ${reason}
+            from upserted join target on target.id = upserted.account_id
+            returning entity_id
+          ), notif as (
+            insert into v2_notification_events (recipient_account_id, event_type, entity_type, entity_id, dedupe_key, payload, correlation_id)
+            select upserted.account_id,
+              'account_permissions_updated',
+              'account_permissions',
+              upserted.account_id::text,
+              concat('account-perms:', upserted.account_id::text, ':', ${input.correlationId}),
+              jsonb_build_object('granted', upserted.granted_permissions, 'revoked', upserted.revoked_permissions, 'reason', ${reason}),
+              ${input.correlationId}
+            from upserted
+            on conflict (dedupe_key) do nothing
+            returning id
+          ), delivery as (
+            insert into v2_notification_deliveries (event_id, channel, state)
+            select notif.id, 'in_app', 'pending'
+            from notif
+            on conflict (event_id, channel) do nothing
+            returning event_id
+          )
+          select upserted.account_id, upserted.granted_permissions, upserted.revoked_permissions, target.roles
+          from upserted
+          join target on target.id = upserted.account_id
+          join audit on audit.entity_id = upserted.account_id::text
+        `);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const code = (err as { code?: string })?.code;
+        if (code === '42P01' || /v2_account_permissions/i.test(msg)) {
+          throw new FieldPilotPolicyError('La migration 078_v2_account_permissions.sql doit être appliquée sur Neon avant d’enregistrer des autorisations personnalisées.');
+        }
+        throw err;
+      }
+      const row = (rows as Record<string, unknown>[])[0];
+      if (!row) throw new FieldPilotPolicyError('La session Admin n’est pas autorisée ou le compte cible est indisponible.');
+      const roles = (Array.isArray(row.roles) ? row.roles.map(String) : []).filter((r): r is RoleManagementAccount['roles'][number] => ['buyer', 'seller', 'admin', 'operator', 'reviewer'].includes(r));
+      const savedGranted = sanitizePermissionList(row.granted_permissions);
+      const savedRevoked = sanitizePermissionList(row.revoked_permissions);
+      return {
+        accountId: String(row.account_id),
+        grantedPermissions: savedGranted,
+        revokedPermissions: savedRevoked,
+        effectivePermissions: computeEffectivePermissions(roles, savedGranted, savedRevoked),
+      };
     },
 
     async listMyTeamInvites(input: { authUserId: string }): Promise<{ authorized: boolean; invites: MyTeamInvite[] }> {

@@ -265,13 +265,21 @@ export function WelcomeV13({
               {showVideo && (
                 <div className="mt-6">
                   <video
-                    src="/demo/omni-teaser-15s.mp4"
-                    poster="/demo/omni-teaser-poster.jpg"
+                    key={en ? 'teaser-en' : 'teaser-fr'}
+                    src={en ? '/demo/omni-teaser-15s-en.mp4' : '/demo/omni-teaser-15s.mp4'}
+                    poster={en ? '/demo/omni-teaser-poster-en.jpg' : '/demo/omni-teaser-poster.jpg'}
                     controls
                     playsInline
                     preload="metadata"
                     className="welcome-video"
-                  />
+                  >
+                    <track
+                      kind="captions"
+                      src={en ? '/demo/omni-teaser-15s.en.vtt' : '/demo/omni-teaser-15s.fr.vtt'}
+                      srcLang={en ? 'en' : 'fr'}
+                      label={en ? 'English' : 'Français'}
+                    />
+                  </video>
                 </div>
               )}
               <div className="mt-8">

@@ -4284,6 +4284,11 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                   <span><b>Visite guidée de la carte</b><small>filtres, recherche et raccourcis</small></span>
                   <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
                 </button>
+                <button className="menuitem" type="button" onClick={() => setSheet('welcome')}>
+                  <span className="mi"><Compass size={15} /></span>
+                  <span><b>Découvrir Omni en 3D</b><small>parcours interactif, plans et installation</small></span>
+                  <ChevronRight size={14} className="menu-chev" aria-hidden="true" />
+                </button>
                 <button className="menuitem" type="button" onClick={() => setSheet('demo')}>
                   <span className="mi"><Film size={15} /></span>
                   <span><b>Découvrir Omni en vidéo</b><small>aperçu 15 s, film 35 s et fonctionnement réel</small></span>
@@ -4402,7 +4407,10 @@ const [compareBlocked, setCompareBlocked] = useState(0);
                     : 'Découverte (Gratuit)'}
               </b>
             </div>
-            <button className="btn ghost sm btn-xs-auto mt-6" type="button" onClick={() => setSheet('plans')}>Voir les plans</button>
+            <div className="inline-row-gap mt-6">
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => setSheet('plans')}>Voir les plans</button>
+              <button className="btn ghost sm btn-xs-auto" type="button" onClick={() => setSheet('welcome')}>Revoir la visite 3D</button>
+            </div>
           </div>
           <div className="cardbox mt-8">
             <div className="kv"><span>Vos données</span><b>Confidentialité & droits</b></div>
