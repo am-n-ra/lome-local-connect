@@ -16,6 +16,11 @@ dist/
 # Agent scratch output (render dumps, temp JSON)
 .agent_tmp/
 
+# Android release signing secrets — never commit
+android/keystore.properties
+*.keystore
+*.jks
+
 # POP-1c OSM extract scratch (Geofabrik downloads + transform payloads) — never committed
 .pop1c-s2/
 .pop1c-s3/

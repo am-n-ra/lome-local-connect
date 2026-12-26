@@ -9,6 +9,8 @@
     "lint": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "build:vercel-functions": "node scripts/build-vercel-functions.mjs",
+    "android:sync": "cap sync android",
+    "android:open": "cap open android",
     "test": "vitest run",
     "test:watch": "vitest",
     "check:boundary": "node scripts/check-client-boundary.mjs",
@@ -58,6 +60,8 @@
     "probe:gr2-room-resume": "node scripts/probe-gr2-room-resume.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
     "@neondatabase/auth": "^0.5.0-beta",
     "@neondatabase/neon-js": "^0.7.0-beta",
     "@neondatabase/serverless": "^1.1.0",
@@ -86,6 +90,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.2",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^26.2.0",
     "@types/qrcode": "^1.5.6",
